@@ -25,7 +25,13 @@ local function readMap()
         assert(pen and pen:FindFirstChild("NestSite"), "Missing Pen/NestSite " .. i)
         local bounds,size = pen.Fence:GetBoundingBox()
         local target,outward=placement(pen.Name)
-        pens[i] = { Target=target, Outward=outward, Id = pen.Name, Position = pen.NestSite:GetPivot().Position, Bounds = bounds, Size = size }
+        local ent = pen:FindFirstChild("Entrance")
+        local eCF = ent and (ent:IsA("Model") and ent:GetBoundingBox() or (ent:IsA("BasePart") and ent.CFrame))
+        local dir = outward or Vector3.zAxis
+        local basePos = eCF and Vector3.new(eCF.Position.X, 4, eCF.Position.Z) or Vector3.new(pen.NestSite:GetPivot().Position.X, 4, pen.NestSite:GetPivot().Position.Z)
+        local spawnPos = basePos + dir * 12
+        local spawnCF = CFrame.lookAt(spawnPos, spawnPos + dir)
+        pens[i] = { Target=target, Outward=outward, SpawnCFrame=spawnCF, Id = pen.Name, Position = pen.NestSite:GetPivot().Position, Bounds = bounds, Size = size }
     end
     local centers, gates = {}, {}
     for i in BossData.Stages do
@@ -129,6 +135,23 @@ function Host.start()
             TutorialService.initPlayer(player.UserId, false)
             local c = {player = player, queryAt = 0}
             clients[player.UserId] = c
+            local slot = world.timers[player.UserId].slot
+            local spawnCF = pens[slot] and pens[slot].SpawnCFrame
+            local function placeAtPaddock(char)
+                if not spawnCF or not char then return end
+                task.spawn(function()
+                    local root = char:WaitForChild("HumanoidRootPart", 5)
+                    if not root or not root:IsA("BasePart") or char.Parent == nil or clients[player.UserId] ~= c then return end
+                    task.wait()
+                    if not root.Parent or clients[player.UserId] ~= c then return end
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.AssemblyAngularVelocity = Vector3.zero
+                    root.CFrame = spawnCF
+                    c.last, c.at, c.budget = spawnCF.Position, clock(), 24
+                end)
+            end
+            c.added = player.CharacterAdded:Connect(placeAtPaddock)
+            if player.Character then placeAtPaddock(player.Character) end
             c.removing = player.CharacterRemoving:Connect(function()
                 world:resetRider(player.UserId, c.last, clock())
                 c.hum = nil
@@ -142,6 +165,7 @@ function Host.start()
         local id = player.UserId
         local c = clients[id]
         if c then
+            if c.added then c.added:Disconnect() end
             c.removing:Disconnect()
             world:leave(id, c.last, clock())
             TutorialService.removePlayer(id)
