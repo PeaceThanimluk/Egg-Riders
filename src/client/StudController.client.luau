@@ -191,7 +191,6 @@ local petName=txt(card,"NameLevel","",81,5,185,24,"white",true)
 local hp=bar(card,"HP",81,31,184,19,"red")
 local xp=bar(card,"XP",81,54,184,18,"blue",true)
 local speed=txt(card,"Speed","",3,60,75,19,"FFF075")
-local acts=group("Actions",162,180,1,1,-17,-14)
 local function ride(pet)
     if not pet then return end
     if snap.Player.MountedPetId==pet.Id then net.DismountPet()
@@ -251,7 +250,6 @@ end
 local rideUI=RideButton.new(hud,toggleMount)
 local mount=rideUI.group
 groups[mount]=rideUI.scale
-local attack,attackText=button(acts,"Attack","Attack",0,126,162,54,"red",doAttack)
 local shade=box(root,"Shade",0,0,0,0,10,"TextButton")
 shade.Size=UDim2.fromScale(1,1) shade.BackgroundColor3=Color3.new() shade.BackgroundTransparency=.45 shade.Visible=false
 local win=tile(root,"Window",0,0,586,377,"navy",11)
@@ -768,8 +766,6 @@ local function live()
     rideUI.update(rideMode,picked,UIS.PreferredInput==Enum.PreferredInput.Touch)
     local hotbarLift=hotbarGroup.Visible and (math.floor(74*hotbarScale.Scale)+18) or 14
     mount.Position=UDim2.new(.5,0,1,-hotbarLift)
-    attack.Visible=rider and (pvp or b.Status=="Alive" and bossDist<=16) or false
-    attackText.Text=(pvp and "Strike" or "Attack")..hintKey("F")
     local function distance(d) return d==math.huge and "..." or math.floor(d+.5).." studs" end
     local timer=nest.HatchAt and theme.FormatTime(nest.HatchAt-now)
     local eggs=nest.Eggs or {}
@@ -787,7 +783,6 @@ local function live()
     companion.Visible=picked~=nil and not training
     hint.Position=U(0,farBoss and 31 or 57)
     if training and picked then
-        attack.Visible=false
         title.Text=fullName(picked).."   •   LV. "..picked.Level
         progress(picked.XP,picked.NextXP,picked.XP.." / "..picked.NextXP.." XP")
         hint.Text="AUTO ATTACK     •     NEXT  LV. "..(picked.Level+1).."     •     +"..training.Gain.." XP / HIT   •   DUMMY "..(nest.DummyLevel or 1)
@@ -897,9 +892,6 @@ layout=function()
     local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/226))
     groups[menu].Scale=menuScale
     menu.Position=UDim2.new(0,12,0,math.max(110*s+113*menuScale+7, h*(touch and .43 or .5)))
-    local floating=touch or narrow
-    if touch then groups[acts].Scale=math.max(.74,s) end
-    acts.Position=UDim2.new(1,-12,floating and .5 or 1,floating and math.floor(57*s)-((touch and h<380) and 30 or 0) or -15)
     companion.AnchorPoint=A(0,1); companion.Position=UDim2.new(0,12,1,-10); hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
     tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
@@ -938,7 +930,6 @@ UIS.InputBegan:Connect(function(input,processed)
         if not world.IsPointingAtOwnDummy(Vector2.new(input.Position.X,input.Position.Y)) then doAttack() end
     elseif code==Enum.KeyCode.P then open("Pets")
     elseif code==Enum.KeyCode.R and mount.Visible then toggleMount()
-    elseif code==Enum.KeyCode.F and attack.Visible then doAttack()
     elseif code.Value>=Enum.KeyCode.One.Value and code.Value<=Enum.KeyCode.Nine.Value then
         local idx=(code.Value-Enum.KeyCode.One.Value)+1
         local targetPet=carriedPetsCache[idx]
