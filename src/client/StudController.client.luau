@@ -222,12 +222,6 @@ local function doAttack()
     elseif b.Status=="Alive" and bossDistance(b)<=16 then net.AttackBoss(b.Stage,b.Round)
     else world.Swing() end
 end
-local function doEgg()
-    if snap.Player.CarriedEggId then return end
-    for _,e in snap.Eggs do
-        if (e.Status=="Available" or e.Status=="Dropped") and dist(e.Position)<=9 then net.PickUpEgg(e.Id) return end
-    end
-end
 local function placePetAt(position,isTouch)
     if not world.InsideOwnPen() then notify("Carry your pet into your pen first",true) return end
     local spot,fits=world.PenPointAt(position,isTouch)
@@ -252,7 +246,6 @@ local rideUI=RideButton.new(hud,toggleMount)
 local mount=rideUI.group
 groups[mount]=rideUI.scale
 local attack,attackText=button(acts,"Attack","Attack",0,126,162,54,"red",doAttack)
-local egg,eggText=button(acts,"Egg","Pick up",0,63,162,54,"gold",doEgg)
 local shade=box(root,"Shade",0,0,0,0,10,"TextButton")
 shade.Size=UDim2.fromScale(1,1) shade.BackgroundColor3=Color3.new() shade.BackgroundTransparency=.45 shade.Visible=false
 local win=tile(root,"Window",0,0,586,377,"navy",11)
@@ -771,13 +764,6 @@ local function live()
     mount.Position=UDim2.new(.5,0,1,-hotbarLift)
     attack.Visible=rider and (pvp or b.Status=="Alive" and bossDist<=16) or false
     attackText.Text=(pvp and "Strike" or "Attack")..hintKey("F")
-    local loose=false
-    for _,item in snap.Eggs do
-        if (item.Status=="Available" or item.Status=="Dropped") and dist(item.Position)<=9 then loose=true end
-    end
-    egg.Visible=not carrying and rider and loose
-    eggText.Text="Pick up"..hintKey("E")
-    egg.Position=U(0,attack.Visible and 63 or 126)
     local function distance(d) return d==math.huge and "..." or math.floor(d+.5).." studs" end
     local timer=nest.HatchAt and theme.FormatTime(nest.HatchAt-now)
     local eggs=nest.Eggs or {}
@@ -795,7 +781,7 @@ local function live()
     companion.Visible=picked~=nil and not training
     hint.Position=U(0,farBoss and 31 or 57)
     if training and picked then
-        attack.Visible=false egg.Visible=false
+        attack.Visible=false
         title.Text=fullName(picked).."   •   LV. "..picked.Level
         progress(picked.XP,picked.NextXP,picked.XP.." / "..picked.NextXP.." XP")
         hint.Text="AUTO ATTACK     •     NEXT  LV. "..(picked.Level+1).."     •     +"..training.Gain.." XP / HIT   •   DUMMY "..(nest.DummyLevel or 1)
@@ -947,7 +933,6 @@ UIS.InputBegan:Connect(function(input,processed)
     elseif code==Enum.KeyCode.P then open("Pets")
     elseif code==Enum.KeyCode.R and mount.Visible then toggleMount()
     elseif code==Enum.KeyCode.F and attack.Visible then doAttack()
-    elseif code==Enum.KeyCode.E and egg.Visible then doEgg()
     elseif code.Value>=Enum.KeyCode.One.Value and code.Value<=Enum.KeyCode.Nine.Value then
         local idx=(code.Value-Enum.KeyCode.One.Value)+1
         local targetPet=carriedPetsCache[idx]

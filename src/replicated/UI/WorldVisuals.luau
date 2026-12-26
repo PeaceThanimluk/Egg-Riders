@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 
 local UITheme = require(script.Parent:WaitForChild("UITheme"))
 local ModelFactory = require(script.Parent:WaitForChild("ModelFactory"))
+local NetworkAdapter = require(script.Parent:WaitForChild("NetworkAdapter"))
 
 local EggWeight = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("EggWeight"))
 local FieldNest = require(script.Parent:WaitForChild("FieldNest"))
@@ -99,7 +100,7 @@ type StageVisual = {
 }
 type FieldEggVisual = {
 	id: string, stage: number, eggType: string?,
-	model: Model, billboard: BillboardGui, label: TextLabel,
+	model: Model, billboard: BillboardGui, label: TextLabel, prompt: ProximityPrompt,
 	seat: number, bounds: Vector3, weight: number, factor: number, shown: boolean?,
 }
 local stageVisuals: { [number]: StageVisual } = {}
@@ -135,10 +136,23 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	local tagColor = stage == 2 and look.color or (meta and meta.color or UITheme.Colors.Gold)
 	local bb, lbl = makeBillboard(core, Vector3.new(0, 3.6, 0), meta and string.upper(meta.label) or "EGG!", tagColor)
 	bb.Enabled = false
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "PickUpPrompt"
+	prompt.ActionText = "Pick up"
+	prompt.ObjectText = meta and meta.label or "Egg"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0.8
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Enabled = false
+	prompt.Parent = core
+	prompt.Triggered:Connect(function()
+		NetworkAdapter.PickUpEgg(id)
+	end)
 	setModelVisible(model, false)
 	return {
 		id = id, stage = stage, eggType = eggType,
-		model = model, billboard = bb, label = lbl,
+		model = model, billboard = bb, label = lbl, prompt = prompt,
 		seat = eggSeat, bounds = shellSize, weight = 0, factor = 1, shown = false,
 	}
 end
@@ -1278,6 +1292,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		end
 		showFieldEgg(fe, at ~= nil)
+		local lp = latestSnapshot.Player
+		local canPickUp = at ~= nil
+			and (egg.Status == "Available" or egg.Status == "Dropped")
+			and lp ~= nil
+			and lp.MountedPetId ~= nil
+			and lp.CarriedEggId == nil
+			and (egg.PickupAt == nil or now >= egg.PickupAt)
+		fe.prompt.Enabled = canPickUp
 		if at then
 			fe.model:PivotTo(at)
 		else
