@@ -93,15 +93,19 @@ end
 -- 1-3. ONE BOSS, NEST AND FIELD EGG PER STAGE
 ----------------------------------------------------------------------
 local BOSS_LOOK: { [number]: any } = {
-	{ species = "ForestGolem", tag = Vector3.new(0, 9.4, 0), color = Color3.fromRGB(78, 255, 148), fx = Color3.fromRGB(78, 255, 148) },
-	{ species = "FrostWolf", tag = Vector3.new(0, 10.5, 0), color = Color3.fromRGB(110, 228, 255), fx = Color3.fromRGB(96, 226, 255) },
+	{ species = "ForestGolem", name = "Forest Golem", tag = Vector3.new(0, 9.4, 0), color = Color3.fromRGB(78, 255, 148), fx = Color3.fromRGB(78, 255, 148) },
+	{ species = "FrostWolf", name = "Frost Dragon", tag = Vector3.new(0, 10.5, 0), color = Color3.fromRGB(110, 228, 255), fx = Color3.fromRGB(96, 226, 255) },
 }
 type StageVisual = {
-	rig: ModelFactory.ArticulatedRig, billboard: BillboardGui, label: TextLabel, look: any,
+	rig: ModelFactory.ArticulatedRig, look: any,
 	hp: number?, recoil: number, alive: boolean, shown: boolean?, pos: Vector3,
 	body: Vector3, yaw: number, dying: any?, strikeSeen: number?,
 	stepIdx: number?,
 	nest: Model,
+	respawnAnchor: BasePart,
+	respawnGui: BillboardGui,
+	respawnName: TextLabel,
+	respawnTimer: TextLabel,
 }
 type FieldEggVisual = {
 	id: string, stage: number, eggType: string?,
@@ -111,6 +115,22 @@ type FieldEggVisual = {
 local stageVisuals: { [number]: StageVisual } = {}
 local fieldEggs: { [string]: FieldEggVisual } = {}
 
+local function guardRingCenterTop(stage: number, fallback: Vector3): Vector3
+	if stage == 1 then
+		local map = Workspace:FindFirstChild("Map")
+		local decor = map and map:FindFirstChild("ForestDecor")
+		local enc = decor and decor:FindFirstChild("ForestBossEnclosure")
+		local ring = enc and enc:FindFirstChild("BossGuardRing")
+		if ring and ring:IsA("Model") then
+			local cf, sz = ring:GetBoundingBox()
+			return Vector3.new(cf.Position.X, cf.Position.Y + sz.Y * 0.5, cf.Position.Z)
+		elseif ring and ring:IsA("BasePart") then
+			return Vector3.new(ring.Position.X, ring.Position.Y + ring.Size.Y * 0.5, ring.Position.Z)
+		end
+	end
+	return fallback
+end
+
 local function ensureStage(stage: number): StageVisual
 	local found = stageVisuals[stage]
 	if found then
@@ -119,14 +139,78 @@ local function ensureStage(stage: number): StageVisual
 	local look = BOSS_LOOK[stage] or BOSS_LOOK[1]
 	local rig = ModelFactory.BuildAnimalRig(string.format("Stage%02dBossVisual", stage), look.species)
 	rig.model.Parent = container
-	local billboard, label = makeBillboard(rig.root, look.tag, "Boss", look.color)
 	local nest = FieldNest.build(stage)
+
+	local respawnAnchor = Instance.new("Part")
+	respawnAnchor.Name = string.format("Stage%02dRespawnAnchor", stage)
+	respawnAnchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	respawnAnchor.Transparency = 1
+	respawnAnchor.Anchored = true
+	respawnAnchor.CanCollide = false
+	respawnAnchor.CanQuery = false
+	respawnAnchor.CanTouch = false
+	respawnAnchor.Parent = container
+
+	local respawnGui = Instance.new("BillboardGui")
+	respawnGui.Name = "BossRespawnBillboard"
+	respawnGui.Adornee = respawnAnchor
+	respawnGui.AlwaysOnTop = true
+	respawnGui.StudsOffset = Vector3.new(0, 6.5, 0)
+	respawnGui.Size = UDim2.fromScale(12, 5.2)
+	respawnGui.MaxDistance = 120
+	respawnGui.Enabled = false
+	respawnGui.Parent = respawnAnchor
+
+	local respawnLayout = Instance.new("UIListLayout")
+	respawnLayout.FillDirection = Enum.FillDirection.Vertical
+	respawnLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	respawnLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	respawnLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	respawnLayout.Padding = UDim.new(0, -4)
+	respawnLayout.Parent = respawnGui
+
+	local respawnName = Instance.new("TextLabel")
+	respawnName.Name = "BossNameLabel"
+	respawnName.LayoutOrder = 1
+	respawnName.Size = UDim2.new(1, 0, 0.58, 0)
+	respawnName.BackgroundTransparency = 1
+	respawnName.Font = Enum.Font.FredokaOne
+	respawnName.Text = look.name or ("Stage " .. tostring(stage) .. " Boss")
+	respawnName.TextColor3 = Color3.fromRGB(255, 55, 55)
+	respawnName.TextScaled = true
+	respawnName.Parent = respawnGui
+	local nameStroke = Instance.new("UIStroke")
+	nameStroke.Color = Color3.new(0, 0, 0)
+	nameStroke.Thickness = 3.5
+	nameStroke.LineJoinMode = Enum.LineJoinMode.Round
+	nameStroke.Parent = respawnName
+
+	local respawnTimer = Instance.new("TextLabel")
+	respawnTimer.Name = "RespawnTimerLabel"
+	respawnTimer.LayoutOrder = 2
+	respawnTimer.Size = UDim2.new(1, 0, 0.42, 0)
+	respawnTimer.BackgroundTransparency = 1
+	respawnTimer.Font = Enum.Font.FredokaOne
+	respawnTimer.Text = ""
+	respawnTimer.TextColor3 = Color3.new(1, 1, 1)
+	respawnTimer.TextScaled = true
+	respawnTimer.Parent = respawnGui
+	local timerStroke = Instance.new("UIStroke")
+	timerStroke.Color = Color3.new(0, 0, 0)
+	timerStroke.Thickness = 3.5
+	timerStroke.LineJoinMode = Enum.LineJoinMode.Round
+	timerStroke.Parent = respawnTimer
+
 	local entry: StageVisual = {
-		rig = rig, billboard = billboard, label = label, look = look,
+		rig = rig, look = look,
 		hp = nil, recoil = 0, alive = true, shown = nil, pos = Vector3.zero,
 		body = Vector3.zero, yaw = math.pi, dying = nil, strikeSeen = nil,
 		stepIdx = nil,
 		nest = nest,
+		respawnAnchor = respawnAnchor,
+		respawnGui = respawnGui,
+		respawnName = respawnName,
+		respawnTimer = respawnTimer,
 	}
 	stageVisuals[stage] = entry
 	return entry
@@ -893,9 +977,6 @@ function WorldVisuals.Sync(snapshot: any)
 				setModelVisible(entry.rig.model, false)
 			end
 		end
-		entry.label.Text = stage == 1
-			and string.format("Forest Golem  %d/%d", boss.HP, boss.MaxHP)
-			or string.format("Stage %02d Boss  %d/%d", boss.Stage, boss.HP, boss.MaxHP)
 
 		-- Stage 01 uses the 6 permanent woven nests in Workspace.Map.ForestDecor.EggSpawnSites;
 		-- only show legacy single FieldNest for Stage 02+ (or Stage 01 fallback if server still spawns at boss.Position - 9Z)
@@ -1294,8 +1375,20 @@ RunService.RenderStepped:Connect(function(dt: number)
 			ModelFactory.AnimateRig(entry.rig, bossCF, t, walking and entry.alive and 9.5 or 0, entry.recoil, strike, wind)
 			if entry.dying then stepDissolve(entry, t) end
 		end
-		-- The HP tag is for people who are actually at the arena.
-		entry.billboard.Enabled = entry.alive and myRoot ~= nil and (myRoot.Position - entry.body).Magnitude < 48
+		local showRespawn = boss ~= nil and not entry.alive and boss.RespawnAt ~= nil
+		entry.respawnGui.Enabled = showRespawn
+		if showRespawn and boss then
+			local ringTop = guardRingCenterTop(stage, entry.pos)
+			entry.respawnAnchor.CFrame = CFrame.new(ringTop)
+			local displayName = (type(boss.Name) == "string" and boss.Name ~= "" and boss.Name) or entry.look.name or ("Stage " .. tostring(stage) .. " Boss")
+			if entry.respawnName.Text ~= displayName then
+				entry.respawnName.Text = displayName
+			end
+			local timerText = UITheme.FormatTime(math.max(0, (boss.RespawnAt :: number) - now))
+			if entry.respawnTimer.Text ~= timerText then
+				entry.respawnTimer.Text = timerText
+			end
+		end
 	end
 
 	-- 1b. Fainted pets keel over, then float away as a little ghost

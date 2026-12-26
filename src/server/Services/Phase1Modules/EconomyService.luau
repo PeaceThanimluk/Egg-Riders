@@ -31,6 +31,7 @@ end
 
 function EconomyService.reward(world, st, now)
     st.boss.Status, st.boss.CageOpen = "Defeated", true
+    st.boss.RespawnAt = now + BossData.RespawnSeconds
     st.egg.Status = "Available"
     st.eggExpiry = now + Config.IdleEggSeconds
     for id, byPet in st.credits do

@@ -91,7 +91,12 @@ local function pursue(world, st, now, spots, at)
 end
 
 function BossService.spawnBoss(world, st)
+    if st.egg and st.egg.CarrierUserId then
+        local carrier = world.players[st.egg.CarrierUserId]
+        if carrier then carrier.CarriedEggId = nil end
+    end
     st.round += 1
+    st.eggSeq = 0
     st.credits = {}
     st.pursuit, st.replan = nil, 0
     st.eggExpiry = nil

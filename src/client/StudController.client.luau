@@ -17,6 +17,7 @@ local panels=require(uiPanels:WaitForChild("CollectionPanels"))
 local hatchShow=require(uiPanels:WaitForChild("HatchShow"))
 local TutorialPanel=require(uiTutorial:WaitForChild("TutorialPanel"))
 local RideButton=require(uiPanels:WaitForChild("RideButton"))
+local BossHealthBar=require(uiPanels:WaitForChild("BossHealthBar"))
 local net=require(uiCore:WaitForChild("NetworkAdapter"))
 local world=require(uiWorld:WaitForChild("WorldVisuals"))
 local theme=require(uiCore:WaitForChild("UITheme"))
@@ -244,6 +245,8 @@ end
 local rideUI=RideButton.new(hud,toggleMount)
 local mount=rideUI.group
 groups[mount]=rideUI.scale
+local bossBar=BossHealthBar.new(hud)
+groups[bossBar.group]=bossBar.scale
 local shade=box(root,"Shade",0,0,0,0,10,"TextButton")
 shade.Size=UDim2.fromScale(1,1) shade.BackgroundColor3=Color3.new() shade.BackgroundTransparency=.45 shade.Visible=false
 local win=tile(root,"Window",0,0,586,377,"navy",11)
@@ -746,6 +749,8 @@ local function live()
     local rider=p.MountedPetId~=nil
     local picked=active()
     local training=p.Training
+    local showBossBar=b.Status=="Alive" and bossDistance(b)<60 and not training and not world.IsInTrainingMode()
+    bossBar.update(b,showBossBar)
     mount.Visible=not carrying and not training and not world.IsInTrainingMode() and (picked~=nil)
     local rideMode=rider and "unmount" or (picked and picked.InPen) and "pets" or "ride"
     rideUI.update(rideMode,picked,UIS.PreferredInput==Enum.PreferredInput.Touch)
@@ -775,7 +780,10 @@ local function live()
         local balance=body:FindFirstChild("Balance")
         if balance then balance.Text=theme.FormatNumber(p.Coins).." coins" end
         local counter=body:FindFirstChild("Timer")
-        if counter then counter.Text=timer or distance(homeDist) end
+        if counter then
+            local timer=nest.HatchAt and theme.FormatTime(nest.HatchAt-workspace:GetServerTimeNow())
+            counter.Text=timer or distance(homeDist)
+        end
     end
 end
 local syncAdmin=adminPanel.start(root,active,notify)
@@ -845,6 +853,8 @@ layout=function()
     for _,scale in groups do scale.Scale=s end
     local narrow=w<535 and h>=400
     local top=narrow and 74 or 6
+    if w<535 then groups[bossBar.group].Scale=math.min(s,(w-24)/470) end
+    bossBar.group.Position=UDim2.new(.5,0,0,top)
     local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/226))
     groups[menu].Scale=menuScale
     menu.Position=UDim2.new(0,12,0,math.max(110*s+113*menuScale+7, h*(touch and .43 or .5)))

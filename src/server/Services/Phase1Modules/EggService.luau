@@ -25,11 +25,14 @@ end
 
 function EggService.finishEgg(world, st, now)
     if st.egg and st.egg.CarrierUserId then
-        world.players[st.egg.CarrierUserId].CarriedEggId = nil
+        local carrier = world.players[st.egg.CarrierUserId]
+        if carrier then carrier.CarriedEggId = nil end
     end
     st.egg, st.eggExpiry = nil, nil
     st.boss.CageOpen = false
-    st.boss.RespawnAt = now + BossData.RespawnSeconds
+    if not st.boss.RespawnAt then
+        st.boss.RespawnAt = now + BossData.RespawnSeconds
+    end
 end
 
 function EggService.deposit(world, id, now, pos, eggId)
@@ -72,10 +75,27 @@ function EggService.drop(world, id, position, now)
     world:markChanged()
 end
 
+function EggService.respawnFieldEgg(world, st, now)
+    st.eggSeq = (st.eggSeq or 0) + 1
+    st.egg = {
+        WeightKg = world:rollWeight(),
+        Id = string.format("stage%02d_%d_%d", st.index, st.round, st.eggSeq),
+        Stage = st.index,
+        Status = "Available",
+        Position = st.center + Vector3.new(0, 1, -9),
+    }
+    st.eggExpiry = now + Config.IdleEggSeconds
+end
+
 function EggService.checkExpiry(world, st, now)
     if st.eggExpiry and now >= st.eggExpiry then
-        -- Count respawn from the deadline, even when an update arrives late.
-        EggService.finishEgg(world, st, st.eggExpiry)
+        if st.egg and not st.egg.CarrierUserId then
+            -- No player picked up the field egg: respawn a new field egg.
+            EggService.respawnFieldEgg(world, st, now)
+        else
+            -- Count respawn from the deadline, even when an update arrives late.
+            EggService.finishEgg(world, st, st.eggExpiry)
+        end
         world:markChanged()
     end
 end
