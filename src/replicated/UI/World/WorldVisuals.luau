@@ -268,7 +268,9 @@ type PenPetAgent = {
 local penPetRigs: { PenPetAgent } = {}
 local HATCH_PROMPT_DISTANCE = 12
 local READY_BILLBOARD_MAX_DISTANCE = 50
-local nestEggs: { [string]: { model: Model, core: BasePart, prompt: ProximityPrompt, readyGui: BillboardGui, highlight: Highlight, ownerId: number, pos: Vector3, deadline: number, weight: number, height: number, eggId: string } } = {}
+local EGG_READY_COLOR = Color3.fromRGB(70, 245, 70)
+local EGG_HATCHING_COLOR = Color3.fromRGB(100, 215, 255)
+local nestEggs: { [string]: { model: Model, core: BasePart, prompt: ProximityPrompt, readyGui: BillboardGui, eggLabel: TextLabel, statusLabel: TextLabel, highlight: Highlight, ownerId: number, pos: Vector3, deadline: number, weight: number, height: number, eggId: string } } = {}
 local lastPenSignature = ""
 
 type DummyEntry = {
@@ -1106,7 +1108,7 @@ function WorldVisuals.Sync(snapshot: any)
 						highlight.Enabled = false
 						highlight.Parent = m
 
-						entry = { model = m, core = core, prompt = prompt, readyGui = readyGui, highlight = highlight, ownerId = rider.UserId, pos = nest.Position, deadline = item.HatchAt, weight = weight, height = 0.44 + 1.47*size, eggId = item.Id }
+						entry = { model = m, core = core, prompt = prompt, readyGui = readyGui, eggLabel = eggMsg, statusLabel = readyMsg, highlight = highlight, ownerId = rider.UserId, pos = nest.Position, deadline = item.HatchAt, weight = weight, height = 0.44 + 1.47*size, eggId = item.Id }
 						nestEggs[key] = entry
 					end
 					entry.pos = nest.Position + offset
@@ -1402,7 +1404,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local eggWorldPos = entry.pos + Vector3.new(0, entry.height, 0)
 
 		entry.prompt.Enabled = isOwn and isReady
-		entry.readyGui.Enabled = isOwn and isReady
+		entry.readyGui.Enabled = isOwn
+		if isOwn then
+			local targetColor = if isReady then EGG_READY_COLOR else EGG_HATCHING_COLOR
+			if entry.eggLabel.TextColor3 ~= targetColor then
+				entry.eggLabel.TextColor3 = targetColor
+			end
+			local statusText = if isReady then "Ready!" else UITheme.FormatTime(seconds)
+			if entry.statusLabel.Text ~= statusText then
+				entry.statusLabel.Text = statusText
+			end
+		end
 		entry.highlight.Enabled = isOwn and isReady
 		if entry.highlight.Enabled then
 			local pulse = 0.5 + 0.5 * math.sin(t * 4.5)
