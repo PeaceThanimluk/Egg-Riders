@@ -179,13 +179,6 @@ local options=tile(menu,"Settings",0,178,170,46,"red",3,function() open("Setting
 icon(options,"gear",3,-1,43) txt(options,"Label","Settings",49,6,111,27)
 local guide=txt(hud,"Direction","",0,0,300,25,"FFEC74")
 guide.AnchorPoint=A(.5,.5) guide.Position=UDim2.fromScale(.5,.72)
-local companion=group("Companion",276,88,.5,1,0,-12)
-local card=tile(companion,"PetCard",0,0,276,88,"dark",2,function() open("Pets") end)
-local thumb=box(card,"Thumb",4,2,75,75,3)
-local petName=txt(card,"NameLevel","",81,5,185,24,"white",true)
-local hp=bar(card,"HP",81,31,184,19,"red")
-local xp=bar(card,"XP",81,54,184,18,"blue",true)
-local speed=txt(card,"Speed","",3,60,75,19,"FFF075")
 local function ride(pet)
     if not pet then return end
     if snap.Player.MountedPetId==pet.Id then net.DismountPet()
@@ -736,7 +729,6 @@ end
 local function hintKey(k)
     return showHints and UIS.PreferredInput==Enum.PreferredInput.KeyboardAndMouse and (" ["..k.."]") or ""
 end
-local portrait
 local function live()
     local p=snap.Player
     local b=focus()
@@ -758,7 +750,6 @@ local function live()
     mount.Position=UDim2.new(.5,0,1,-hotbarLift)
     local function distance(d) return d==math.huge and "..." or math.floor(d+.5).." studs" end
     stopGroup.Visible=(training~=nil or world.IsInTrainingMode())
-    companion.Visible=picked~=nil and not training
     local dummyPos=(nest and nest.DummyPosition) or world.GetLocalDummyPosition()
     local dummyDist=dummyPos and dist(dummyPos) or math.huge
     if homeGuide and homeDist<=14 then homeGuide=false end
@@ -817,18 +808,6 @@ refresh=function(nextSnap)
     food.Text=theme.FormatNumber(p.Food).." Food"
     local pet=active()
     displayHit(p.Training,pet)
-    companion.Visible=pet~=nil
-    if pet then
-        if portrait~=fullName(pet) then
-            thumb:ClearAllChildren()
-            icon(thumb,"Pet:"..pet.Species,2,0,68,true,pet.Mutation)
-            portrait=fullName(pet)
-        end
-        petName.Text=fullName(pet).."  Lv."..pet.Level
-        speed.Text=pet.Speed.." SPD"
-        hp(pet.HP,pet.MaxHP,pet.HP.." / "..pet.MaxHP.." HP")
-        xp(pet.XP,pet.NextXP,pet.XP.." / "..pet.NextXP.." XP")
-    end
     local newlyPickedId: string? = nil
     for _,v in p.Pets do
         if prevInPenMap[v.Id]==true and not v.InPen then
@@ -858,13 +837,12 @@ layout=function()
     local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/226))
     groups[menu].Scale=menuScale
     menu.Position=UDim2.new(0,12,0,math.max(110*s+113*menuScale+7, h*(touch and .43 or .5)))
-    companion.AnchorPoint=A(0,1); companion.Position=UDim2.new(0,12,1,-10); hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
+    hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
     tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
         groups[stopGroup].Scale=math.min(.58,s)
         groups[mount].Scale=math.min(.78,s)
     end
-    if narrow and touch then groups[companion].Scale=math.clamp((w-160)/276,.5,s) end
     settingsPanel.scale.Scale=math.min((w-22)/590,(h-20)/536,1.2)
     winScale.Scale=math.min((w-24)/600,(h-36)/392,1.16)
     guide.Position=UDim2.new(.5,0,1,-math.floor(115*s)-10)
