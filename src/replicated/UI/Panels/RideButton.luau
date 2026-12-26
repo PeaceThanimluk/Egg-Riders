@@ -1,5 +1,5 @@
 -- Custom Stud-styled RIDE! / UNMOUNT! button (center bottom) matching PC (R) & Mobile (Touch) layouts.
-local D = require(script.Parent:WaitForChild("Draw"))
+local D = require(script.Parent.Parent:WaitForChild("Stud"):WaitForChild("Draw"))
 local TweenService = game:GetService("TweenService")
 local U, A = UDim2.fromOffset, Vector2.new
 

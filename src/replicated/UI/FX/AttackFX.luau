@@ -1,7 +1,7 @@
 -- Client-only combat effects: claw slashes, shock ring, sparks, damage numbers and camera punch.
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
-local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Sfx = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("Sfx"))
 local FX = {}
 local V, cf, rot = Vector3.new, CFrame.new, CFrame.Angles
 local SIGHT = 260

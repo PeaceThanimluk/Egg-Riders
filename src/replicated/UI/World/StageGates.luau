@@ -2,8 +2,8 @@
 -- the doors are per player, because everyone clears stages on their own. The server enforces the lock.
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local FX = require(script.Parent:WaitForChild("AttackFX"))
-local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local FX = require(script.Parent.Parent:WaitForChild("FX"):WaitForChild("AttackFX"))
+local Sfx = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("Sfx"))
 local Gates = {}
 local V, cf, rot = Vector3.new, CFrame.new, CFrame.Angles
 

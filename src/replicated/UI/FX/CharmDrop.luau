@@ -2,7 +2,7 @@
 -- Purely visual: the server has already stored the charm.
 local RunService = game:GetService("RunService")
 local FX = require(script.Parent:WaitForChild("AttackFX"))
-local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Sfx = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("Sfx"))
 local Drop = {}
 local V, cf, rot = Vector3.new, CFrame.new, CFrame.Angles
 Drop.Colors = {

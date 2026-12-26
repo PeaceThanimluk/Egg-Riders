@@ -1,8 +1,8 @@
 -- Developer drawer (right side). Shown only when the server says Player.IsAdmin; the server checks
 -- every command again, so this file grants nothing by itself.
 local UIS = game:GetService("UserInputService")
-local D = require(script.Parent:WaitForChild("Stud"):WaitForChild("Draw"))
-local net = require(script.Parent:WaitForChild("NetworkAdapter"))
+local D = require(script.Parent.Parent:WaitForChild("Stud"):WaitForChild("Draw"))
+local net = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("NetworkAdapter"))
 local Panel = {}
 local U, A = UDim2.fromOffset, Vector2.new
 local WIDTH = 348

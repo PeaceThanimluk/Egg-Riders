@@ -1,5 +1,5 @@
 -- Settings for this client. Build once so a snapshot cannot interrupt a drag.
-local D = require(script.Parent:WaitForChild("Draw"))
+local D = require(script.Parent.Parent:WaitForChild("Stud"):WaitForChild("Draw"))
 local Input = game:GetService("UserInputService")
 local Tween = game:GetService("TweenService")
 local U = UDim2.fromOffset

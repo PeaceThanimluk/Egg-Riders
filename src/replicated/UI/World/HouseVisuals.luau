@@ -1,7 +1,7 @@
 -- One house per pen. It rebuilds itself for every house level and restyles the fence and gate to match.
 local RunService = game:GetService("RunService")
-local FX = require(script.Parent:WaitForChild("AttackFX"))
-local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local FX = require(script.Parent.Parent:WaitForChild("FX"):WaitForChild("AttackFX"))
+local Sfx = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("Sfx"))
 local House = {}
 local V, cf, rot = Vector3.new, CFrame.new, CFrame.Angles
 local container

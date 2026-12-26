@@ -1,7 +1,7 @@
 -- Inventory reads the nest slots. The index uses the server's collection, not the current bag.
-local D=require(script.Parent:WaitForChild("Draw"))
+local D=require(script.Parent.Parent:WaitForChild("Stud"):WaitForChild("Draw"))
 local box,tile,txt,button,icon=D.box,D.tile,D.text,D.button,D.icon
-local CharmDrop=require(script.Parent.Parent:WaitForChild("CharmDrop"))
+local CharmDrop=require(script.Parent.Parent:WaitForChild("FX"):WaitForChild("CharmDrop"))
 local P={}
 local stage,choice=1,nil
 local tab="Eggs" -- inventory page: "Eggs" or "Charms"

@@ -9,22 +9,27 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
-local UITheme = require(script.Parent:WaitForChild("UITheme"))
-local ModelFactory = require(script.Parent:WaitForChild("ModelFactory"))
-local NetworkAdapter = require(script.Parent:WaitForChild("NetworkAdapter"))
+local uiRoot = script.Parent.Parent
+local coreDir = uiRoot:WaitForChild("Core")
+local modelsDir = uiRoot:WaitForChild("Models")
+local fxDir = uiRoot:WaitForChild("FX")
+
+local UITheme = require(coreDir:WaitForChild("UITheme"))
+local ModelFactory = require(modelsDir:WaitForChild("ModelFactory"))
+local NetworkAdapter = require(coreDir:WaitForChild("NetworkAdapter"))
 
 local EggWeight = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("EggWeight"))
-local FieldNest = require(script.Parent:WaitForChild("FieldNest"))
-local Pose = require(script.Parent:WaitForChild("RiderPose"))
-local Bite = require(script.Parent:WaitForChild("BiteFX"))
-local FX = require(script.Parent:WaitForChild("AttackFX"))
-local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local FieldNest = require(modelsDir:WaitForChild("FieldNest"))
+local Pose = require(modelsDir:WaitForChild("RiderPose"))
+local Bite = require(fxDir:WaitForChild("BiteFX"))
+local FX = require(fxDir:WaitForChild("AttackFX"))
+local Sfx = require(coreDir:WaitForChild("Sfx"))
 local House = require(script.Parent:WaitForChild("HouseVisuals"))
 local Gates = require(script.Parent:WaitForChild("StageGates"))
-local DummyStyles = require(script.Parent:WaitForChild("DummyStyles"))
+local DummyStyles = require(modelsDir:WaitForChild("DummyStyles"))
 local TrainRing = require(script.Parent:WaitForChild("TrainRing"))
 local PlaceGuide = require(script.Parent:WaitForChild("PlaceGuide"))
-local CharmDrop = require(script.Parent:WaitForChild("CharmDrop"))
+local CharmDrop = require(fxDir:WaitForChild("CharmDrop"))
 local BossPath = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BossPath"))
 local WorldVisuals = {}
 
@@ -311,7 +316,7 @@ local function computeFrontYardPlacement(penId: string): (Vector3?, Vector3?, Ve
 	end
 	return dummyPos, outward, dummyPos + outward * 8.6
 end
-local Net = require(script.Parent.NetworkAdapter)
+local Net = NetworkAdapter
 
 -- Centre of a pen on the ground, the way out of it, and the axis across it.
 local function penFrame(penId: string): (Vector3?, Vector3?, Vector3?)

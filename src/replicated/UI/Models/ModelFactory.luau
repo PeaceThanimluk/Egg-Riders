@@ -154,7 +154,7 @@ local function buildFromSegmentedAsset(name: string, template: Model): Articulat
 end
 
 function ModelFactory.BuildAnimalRig(name: string, species: string): ArticulatedRig
-	local assets = script.Parent and script.Parent:FindFirstChild("Assets")
+	local assets = script.Parent and script.Parent.Parent and script.Parent.Parent:FindFirstChild("Assets")
 	local assetTemplate = assets and assets:FindFirstChild(species)
 	if assetTemplate and assetTemplate:IsA("Model") then
 		return buildFromSegmentedAsset(name, assetTemplate)

@@ -1,9 +1,9 @@
 -- Hatch reveal. The server has already awarded the pet; nothing in here rolls anything.
 -- Beats: egg drops -> rattles and cracks -> odds slam in one digit at a time -> shell bursts -> pet.
 -- Only the SKIP button skips: players click all the time, because a click is also their attack.
-local D=require(script.Parent.Draw)
-local Models=require(script.Parent.Parent:WaitForChild("ModelFactory"))
-local Sfx=require(script.Parent.Parent:WaitForChild("Sfx"))
+local D=require(script.Parent.Parent:WaitForChild("Stud"):WaitForChild("Draw"))
+local Models=require(script.Parent.Parent:WaitForChild("Models"):WaitForChild("ModelFactory"))
+local Sfx=require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("Sfx"))
 local Run=game:GetService("RunService")
 local TweenService=game:GetService("TweenService")
 local U,A=UDim2.fromOffset,Vector2.new
