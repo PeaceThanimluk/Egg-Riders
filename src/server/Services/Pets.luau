@@ -84,6 +84,11 @@ local function catalog()
     return entries
 end
 
+function Pets.initIndex(player)
+    player.PetIndex = player.PetIndex or catalog()
+    return player.PetIndex
+end
+
 function Pets.claim(player, key)
     local coins,food=0,0
     local found=key=="All"

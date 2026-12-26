@@ -33,9 +33,8 @@ function PlayerService.join(world, id, now)
             }
             world.prices(p)
             Charms.setup(p)
-            Pets.add(p)
+            Pets.initIndex(p)
             p.IsAdmin = Config.DevUsers[id] == true
-            if p.IsAdmin then Pets.grantSamples(p) end
             world.players[id], world.slots[i] = p, id
             world.timers[id] = { slot = i, attack = 0, train = 0, feed = 0, income = {}, recover = {} }
             world:markChanged()
