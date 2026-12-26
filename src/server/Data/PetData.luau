@@ -71,7 +71,7 @@ return table.freeze({
         }),
 
         Bunny = table.freeze({
-            Rarity = "Uncommon",
+            Rarity = "Common",
             Speed = 33,
             Damage = 24,
             HP = 115,

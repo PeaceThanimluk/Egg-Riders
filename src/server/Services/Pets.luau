@@ -162,6 +162,39 @@ function Pets.grant(player, name, mutation)
     return Pets.add(player)
 end
 
+-- Replaces the auto-granted OriginStage=0 starter (Fennec) with a chosen starter species.
+-- Preserves unrelated pets, sets OriginStage=0 (protected starter, SellPrice=0), and unlocks PetIndex.
+function Pets.replaceStarter(player, name)
+    local s = species[name]
+    if not s then return nil end
+    for i = #player.Pets, 1, -1 do
+        local existing = player.Pets[i]
+        if existing.OriginStage == 0 then
+            if player.MountedPetId == existing.Id then
+                player.MountedPetId = nil
+                player.Training = nil
+            end
+            if player.HeldPetId == existing.Id then
+                player.HeldPetId = nil
+            end
+            table.remove(player.Pets, i)
+        end
+    end
+    serials[player] = (serials[player] or 0) + 1
+    local pet = {
+        Id = "pet_" .. serials[player], Species = name, Rarity = s.Rarity,
+        OriginStage = 0, Level = 1, XP = 0, NextXP = 50,
+        Damage = s.Damage, HP = s.HP, MaxHP = s.HP, Speed = s.Speed,
+        Training = 0, IncomePerSecond = s.IncomePerSecond, InPen = false,
+        WeightKg = 1,
+    }
+    pet.SellPrice = Pets.price(pet)
+    player.PetIndex = player.PetIndex or catalog()
+    player.PetIndex[speciesIndex[name]].Unlocked = true
+    table.insert(player.Pets, 1, pet)
+    return pet
+end
+
 function Pets.find(player, id)
     if not id then return nil end
     for _, pet in player.Pets do

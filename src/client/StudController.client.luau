@@ -9,6 +9,7 @@ local ui=RS:WaitForChild("Modules"):WaitForChild("UI")
 local D=require(ui:WaitForChild("Stud"):WaitForChild("Draw"))
 local panels=require(ui.Stud:WaitForChild("CollectionPanels"))
 local hatchShow=require(ui.Stud:WaitForChild("HatchShow"))
+local TutorialPanel=require(ui.Stud:WaitForChild("TutorialPanel"))
 local net=require(ui:WaitForChild("NetworkAdapter"))
 local world=require(ui:WaitForChild("WorldVisuals"))
 local theme=require(ui:WaitForChild("UITheme"))
@@ -825,6 +826,9 @@ local function live()
     end
 end
 local syncAdmin=adminPanel.start(root,active,notify)
+local tutorialPanel=TutorialPanel.new(root,function(species)
+    net.ChooseStarterPet(species)
+end)
 refresh=function(nextSnap)
     if nextSnap.Revision<snap.Revision then return end
     local deposited=snap.Player.CarriedEggId and not nextSnap.Player.CarriedEggId and #(nextSnap.Player.Nest.Eggs or {})>#(snap.Player.Nest.Eggs or {})
@@ -877,6 +881,7 @@ refresh=function(nextSnap)
     renderHotbar(newlyPickedId)
     world.Sync(snap)
     syncAdmin(snap)
+    tutorialPanel.sync(snap.Player.Tutorial)
 end
 
 layout=function()
@@ -896,6 +901,7 @@ layout=function()
     if touch then groups[acts].Scale=math.max(.74,s) end
     acts.Position=UDim2.new(1,-12,floating and .5 or 1,floating and math.floor(57*s)-((touch and h<380) and 30 or 0) or -15)
     companion.AnchorPoint=A(0,1); companion.Position=UDim2.new(0,12,1,-10); hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
+    tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
         groups[readyGroup].Scale=math.min(.62,s)
         groups[stopGroup].Scale=math.min(.58,s)
@@ -918,6 +924,7 @@ UIS:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
 UIS.InputBegan:Connect(function(input,processed)
     if processed or revealing or UIS:GetFocusedTextBox() then return end
     local code=input.KeyCode
+    if tutorialPanel.isOpen() then return end
     if modal then
         if code==Enum.KeyCode.P or code==Enum.KeyCode.ButtonB or code==Enum.KeyCode.X then close() end
         return
@@ -944,13 +951,13 @@ UIS.InputBegan:Connect(function(input,processed)
     end
 end)
 UIS.TouchTap:Connect(function(positions,processed)
-    if processed or revealing or modal or not snap.Player.HeldPetId then return end
+    if processed or revealing or tutorialPanel.isOpen() or modal or not snap.Player.HeldPetId then return end
     placePetAt(positions[1],true)
 end)
 net.On("StateChanged",refresh)
 net.On("Notification",function(kind,msg) notify(msg,kind=="Warning") end)
 net.On("PetHatched",function(pet)
-    if pet.DevSample or revealing then return end
+    if pet.DevSample or pet.OriginStage==0 or revealing then return end
     revealing=true
     pendingHatch=nil
     task.defer(function()
@@ -990,6 +997,10 @@ local RESULT_MESSAGES: { [string]: string } = {
 	NOT_HOLDING = "You are not holding a pet",
 	NO_CHARM = "You do not own that charm yet",
 	RATE_LIMIT = "Slow down — sending actions too fast",
+	INVALID_STARTER = "Invalid starter animal",
+	ALREADY_SELECTED = "You already chose your starter animal",
+	TUTORIAL_INACTIVE = "Tutorial is not active",
+	INVALID_STEP = "Cannot do that in this tutorial step",
 }
 
 
@@ -1002,6 +1013,7 @@ local success={
     AdminCommand="Admin: done",
     EquipCharm="Charm changed",
     AttackCarrier="Egg dropped!",
+    ChooseStarterPet="Welcome! Your starter companion is ready!",
 }
 net.On("ActionResult",function(res)
     if res.Action=="ClaimIndex" then
@@ -1013,6 +1025,7 @@ net.On("ActionResult",function(res)
     if not res.Ok then
         if res.Action=="StrikeDummy" and res.Code=="COOLDOWN" then return end
         if res.Action=="HatchEgg" then pendingHatch=nil end
+        if res.Action=="ChooseStarterPet" then tutorialPanel.unlock() end
         if res.Action=="TrainManual" or res.Action=="TrainPet" then world.CancelPendingFirstStrike() end
         if res.Code~="UNCHANGED" then notify(RESULT_MESSAGES[res.Code] or res.Code,true) end
         return

@@ -10,6 +10,7 @@ local Game = require(Core.Services.Phase1)
 local Pets = require(Core.Services.Pets)
 local Guard = require(script.Parent.Guard)
 local Admin = require(Core.Services.Admin)
+local TutorialService = require(Core.Services.Tutorial.TutorialService)
 
 local Host = {}
 local function clock()
@@ -56,6 +57,9 @@ function Host.start()
     local function snapshot(id, now)
         local s = world:snapshot(id, now)
         s.Version = Names.Version
+        if s.Player then
+            s.Player.Tutorial = TutorialService.getClientState(id)
+        end
         return s
     end
 
@@ -122,6 +126,7 @@ function Host.start()
             if player.Presence ~= Enum.PlayerPresence.Connected then return end
             local p = world:join(player.UserId, clock())
             if not p then player:Kick("All seven pens are occupied.") return end
+            TutorialService.initPlayer(player.UserId, false)
             local c = {player = player, queryAt = 0}
             clients[player.UserId] = c
             c.removing = player.CharacterRemoving:Connect(function()
@@ -139,6 +144,7 @@ function Host.start()
         if c then
             c.removing:Disconnect()
             world:leave(id, c.last, clock())
+            TutorialService.removePlayer(id)
             clients[id] = nil
         end
         if connections[player] then connections[player]:Disconnect() end
@@ -185,6 +191,8 @@ function Host.start()
                             return "OK"
                         end, ...)
                         if code == "OK" then print("[Admin]", player.Name, ...) end
+                    elseif action == "ChooseStarterPet" then
+                        code = TutorialService.chooseStarterPet(world, id, ...)
                     else
                         code, coinsEarned, foodEarned = world:command(id, action, now, position, ...)
                     end

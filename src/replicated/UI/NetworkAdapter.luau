@@ -14,6 +14,8 @@ local NetworkNames = require(sharedFolder:WaitForChild("NetworkNames"))
 
 export type PetData = NetworkNames.PetData
 export type NestData = NetworkNames.NestData
+export type TutorialOption = NetworkNames.TutorialOption
+export type TutorialState = NetworkNames.TutorialState
 export type PlayerData = NetworkNames.PlayerData
 export type BossData = NetworkNames.BossData
 export type EggData = NetworkNames.EggData
@@ -347,6 +349,13 @@ function NetworkAdapter.ClaimIndex(key: string): boolean
     local ev = getC2SEvent("ClaimIndex")
     if not ev then return false end
     ev:FireServer(nextRequestId(),key)
+    return true
+end
+
+function NetworkAdapter.ChooseStarterPet(species: string): boolean
+    local ev = getC2SEvent("ChooseStarterPet")
+    if not ev then return false end
+    ev:FireServer(nextRequestId(), species)
     return true
 end
 return NetworkAdapter
