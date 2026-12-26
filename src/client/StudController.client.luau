@@ -176,12 +176,6 @@ for i,m in menuList do
 end
 local options=tile(menu,"Settings",0,178,170,46,"red",3,function() open("Settings") end)
 icon(options,"gear",3,-1,43) txt(options,"Label","Settings",49,6,111,27)
-local status=group("Objective",356,81,.5,0,0,5)
-local title=txt(status,"Title","Loading...",0,0,356,29,"FFF075")
-local life=bar(status,"BossHP",8,32,340,22,"red")
-local progress=bar(status,"TrainingXP",8,32,340,25,"purple",true)
-status.TrainingXP.Visible=false
-local hint=txt(status,"Details","",0,57,356,22)
 local guide=txt(hud,"Direction","",0,0,300,25,"FFEC74")
 guide.AnchorPoint=A(.5,.5) guide.Position=UDim2.fromScale(.5,.72)
 local companion=group("Companion",276,88,.5,1,0,-12)
@@ -742,20 +736,14 @@ end
 local portrait
 local function live()
     local p=snap.Player
-    local b,e=focus()
+    local b=focus()
     if not b then return end
-    local dealt=p.BossDamagePercent[b.Stage] or 0
     local holding=p.HeldPetId~=nil
     local inPen=world.InsideOwnPen()
-    local now=workspace:GetServerTimeNow()
     local nest=p.Nest
     local homeDist=dist(nest.Position)
-    local bossDist=bossDistance(b)
     local carrying=p.CarriedEggId~=nil
     local rider=p.MountedPetId~=nil
-    local rival=e and e.CarrierUserId and e.CarrierUserId~=player.UserId and Players:GetPlayerByUserId(e.CarrierUserId)
-    local target=rival and rival.Character and rival.Character:FindFirstChild("HumanoidRootPart")
-    local pvp=rivalInReach()~=nil
     local picked=active()
     local training=p.Training
     mount.Visible=not carrying and not training and not world.IsInTrainingMode() and (picked~=nil)
@@ -764,31 +752,8 @@ local function live()
     local hotbarLift=hotbarGroup.Visible and (math.floor(74*hotbarScale.Scale)+18) or 14
     mount.Position=UDim2.new(.5,0,1,-hotbarLift)
     local function distance(d) return d==math.huge and "..." or math.floor(d+.5).." studs" end
-    local timer=nest.HatchAt and theme.FormatTime(nest.HatchAt-now)
-    local eggs=nest.Eggs or {}
-    local ready=0
-    for _,item in eggs do if item.Ready then ready+=1 end end
-    if ready>0 then timer="READY" end
-    local farBoss=b.Status=="Alive" and bossDist>=60
-    status.BossHP.Visible=not training and not farBoss
-    status.TrainingXP.Visible=training~=nil
     stopGroup.Visible=(training~=nil or world.IsInTrainingMode())
     companion.Visible=picked~=nil and not training
-    hint.Position=U(0,farBoss and 31 or 57)
-    if training and picked then
-        title.Text=fullName(picked).."   •   LV. "..picked.Level
-        progress(picked.XP,picked.NextXP,picked.XP.." / "..picked.NextXP.." XP")
-        hint.Text="AUTO ATTACK     •     NEXT  LV. "..(picked.Level+1).."     •     +"..training.Gain.." XP / HIT   •   DUMMY "..(nest.DummyLevel or 1)
-        hint.Position=U(0,60)
-    elseif b.Status=="Alive" then
-        title.Text=string.format("STAGE %02d   •   ",b.Stage)..distance(bossDist)
-        life(b.HP,b.MaxHP,b.HP.." / "..b.MaxHP.." HP")
-        hint.Text=ready>0 and "Egg ready!  Go to your nest to hatch" or timer and "Hatching in "..timer or holding and (inPen and "Click the ground to place your pet" or "Carry your pet to your pen") or bossDist<40 and string.format("Damage %.1f%%   /   Food + gate %d%%",dealt,b.FoodThresholdPercent) or p.StagesCleared>0 and p.StagesCleared<#snap.Bosses and "Gate open!  Stage 02 is behind the first arena" or "Reach the arena to fight the boss"
-    else
-        title.Text=carrying and (inPen and "PRESS E AT THE ARROW" or "RETURN TO YOUR NEST") or rival and "CHASE THE CARRIER" or e and "CLAIM THE EGG" or "BOSS DEFEATED"
-        life(0,1,b.RespawnAt and "Respawn  "..theme.FormatTime(b.RespawnAt-now) or carrying and distance(homeDist) or target and distance(dist(target.Position)) or e and e.Position and distance(dist(e.Position)) or "Egg in transit")
-        hint.Text=ready>0 and "Egg ready!  Go to your nest to hatch" or timer and "Hatching in "..timer or string.format("Your damage  %.1f%%",dealt)
-    end
     local dummyPos=(nest and nest.DummyPosition) or world.GetLocalDummyPosition()
     local dummyDist=dummyPos and dist(dummyPos) or math.huge
     if homeGuide and homeDist<=14 then homeGuide=false end
@@ -880,8 +845,6 @@ layout=function()
     for _,scale in groups do scale.Scale=s end
     local narrow=w<535 and h>=400
     local top=narrow and 74 or 6
-    if w<535 and not narrow then groups[status].Scale=math.min(s,(w-160)/356) end
-    status.Position=UDim2.new(.5,w<535 and not narrow and 66 or 0,0,top)
     local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/226))
     groups[menu].Scale=menuScale
     menu.Position=UDim2.new(0,12,0,math.max(110*s+113*menuScale+7, h*(touch and .43 or .5)))
@@ -897,7 +860,7 @@ layout=function()
     guide.Position=UDim2.new(.5,0,1,-math.floor(115*s)-10)
     guide.Size=U(math.min(300*s,w-24),26*s)
     toast.Size=U(math.min(w-28,490*s),30*s)
-    local toastY=top+math.ceil(87*s)
+    local toastY=top+math.ceil(16*s)
     if modal then
         toastY=math.max(0,math.floor((h-390*winScale.Scale)*.5-32*s-5))
         win.Position=UDim2.new(.5,0,.5,toastY==0 and 6 or 0)
