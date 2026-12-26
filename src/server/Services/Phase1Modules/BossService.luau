@@ -54,13 +54,17 @@ end
 
 local function pursue(world, st, now, spots, at)
     local previous = st.pursuit
-    if previous and now < st.replan and spots[previous] then return true end
+    local prevPlayer = previous and world.players[previous]
+    if prevPlayer and prevPlayer.MountedPetId and not prevPlayer.Training and not prevPlayer.CarriedEggId
+        and now < st.replan and spots[previous] then
+        return true
+    end
     local target, score
     for id, pos in spots do
         local p = world.players[id]
-        if p and not p.Training and not p.CarriedEggId and math.abs(pos.Y - st.center.Y) < 18
+        if p and p.MountedPetId and not p.Training and not p.CarriedEggId and math.abs(pos.Y - st.center.Y) < 18
             and ((pos - st.center) * flat).Magnitude <= (id == previous and chase.Leave or chase.Enter) then
-            local d = ((pos - at) * flat).Magnitude + (p.MountedPetId and 0 or 100)
+            local d = ((pos - at) * flat).Magnitude
             if id == previous then d -= 3 end
             if not score or d < score or (d == score and id < target) then target, score = id, d end
         end
