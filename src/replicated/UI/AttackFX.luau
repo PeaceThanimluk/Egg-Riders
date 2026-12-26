@@ -213,5 +213,97 @@ function FX.poof(position, color)
     burst(position, color, 10, .7)
 end
 
+-- Glowing circular attack hitbox ring on the ground (matches bright cyan/white aura style).
+-- Accepts a BasePart (follows its position live) or a static Vector3.
+function FX.hitbox(target, radius, color, duration)
+    local isPart = typeof(target) == "Instance" and target:IsA("BasePart")
+    local center = isPart and target.Position or target
+    if not center or not visible(center) then return end
+    radius = radius or 16
+    color = color or Color3.fromRGB(115, 244, 255)
+    duration = duration or 0.45
+
+    local function groundYOf(pos)
+        return pos.Y < 8 and 0.14 or (pos.Y - 2.8)
+    end
+
+    local pad = 1.6
+    local size = (radius + pad) * 2
+    local part = Instance.new("Part")
+    part.Name = "AttackHitbox"
+    part.Size = V(size, 0.1, size)
+    part.CFrame = cf(center.X, groundYOf(center), center.Z)
+    part.Transparency = 1
+    part.Anchored = true
+    part.CanCollide = false
+    part.CanQuery = false
+    part.CanTouch = false
+    part.CastShadow = false
+    part.Parent = folder
+
+    local gui = Instance.new("SurfaceGui")
+    gui.Face = Enum.NormalId.Top
+    gui.LightInfluence = 0
+    gui.Brightness = 2.2
+    gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+    gui.PixelsPerStud = 32
+    gui.Parent = part
+
+    -- Outer soft cyan glow ring
+    local frac = radius / (radius + pad)
+    local outer = Instance.new("Frame")
+    outer.Name = "GlowRing"
+    outer.AnchorPoint = Vector2.new(0.5, 0.5)
+    outer.Position = UDim2.fromScale(0.5, 0.5)
+    outer.Size = UDim2.fromScale(frac, frac)
+    outer.BackgroundColor3 = color
+    outer.BackgroundTransparency = 0.92
+    outer.BorderSizePixel = 0
+    outer.Parent = gui
+    Instance.new("UICorner", outer).CornerRadius = UDim.new(1, 0)
+
+    local outerStroke = Instance.new("UIStroke", outer)
+    outerStroke.Color = color
+    outerStroke.Thickness = 22
+    outerStroke.Transparency = 0.32
+
+    -- Crisp bright white-cyan core ring
+    local core = Instance.new("Frame")
+    core.Name = "CoreRing"
+    core.AnchorPoint = Vector2.new(0.5, 0.5)
+    core.Position = UDim2.fromScale(0.5, 0.5)
+    core.Size = UDim2.fromScale(1, 1)
+    core.BackgroundTransparency = 1
+    core.BorderSizePixel = 0
+    core.Parent = outer
+    Instance.new("UICorner", core).CornerRadius = UDim.new(1, 0)
+
+    local coreStroke = Instance.new("UIStroke", core)
+    coreStroke.Color = Color3.fromRGB(235, 253, 255)
+    coreStroke.Thickness = 9
+    coreStroke.Transparency = 0.05
+
+    tween(outer, duration, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+    tween(outerStroke, duration, { Transparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+    tween(coreStroke, duration, { Transparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
+    local conn = nil
+    if isPart then
+        conn = RunService.RenderStepped:Connect(function()
+            if not part.Parent or not target.Parent then
+                if conn then conn:Disconnect(); conn = nil end
+                return
+            end
+            local pos = target.Position
+            part.CFrame = cf(pos.X, groundYOf(pos), pos.Z)
+        end)
+    end
+
+    task.delay(duration + 0.05, function()
+        if conn then conn:Disconnect(); conn = nil end
+        if part.Parent then part:Destroy() end
+    end)
+end
+
 return FX
 

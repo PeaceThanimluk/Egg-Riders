@@ -17,6 +17,7 @@ local theme=require(ui:WaitForChild("UITheme"))
 local zoneBanner=require(ui:WaitForChild("ZoneBanner"))
 local bossPath=require(RS:WaitForChild("Shared"):WaitForChild("BossPath"))
 local adminPanel=require(ui:WaitForChild("AdminPanel"))
+local attackFX=require(ui:WaitForChild("AttackFX"))
 local U,A=UDim2.fromOffset,Vector2.new
 local box,tile,txt,icon,button,bar=D.box,D.tile,D.text,D.icon,D.button,D.bar
 gui.ResetOnSpawn=false gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
@@ -211,6 +212,11 @@ local function doAttack()
     local b=focus()
     if not p.MountedPetId or p.Training or os.clock()<biteReady then return end
     biteReady=os.clock()+.65
+    local ch=player.Character
+    local hrp=ch and ch:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        attackFX.hitbox(hrp,16,Color3.fromRGB(115,244,255),0.45)
+    end
     local e=rivalInReach()
     if e then net.AttackCarrier(e.CarrierUserId,e.Id)
     elseif b.Status=="Alive" and bossDistance(b)<=16 then net.AttackBoss(b.Stage,b.Round)
