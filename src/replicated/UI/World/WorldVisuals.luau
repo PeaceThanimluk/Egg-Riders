@@ -269,7 +269,7 @@ local penPetRigs: { PenPetAgent } = {}
 local HATCH_PROMPT_DISTANCE = 12
 local READY_BILLBOARD_MAX_DISTANCE = 50
 local EGG_READY_COLOR = Color3.fromRGB(70, 245, 70)
-local EGG_HATCHING_COLOR = Color3.fromRGB(100, 215, 255)
+local EGG_HATCHING_COLOR = Color3.fromRGB(205, 210, 218)
 local nestEggs: { [string]: { model: Model, core: BasePart, prompt: ProximityPrompt, readyGui: BillboardGui, eggLabel: TextLabel, statusLabel: TextLabel, highlight: Highlight, ownerId: number, pos: Vector3, deadline: number, weight: number, height: number, eggId: string } } = {}
 local lastPenSignature = ""
 
@@ -1406,6 +1406,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 		entry.prompt.Enabled = isOwn and isReady
 		entry.readyGui.Enabled = isOwn
 		if isOwn then
+			local topText = if isReady then "Egg" else (tostring(entry.weight) .. " kg")
+			if entry.eggLabel.Text ~= topText then
+				entry.eggLabel.Text = topText
+			end
 			local targetColor = if isReady then EGG_READY_COLOR else EGG_HATCHING_COLOR
 			if entry.eggLabel.TextColor3 ~= targetColor then
 				entry.eggLabel.TextColor3 = targetColor
