@@ -5,6 +5,7 @@ local Names = require(Shared.NetworkNames)
 local placement = require(Shared.TrainingPlacement)
 local Core = script.Parent.Parent
 local Config = require(Core.Data.Phase1Config)
+local BossData = require(Core.Data.BossData)
 local Game = require(Core.Services.Phase1)
 local Pets = require(Core.Services.Pets)
 local Guard = require(script.Parent.Guard)
@@ -26,7 +27,7 @@ local function readMap()
         pens[i] = { Target=target, Outward=outward, Id = pen.Name, Position = pen.NestSite:GetPivot().Position, Bounds = bounds, Size = size }
     end
     local centers, gates = {}, {}
-    for i in Config.Stages do
+    for i in BossData.Stages do
         centers[i] = workspace.RunwayValley.Stages:FindFirstChild(string.format("Stage_%02d", i)):GetBoundingBox().Position
         gates[i] = workspace.RunwayValley.BossGates:FindFirstChild(string.format("Gate_%02d", i)):GetAttribute("GateZ")
     end
