@@ -258,6 +258,26 @@ function cases.manualTraining()
     assert(cmd(1,6,"StrikeDummy")=="NOT_TRAINING")
 end
 
+function cases.upgradePriceProgression()
+    local function check(action, costKey, levelKey, price, maxLevel)
+        local w, _, cmd = setup()
+        local p = w.players[1]
+        for level = 1, maxLevel - 1 do
+            assert(p[costKey] == price and p.Nest[levelKey] == level)
+            p.Coins = price - 1
+            assert(cmd(1,level,action,level) == "NO_COINS")
+            assert(p.Coins == price - 1 and p.Nest[levelKey] == level)
+            p.Coins = price
+            assert(cmd(1,level,action,level) == "OK")
+            assert(p.Coins == 0 and p.Nest[levelKey] == level + 1)
+            price *= 2
+        end
+        assert(p[costKey] == nil and cmd(1,maxLevel,action,maxLevel) == "MAX_LEVEL")
+    end
+    check("UpgradeHouse", "HouseCost", "Capacity", 400, 4)
+    check("UpgradeDummy", "DummyCost", "DummyLevel", 200, 5)
+end
+
 function cases.upgradeDummy()
     local w,pos,cmd=setup()
     local p=w.players[1]
@@ -265,8 +285,8 @@ function cases.upgradeDummy()
     p.Coins=10000
     pos[1]=p.Nest.DummyPosition
     assert(cmd(1,0,"TrainPet","pet_1")=="OK")
-    assert(cmd(1,0,"UpgradeDummy",1)=="OK" and p.Coins==9940)
-    assert(cmd(1,0,"UpgradeDummy",1)=="UNCHANGED" and p.Coins==9940)
+    assert(cmd(1,0,"UpgradeDummy",1)=="OK" and p.Coins==9800)
+    assert(cmd(1,0,"UpgradeDummy",1)=="UNCHANGED" and p.Coins==9800)
     pos[1]=p.Training.Spot
     assert(cmd(1,.9,"StrikeDummy")=="OK")
     assert(p.Pets[1].XP==8)
@@ -279,7 +299,7 @@ end
 function cases.penBoundaryAndSlots()
     local w,pos,cmd=won()
     local p=w.players[1]
-    p.Coins=2500
+    p.Coins=2800
     local pen=w.pens[1]
     pen.Bounds=CFrame.new(pen.Position)*CFrame.Angles(0,.77,0)
     pen.Size=V(86,5,74)
