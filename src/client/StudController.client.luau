@@ -157,16 +157,38 @@ local function notify(msg,fail)
     task.delay(2.1,function() if toastId==id then toast.Text="" end end)
 end
 local resources=group("Resources",196,92,0,0,12,8)
-local wallet=tile(resources,"Wallet",0,0,190,48,"teal",2)
-icon(wallet,"cash",-3,-5,54)
-local cash=txt(wallet,"Coins","0",53,3,74,34,"white",true)
-local rate=txt(wallet,"Rate","+0/s",127,11,56,21,"FFF681")
 local pouch=tile(resources,"Food",0,56,137,40,"gold",2)
 icon(pouch,"meat",2,-3,42)
 local food=txt(pouch,"Count","0 Food",46,5,84,25)
 local luckTile=tile(resources,"Luck",143,56,126,40,"purple",2,function() panels.openTab("Charms") open("Inventory") end)
 icon(luckTile,"crystal",1,-3,42)
 local luckText=txt(luckTile,"Percent","Luck +0%",42,8,79,21,"FFF681")
+local resources2=group("Resourse(2)",260,52,0,1,14,-14)
+local wallet2=box(resources2,"Wallet",0,0,260,52,2)
+local walletLayout=Instance.new("UIListLayout",wallet2)
+walletLayout.FillDirection=Enum.FillDirection.Horizontal
+walletLayout.VerticalAlignment=Enum.VerticalAlignment.Center
+walletLayout.SortOrder=Enum.SortOrder.LayoutOrder
+walletLayout.Padding=UDim.new(0,8)
+local cashIconHolder=box(wallet2,"Icon",0,0,50,50,3)
+cashIconHolder.LayoutOrder=1
+icon(cashIconHolder,"cash",0,0,50)
+local cash=Instance.new("TextLabel")
+cash.Name="Coins"
+cash.LayoutOrder=2
+cash.Size=U(200,46)
+cash.BackgroundTransparency=1
+cash.Font=Enum.Font.FredokaOne
+cash.Text="$0"
+cash.TextColor3=Color3.fromRGB(0,245,50)
+cash.TextXAlignment=Enum.TextXAlignment.Left
+cash.TextScaled=true
+cash.ZIndex=3
+cash.Parent=wallet2
+local cashStroke=Instance.new("UIStroke",cash)
+cashStroke.Color=Color3.new(0,0,0)
+cashStroke.Thickness=4.5
+cashStroke.LineJoinMode=Enum.LineJoinMode.Round
 local menu=group("Menu",173,226,0,.5,14,0)
 local menuList={{"Pets","paw","blue"},{"Inventory","eggIcon","gold"},{"Home","house","green"},{"Index","trophy","purple"}}
 for i,m in menuList do
@@ -802,9 +824,7 @@ refresh=function(nextSnap)
         end
     end
     local p=snap.Player
-    local sum=income()
-    cash.Text=theme.FormatNumber(p.Coins)
-    rate.Text="+"..theme.FormatNumber(sum).."/s"
+    cash.Text="$"..theme.FormatNumber(p.Coins)
     food.Text=theme.FormatNumber(p.Food).." Food"
     local pet=active()
     displayHit(p.Training,pet)
