@@ -109,7 +109,7 @@ type StageVisual = {
 }
 type FieldEggVisual = {
 	id: string, stage: number, eggType: string?,
-	model: Model, billboard: BillboardGui, label: TextLabel, prompt: ProximityPrompt,
+	model: Model, billboard: BillboardGui, weightLabel: TextLabel, prompt: ProximityPrompt,
 	seat: number, bounds: Vector3, weight: number, factor: number, shown: boolean?,
 }
 local stageVisuals: { [number]: StageVisual } = {}
@@ -220,11 +220,33 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	local model, core = ModelFactory.BuildVoxelEgg("FieldEgg_" .. id, 1.15, stage, eggType)
 	local shellCF, shellSize = model:GetBoundingBox()
 	local eggSeat = .41 + model:GetPivot().Position.Y - shellCF.Position.Y + shellSize.Y * .5
-	local look = BOSS_LOOK[stage] or BOSS_LOOK[1]
 	local meta = eggType and ModelFactory.EGG_META[eggType]
-	local tagColor = stage == 2 and look.color or (meta and meta.color or UITheme.Colors.Gold)
-	local bb, lbl = makeBillboard(core, Vector3.new(0, 3.6, 0), meta and string.upper(meta.label) or "EGG!", tagColor)
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "FieldEggBillboard"
+	bb.Adornee = core
+	bb.AlwaysOnTop = true
+	bb.StudsOffset = Vector3.new(0, 3.6, 0)
+	bb.Size = UDim2.fromScale(7.5, 3.2)
+	bb.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
 	bb.Enabled = false
+	bb.Parent = core
+
+	local weightLabel = Instance.new("TextLabel")
+	weightLabel.Name = "WeightLabel"
+	weightLabel.Size = UDim2.fromScale(1, 1)
+	weightLabel.BackgroundTransparency = 1
+	weightLabel.Font = Enum.Font.FredokaOne
+	weightLabel.Text = ""
+	weightLabel.TextColor3 = Color3.new(1, 1, 1)
+	weightLabel.TextScaled = true
+	weightLabel.Parent = bb
+	local weightStroke = Instance.new("UIStroke")
+	weightStroke.Color = Color3.new(0, 0, 0)
+	weightStroke.Thickness = 3.5
+	weightStroke.LineJoinMode = Enum.LineJoinMode.Round
+	weightStroke.Parent = weightLabel
+
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "PickUpPrompt"
 	prompt.ActionText = "Pick up"
@@ -241,7 +263,7 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	setModelVisible(model, false)
 	return {
 		id = id, stage = stage, eggType = eggType,
-		model = model, billboard = bb, label = lbl, prompt = prompt,
+		model = model, billboard = bb, weightLabel = weightLabel, prompt = prompt,
 		seat = eggSeat, bounds = shellSize, weight = 0, factor = 1, shown = false,
 	}
 end
@@ -1437,11 +1459,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 			fe.factor = EggWeight.scale(fe.weight, fe.bounds)
 			fe.model:ScaleTo(fe.factor)
 			fe.billboard.StudsOffset = Vector3.new(0, 3.7 * fe.factor, 0)
-			fe.billboard.MaxDistance = 68
+			fe.billboard.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
+			fe.weightLabel.Text = tostring(fe.weight) .. " kg"
 		end
 
-		local eggMeta = fe.eggType and ModelFactory.EGG_META[fe.eggType]
-		local eggTitle = eggMeta and string.upper(eggMeta.label) or "EGG"
 		local at: CFrame? = nil
 		if egg.Status == "Carried" and egg.CarrierUserId then
 			local carrier = Players:GetPlayerByUserId(egg.CarrierUserId)
@@ -1449,15 +1470,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if carrier and hrp and hrp:IsA("BasePart") then
 				fe.billboard.Enabled = true
-				fe.label.Text = carrier.Name .. "  •  " .. fe.weight .. " kg"
 				local base = (fe.seat - .41) * fe.factor
 				local lift = base - .75 + math.sin(t * 4) * .09
 				at = hrp.CFrame * CFrame.new(0, lift, 1.1 + 1.78 * fe.factor) * CFrame.Angles(0, t * 1.6, 0)
 			end
 		elseif egg.Position then
 			fe.billboard.Enabled = true
-			local title = if egg.Status == "Dropped" then ("DROPPED " .. eggTitle) else eggTitle
-			fe.label.Text = title .. "  •  " .. fe.weight .. " kg"
 			if egg.Status == "Dropped" then
 				at = CFrame.new(egg.Position + Vector3.new(0, 2.3 * fe.factor + math.sin(t * 3) * 0.28, 0)) * CFrame.Angles(0, t * 1.1, 0)
 			else
