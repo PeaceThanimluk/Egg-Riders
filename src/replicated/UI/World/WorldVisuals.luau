@@ -131,6 +131,136 @@ local function guardRingCenterTop(stage: number, fallback: Vector3): Vector3
 	return fallback
 end
 
+local MOUNT_HP_GRAD = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(248, 78, 78)),
+	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(228, 48, 48)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(182, 26, 32)),
+})
+
+local function formatSpeciesName(species: string): string
+	return (species:gsub("(%l)(%u)", "%1 %2"))
+end
+
+local function buildMountHealthBar(rig: ModelFactory.ArticulatedRig, species: string)
+	local headMain = rig.model:FindFirstChild("HeadMain", true)
+	local adornee: BasePart = if headMain and headMain:IsA("BasePart")
+		then headMain
+		else (rig.head or rig.root)
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "MountHealthBillboard"
+	bb.Adornee = adornee
+	bb.AlwaysOnTop = true
+	bb.StudsOffset = Vector3.new(0, 3.2, 0)
+	bb.Size = UDim2.fromScale(4.6, 1.55)
+	bb.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
+	bb.Parent = adornee
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Vertical
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 2)
+	layout.Parent = bb
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Name = "PetName"
+	nameLabel.LayoutOrder = 1
+	nameLabel.Size = UDim2.new(1, 0, 0.48, 0)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Font = Enum.Font.FredokaOne
+	nameLabel.Text = formatSpeciesName(species)
+	nameLabel.TextColor3 = Color3.new(1, 1, 1)
+	nameLabel.TextScaled = true
+	nameLabel.Parent = bb
+	local nameStroke = Instance.new("UIStroke")
+	nameStroke.Color = Color3.new(0, 0, 0)
+	nameStroke.Thickness = 3
+	nameStroke.LineJoinMode = Enum.LineJoinMode.Round
+	nameStroke.Parent = nameLabel
+
+	local barTrack = Instance.new("Frame")
+	barTrack.Name = "BarTrack"
+	barTrack.LayoutOrder = 2
+	barTrack.Size = UDim2.new(0.92, 0, 0.46, 0)
+	barTrack.BackgroundColor3 = Color3.fromRGB(48, 16, 20)
+	barTrack.BorderSizePixel = 0
+	barTrack.Parent = bb
+	Instance.new("UICorner", barTrack).CornerRadius = UDim.new(0, 10)
+	local barStroke = Instance.new("UIStroke")
+	barStroke.Color = Color3.new(0, 0, 0)
+	barStroke.Thickness = 3
+	barStroke.LineJoinMode = Enum.LineJoinMode.Round
+	barStroke.Parent = barTrack
+
+	local barClip = Instance.new("Frame")
+	barClip.Name = "BarClip"
+	barClip.Size = UDim2.fromScale(1, 1)
+	barClip.BackgroundTransparency = 1
+	barClip.ClipsDescendants = true
+	barClip.Parent = barTrack
+	Instance.new("UICorner", barClip).CornerRadius = UDim.new(0, 10)
+
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = Color3.new(1, 1, 1)
+	fill.BorderSizePixel = 0
+	fill.Parent = barClip
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 8)
+	local grad = Instance.new("UIGradient", fill)
+	grad.Color = MOUNT_HP_GRAD
+	grad.Rotation = 90
+
+	local hpLabel = Instance.new("TextLabel")
+	hpLabel.Name = "HPLabel"
+	hpLabel.Size = UDim2.fromScale(1, 1)
+	hpLabel.BackgroundTransparency = 1
+	hpLabel.Font = Enum.Font.FredokaOne
+	hpLabel.Text = ""
+	hpLabel.TextColor3 = Color3.new(1, 1, 1)
+	hpLabel.TextScaled = true
+	hpLabel.ZIndex = 3
+	hpLabel.Parent = barTrack
+	local hpPad = Instance.new("UIPadding", hpLabel)
+	hpPad.PaddingTop = UDim.new(0, 2)
+	hpPad.PaddingBottom = UDim.new(0, 2)
+	local hpStroke = Instance.new("UIStroke")
+	hpStroke.Color = Color3.new(0, 0, 0)
+	hpStroke.Thickness = 2.5
+	hpStroke.LineJoinMode = Enum.LineJoinMode.Round
+	hpStroke.Parent = hpLabel
+
+	return {
+		gui = bb,
+		fill = fill,
+		hpLabel = hpLabel,
+		lastRatio = -1,
+	}
+end
+
+local function updateMountHealthBar(bar: any, hpVal: number?, maxHpVal: number?)
+	if not bar or not maxHpVal or maxHpVal <= 0 then
+		return
+	end
+	local maxHp = math.max(1, math.floor(maxHpVal + 0.5))
+	local hp = math.clamp(math.floor((hpVal or maxHp) + 0.5), 0, maxHp)
+	bar.gui.Enabled = hp > 0
+	if hp <= 0 then
+		return
+	end
+	local text = string.format("%d / %d HP", hp, maxHp)
+	if bar.hpLabel.Text ~= text then
+		bar.hpLabel.Text = text
+	end
+	local ratio = math.clamp(hp / maxHp, 0, 1)
+	if math.abs(ratio - bar.lastRatio) > 0.0005 then
+		bar.lastRatio = ratio
+		bar.fill.Size = UDim2.fromScale(ratio, 1)
+	end
+end
+
 local function ensureStage(stage: number): StageVisual
 	local found = stageVisuals[stage]
 	if found then
@@ -1085,6 +1215,9 @@ function WorldVisuals.Sync(snapshot: any)
 				local mount = mountRigs[rider.UserId]
 				if synced and mount and not rider.MountSpecies then
 					Pose.release(mount.pose)
+					if mount.hpBar and mount.hpBar.gui then
+						mount.hpBar.gui:Destroy()
+					end
 					mountRigs[rider.UserId] = nil
 					local halo = Instance.new("Part")
 					halo.Name, halo.Shape, halo.Size = "Halo", Enum.PartType.Cylinder, Vector3.new(0.16, 1.9, 1.9)
@@ -1233,9 +1366,11 @@ function WorldVisuals.Sync(snapshot: any)
 					local rig = ModelFactory.BuildAnimalRig("Mount_" .. tostring(rider.UserId), rider.MountSpecies)
 					ModelFactory.Mutate(rig, rider.MountMutation)
 					rig.model.Parent = layers.pets(rider.UserId)
-					mountRigs[rider.UserId] = { species = rider.MountSpecies, rig = rig, pose = Pose.attach(rig), mutation = rider.MountMutation }
+					local hpBar = buildMountHealthBar(rig, rider.MountSpecies)
+					mountRigs[rider.UserId] = { species = rider.MountSpecies, rig = rig, pose = Pose.attach(rig), mutation = rider.MountMutation, hpBar = hpBar }
 				end
 				local current = mountRigs[rider.UserId]
+				updateMountHealthBar(current.hpBar, rider.MountHP, rider.MountMaxHP)
 				current.session, current.pen = rider.Training, rider.PenId
 				if rider.BiteAt and animatedBites[rider.UserId] ~= rider.BiteAt then
 					animatedBites[rider.UserId] = rider.BiteAt

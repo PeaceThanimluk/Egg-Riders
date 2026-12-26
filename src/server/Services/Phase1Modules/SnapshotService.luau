@@ -38,7 +38,8 @@ function SnapshotService.snapshot(world, id, now)
         table.insert(riders, {
             UserId = owner.UserId, PenId = owner.PenId, Nest = owner.Nest,
             PenIncome = rates, BiteAt = timer.biteAt, BiteTarget = timer.biteTarget, FaintAt = timer.faintAt,
-            MountSpecies = pet and pet.Species, PenSpecies = placed, PenPetIds = ids, PenDrops = drops,
+            MountSpecies = pet and pet.Species, MountHP = pet and pet.HP, MountMaxHP = pet and pet.MaxHP,
+            PenSpecies = placed, PenPetIds = ids, PenDrops = drops,
             HeldSpecies = held and held.Species, HeldMutation = held and held.Mutation,
             Training = owner.Training, MountMutation = pet and pet.Mutation, PenMutations = mutations,
         })
