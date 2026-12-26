@@ -489,9 +489,6 @@ local leave=button(stopGroup,"Leave","LEAVE",0,0,224,56,"red",function()
     end
 end)
 stopGroup.Visible=false
-local readyGroup=group("ReadyEgg",170,52,.5,1,0,-110)
-local readyButton,readyText=button(readyGroup,"Hatch","Hatch!",0,0,170,52,"gold",hatch)
-readyGroup.Visible=false
 world.SetNotifyCallback(notify)
 -- Standing in the training circle: mount a pet if needed, then train. Returning false waits for a step out and back in.
 world.SetTrainZoneCallback(function()
@@ -771,10 +768,6 @@ local function live()
     local eggs=nest.Eggs or {}
     local ready=0
     for _,item in eggs do if item.Ready then ready+=1 end end
-    readyGroup.Visible=ready>0 and not revealing and not carrying and not homeGuide
-    local above=training and 70*groups[stopGroup].Scale or (hotbarLift+(mount.Visible and math.floor(72*groups[mount].Scale)+8 or 0))
-    readyGroup.Position=UDim2.new(.5,0,1,-math.floor(above)-9)
-    readyText.Text="HATCH!  ("..ready..")"
     if ready>0 then timer="READY" end
     local farBoss=b.Status=="Alive" and bossDist>=60
     status.BossHP.Visible=not training and not farBoss
@@ -790,11 +783,11 @@ local function live()
     elseif b.Status=="Alive" then
         title.Text=string.format("STAGE %02d   •   ",b.Stage)..distance(bossDist)
         life(b.HP,b.MaxHP,b.HP.." / "..b.MaxHP.." HP")
-        hint.Text=ready>0 and "Egg ready!  Tap HATCH" or timer and "Hatching in "..timer or holding and (inPen and "Click the ground to place your pet" or "Carry your pet to your pen") or bossDist<40 and string.format("Damage %.1f%%   /   Food + gate %d%%",dealt,b.FoodThresholdPercent) or p.StagesCleared>0 and p.StagesCleared<#snap.Bosses and "Gate open!  Stage 02 is behind the first arena" or "Reach the arena to fight the boss"
+        hint.Text=ready>0 and "Egg ready!  Go to your nest to hatch" or timer and "Hatching in "..timer or holding and (inPen and "Click the ground to place your pet" or "Carry your pet to your pen") or bossDist<40 and string.format("Damage %.1f%%   /   Food + gate %d%%",dealt,b.FoodThresholdPercent) or p.StagesCleared>0 and p.StagesCleared<#snap.Bosses and "Gate open!  Stage 02 is behind the first arena" or "Reach the arena to fight the boss"
     else
         title.Text=carrying and (inPen and "PRESS E AT THE ARROW" or "RETURN TO YOUR NEST") or rival and "CHASE THE CARRIER" or e and "CLAIM THE EGG" or "BOSS DEFEATED"
         life(0,1,b.RespawnAt and "Respawn  "..theme.FormatTime(b.RespawnAt-now) or carrying and distance(homeDist) or target and distance(dist(target.Position)) or e and e.Position and distance(dist(e.Position)) or "Egg in transit")
-        hint.Text=ready>0 and "Egg ready!  Tap HATCH" or timer and "Hatching in "..timer or string.format("Your damage  %.1f%%",dealt)
+        hint.Text=ready>0 and "Egg ready!  Go to your nest to hatch" or timer and "Hatching in "..timer or string.format("Your damage  %.1f%%",dealt)
     end
     local dummyPos=(nest and nest.DummyPosition) or world.GetLocalDummyPosition()
     local dummyDist=dummyPos and dist(dummyPos) or math.huge
@@ -895,7 +888,6 @@ layout=function()
     companion.AnchorPoint=A(0,1); companion.Position=UDim2.new(0,12,1,-10); hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
     tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
-        groups[readyGroup].Scale=math.min(.62,s)
         groups[stopGroup].Scale=math.min(.58,s)
         groups[mount].Scale=math.min(.78,s)
     end

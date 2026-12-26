@@ -266,7 +266,9 @@ type PenPetAgent = {
 	phase: number,
 }
 local penPetRigs: { PenPetAgent } = {}
-local nestEggs: { [string]: { model: Model, core: BasePart, label: TextLabel, pos: Vector3, deadline: number, weight: number, height: number, eggId: string } } = {}
+local HATCH_PROMPT_DISTANCE = 12
+local READY_BILLBOARD_MAX_DISTANCE = 50
+local nestEggs: { [string]: { model: Model, core: BasePart, prompt: ProximityPrompt, readyGui: BillboardGui, highlight: Highlight, ownerId: number, pos: Vector3, deadline: number, weight: number, height: number, eggId: string } } = {}
 local lastPenSignature = ""
 
 type DummyEntry = {
@@ -1027,11 +1029,84 @@ function WorldVisuals.Sync(snapshot: any)
 						local size = EggWeight.scale(weight, bounds) * .75
 						m:ScaleTo(size)
 						m.Parent = layers.eggs(rider.UserId)
-						local meta = eggType and ModelFactory.EGG_META[eggType]
-						local tag, lbl = makeBillboard(core, Vector3.new(0, 3.15*size, 0), "", meta and meta.color or UITheme.Colors.Emerald)
-						tag.Size = UDim2.fromOffset(186, 26)
-						tag.MaxDistance = 55
-						entry = { model = m, core = core, label = lbl, pos = nest.Position, deadline = item.HatchAt, weight = weight, height = 0.44 + 1.47*size, eggId = item.Id, eggLabel = meta and meta.label or nil }
+
+						local prompt = Instance.new("ProximityPrompt")
+						prompt.Name = "HatchPrompt"
+						prompt.ActionText = "Hatch!"
+						prompt.ObjectText = "Hatch!"
+						prompt.KeyboardKeyCode = Enum.KeyCode.E
+						prompt.HoldDuration = 0
+						prompt.MaxActivationDistance = HATCH_PROMPT_DISTANCE
+						prompt.RequiresLineOfSight = false
+						prompt.Enabled = false
+						prompt.Parent = core
+						local hatchEggId = item.Id
+						prompt.Triggered:Connect(function()
+							NetworkAdapter.HatchEgg(hatchEggId)
+						end)
+
+						local readyGui = Instance.new("BillboardGui")
+						readyGui.Name = "ReadyBillboard"
+						readyGui.Adornee = core
+						readyGui.AlwaysOnTop = true
+						readyGui.StudsOffset = Vector3.new(0, 3.3 * size, 0)
+						readyGui.Size = UDim2.fromScale(4.5, 2.2)
+						readyGui.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
+						readyGui.Enabled = false
+						readyGui.Parent = core
+
+						local layout = Instance.new("UIListLayout")
+						layout.FillDirection = Enum.FillDirection.Vertical
+						layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+						layout.VerticalAlignment = Enum.VerticalAlignment.Center
+						layout.SortOrder = Enum.SortOrder.LayoutOrder
+						layout.Padding = UDim.new(0, -4)
+						layout.Parent = readyGui
+
+						local eggMsg = Instance.new("TextLabel")
+						eggMsg.Name = "EggLabel"
+						eggMsg.LayoutOrder = 1
+						eggMsg.Size = UDim2.new(1, 0, 0.5, 0)
+						eggMsg.BackgroundTransparency = 1
+						eggMsg.Font = Enum.Font.FredokaOne
+						eggMsg.Text = "Egg"
+						eggMsg.TextColor3 = Color3.fromRGB(70, 245, 70)
+						eggMsg.TextScaled = true
+						eggMsg.Parent = readyGui
+						local eggStroke = Instance.new("UIStroke")
+						eggStroke.Color = Color3.new(0, 0, 0)
+						eggStroke.Thickness = 3.5
+						eggStroke.LineJoinMode = Enum.LineJoinMode.Round
+						eggStroke.Parent = eggMsg
+
+						local readyMsg = Instance.new("TextLabel")
+						readyMsg.Name = "ReadyLabel"
+						readyMsg.LayoutOrder = 2
+						readyMsg.Size = UDim2.new(1, 0, 0.5, 0)
+						readyMsg.BackgroundTransparency = 1
+						readyMsg.Font = Enum.Font.FredokaOne
+						readyMsg.Text = "Ready!"
+						readyMsg.TextColor3 = Color3.new(1, 1, 1)
+						readyMsg.TextScaled = true
+						readyMsg.Parent = readyGui
+						local readyStroke = Instance.new("UIStroke")
+						readyStroke.Color = Color3.new(0, 0, 0)
+						readyStroke.Thickness = 3.5
+						readyStroke.LineJoinMode = Enum.LineJoinMode.Round
+						readyStroke.Parent = readyMsg
+
+						local highlight = Instance.new("Highlight")
+						highlight.Name = "ReadyHighlight"
+						highlight.Adornee = m
+						highlight.FillColor = Color3.fromRGB(255, 65, 65)
+						highlight.FillTransparency = 0.85
+						highlight.OutlineColor = Color3.fromRGB(255, 35, 35)
+						highlight.OutlineTransparency = 0
+						highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+						highlight.Enabled = false
+						highlight.Parent = m
+
+						entry = { model = m, core = core, prompt = prompt, readyGui = readyGui, highlight = highlight, ownerId = rider.UserId, pos = nest.Position, deadline = item.HatchAt, weight = weight, height = 0.44 + 1.47*size, eggId = item.Id }
 						nestEggs[key] = entry
 					end
 					entry.pos = nest.Position + offset
@@ -1319,15 +1394,24 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 
 	-- 3. Incubating Nest Eggs
+	local localUserId = Players.LocalPlayer and Players.LocalPlayer.UserId
 	for _, entry in pairs(nestEggs) do
 		local seconds = math.max(0, math.ceil(entry.deadline - now))
-		local prefix = (entry :: any).eggLabel and ((entry :: any).eggLabel .. " • ") or ""
-		local caption = prefix .. entry.weight .. " kg • " .. (seconds > 0 and (seconds .. "s") or "READY!")
-		if entry.label.Text ~= caption then
-			entry.label.Text = caption
+		local isReady = seconds <= 0
+		local isOwn = entry.ownerId == localUserId
+		local eggWorldPos = entry.pos + Vector3.new(0, entry.height, 0)
+
+		entry.prompt.Enabled = isOwn and isReady
+		entry.readyGui.Enabled = isOwn and isReady
+		entry.highlight.Enabled = isOwn and isReady
+		if entry.highlight.Enabled then
+			local pulse = 0.5 + 0.5 * math.sin(t * 4.5)
+			entry.highlight.OutlineColor = Color3.fromRGB(255, 25, 25):Lerp(Color3.fromRGB(255, 135, 135), pulse)
+			entry.highlight.FillTransparency = 0.94 - pulse * 0.16
 		end
+
 		local wobble = math.sin(t * 5) * math.rad(7)
-		entry.model:PivotTo(CFrame.new(entry.pos + Vector3.new(0, entry.height, 0)) * CFrame.Angles(0, t * 0.6, wobble))
+		entry.model:PivotTo(CFrame.new(eggWorldPos) * CFrame.Angles(0, t * 0.6, wobble))
 	end
 
 	-- 4. Mounted Companions (gallop + Left-Click attack lunge + BiteFX!)
