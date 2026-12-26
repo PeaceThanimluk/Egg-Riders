@@ -47,6 +47,13 @@ function Host.start()
     local rng = Random.new()
     local world = Game.new(pens, centers, function(limit) return rng:NextInteger(1,limit) end)
     local guard, connections, clients = Guard.new(), {}, {}
+    world.hitOnFoot = function(id, amount)
+        local c = clients[id]
+        local hum = c and c.hum
+        if hum and hum.Parent == c.player.Character and hum.Health > 0 then
+            hum:TakeDamage(amount)
+        end
+    end
     local folder = Instance.new("Folder")
     folder.Name = Names.FolderName
     local state = create(folder, "RemoteEvent", Names.Events.ServerToClient.StateChanged)
@@ -77,6 +84,25 @@ function Host.start()
         end
         local pet = Pets.find(p, p.MountedPetId)
         local speed = pet and pet.Speed or client.walk
+        if now < (p.StunUntil or 0) then
+            if not client.stun or client.stun.hum ~= hum then
+                client.stun = { hum = hum, power = hum.JumpPower, height = hum.JumpHeight, at = client.last }
+            end
+            local lock = client.stun.at
+            hum.WalkSpeed, hum.JumpPower, hum.JumpHeight = 0, 0, 0
+            hum.Jump = false
+            speed = 0
+            -- Keep gravity working even when the slam catches a jumping rider.
+            local drift = (root.Position - lock) * Vector3.new(1,0,1)
+            if drift.Magnitude > 0.15 then root.CFrame = root.CFrame - drift end
+            root.AssemblyLinearVelocity *= Vector3.new(0,1,0)
+        elseif client.stun then
+            if client.stun.hum == hum then
+                hum.JumpPower, hum.JumpHeight = client.stun.power, client.stun.height
+                hum.WalkSpeed = speed
+            end
+            client.stun = nil
+        end
         if pet or client.riding then
             if hum.WalkSpeed ~= speed then hum.WalkSpeed = speed end
         end

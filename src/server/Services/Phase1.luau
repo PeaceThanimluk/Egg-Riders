@@ -55,6 +55,7 @@ function Game:spawnBoss(st)
     st.round += 1
     st.credits = {}
     st.pursuit, st.replan = nil, 0
+    st.skillReady, st.nextSkill, st.skillLanded = nil, nil, false
     st.eggExpiry = nil
     st.strike, st.nextStrike, st.restUntil = nil, 0, 0
     local start = st.center + Vector3.new(0, 0, 6)
@@ -168,6 +169,75 @@ local function pursue(world,st,now,spots,at)
     return true
 end
 
+-- The server locks the warning circle once. Use fresh, validated positions at impact.
+local function stepGolem(world, st, now, spots, at)
+    local boss, cfg = st.boss, Config.Golem
+    local cast = boss.Skill
+    if cast then
+        if now < cast.HitAt then return true end
+        if not st.skillLanded then
+            st.skillLanded = true
+            local rule = cfg[cast.Kind]
+            for id, pos in spots do
+                local p = world.players[id]
+                local delta = pos - cast.Center
+                if p and not p.Training and not p.CarriedEggId and math.abs(delta.Y) <= cfg.Height
+                    and (delta * flat).Magnitude <= cast.Radius then
+                    if rule.Stun then p.StunUntil = now + rule.Stun end
+                    local pet = Pets.find(p, p.MountedPetId)
+                    if pet then
+                        world:hurtPet(p, pet, rule.Damage, now)
+                    elseif world.hitOnFoot then
+                        world.hitOnFoot(id, rule.Damage)
+                    end
+                end
+            end
+            st.skillReady = now + cfg.Rest
+            st.nextStrike = now + cfg.Recovery
+            world:markChanged()
+        end
+        if now < st.nextStrike then return true end
+        boss.Skill = nil
+        world:markChanged()
+    end
+
+    local target, best
+    for id, pos in spots do
+        local p = world.players[id]
+        if p and not p.Training and not p.CarriedEggId and math.abs(pos.Y - at.Y) <= cfg.Height
+            and ((pos - st.center) * flat).Magnitude <= chase.Leave then
+            local d = ((pos - at) * flat).Magnitude
+            if not best or d < best or (d == best and id < target) then
+                target, best = id, d
+            end
+        end
+    end
+    if not target then
+        st.skillReady, st.nextSkill = nil, nil
+        return false
+    end
+    local kind = st.nextSkill or "Slam"
+    local rule = cfg[kind]
+    if kind == "Slam" and best > rule.Radius then return false end
+    st.skillReady = st.skillReady or now + cfg.FirstDelay
+    if now < st.skillReady then return false end
+
+    local aim = (spots[target] - at) * flat
+    local release = now + rule.Windup
+    boss.Skill = {
+        Kind = kind, TargetId = target, Aim = aim, Radius = rule.Radius,
+        Center = kind == "Slam" and at or at + aim,
+        StartAt = now, ReleaseAt = release, HitAt = release + rule.Flight,
+    }
+    st.nextSkill = kind == "Slam" and "Boulder" or "Slam"
+    st.pursuit, st.replan = nil, 0 -- stand still, then reacquire after recovery
+    st.skillLanded = false
+    boss.StrikeAt, boss.StrikeUserId = nil, nil
+    world:haltBoss(st, now, rule.Windup + rule.Flight + cfg.Recovery)
+    world:markChanged()
+    return true
+end
+
 -- One boss for one server tick. spots[userId] is a validated character position.
 function Game:stepBoss(st, now, spots)
     local boss = st.boss
@@ -182,9 +252,13 @@ function Game:stepBoss(st, now, spots)
         local pet = p and Pets.find(p, p.MountedPetId)
         if pet and not p.Training and near(spots[strike.id], at, Config.BossStrikeReach) then
             self:hurtPet(p, pet, st.tuning.Hit, now)
+        elseif st.index == 1 and not st.nextSkill then
+            -- A dodged opening punch breaks contact. Re-arm the first slam on re-entry.
+            st.skillReady = nil
         end
         return
     end
+    if st.index == 1 and stepGolem(self, st, now, spots, at) then return end
     if now >= st.nextStrike then
         local target, best
         for id, pos in spots do
@@ -318,6 +392,10 @@ end
 function Game:resetRider(id, position, now)
     local p = self.players[id]
     if not p then return end
+    if p.StunUntil then
+        p.StunUntil = nil
+        self:markChanged(id)
+    end
     self:drop(id, position, now)
     if p.MountedPetId or p.HeldPetId then
         p.Training = nil
@@ -337,6 +415,7 @@ function Game:leave(id, position, now)
 end
 
 function Game:reward(st, now)
+    st.boss.Skill = nil -- cancel pending hits and client warnings on defeat
     st.boss.Status, st.boss.CageOpen = "Defeated", true
     st.egg.Status = "Available"
     st.eggExpiry = now + Config.IdleEggSeconds
@@ -476,6 +555,9 @@ function Game:command(id, action, now, positions, a, b)
     if not p then return "NOT_READY" end
     local pos = positions(id)
     if not pos then return "NO_CHARACTER" end
+    if now < (p.StunUntil or 0) and (action == "AttackBoss" or action == "AttackCarrier"
+        or action == "PickUpEgg" or action == "MountPet" or action == "TrainPet"
+        or action == "TrainManual" or action == "StrikeDummy") then return "STUNNED" end
     local mount = Pets.find(p, p.MountedPetId)
     if p.Training and (action == "AttackBoss" or action == "PickUpEgg" or action == "AttackCarrier") then
         return "TRAINING_ACTIVE"

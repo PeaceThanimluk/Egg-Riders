@@ -39,6 +39,7 @@ export type PlayerData = {
     Training: TrainingData?, Pets: {PetData}, MountedPetId: string?, HeldPetId: string?, CarriedEggId: string?,
     Charms: {{Rarity: string, Luck: number, Count: number, Worn: number}}, Luck: number, -- percent, from the one worn charm (Worn = 1)
     LastCharm: {Id: number, Rarity: string, Luck: number, Stage: number}?, -- newest drop, Id grows by one
+    StunUntil: number?, -- server clock, ignored after this deadline
     StagesCleared: number, -- bosses beaten so far, opens the gate behind each one
     BossDamage: {number}, BossDamagePercent: {number}, Nest: NestData, -- damage indexed by stage
 }
@@ -48,6 +49,8 @@ export type BossData = {
     FoodThresholdPercent: number,
     Path: {From: Vector3, To: Vector3, StartAt: number, EndAt: number}, -- body position, read with Shared.BossPath
     StrikeAt: number?, StrikeUserId: number?, -- wind-up start; the blow lands 0.55 s later
+    Skill: {Kind: "Slam" | "Boulder", TargetId: number, Aim: Vector3, Radius: number,
+        Center: Vector3, StartAt: number, ReleaseAt: number, HitAt: number}?,
 }
 export type EggData = {
     WeightKg: number, -- field, dropped and carried eggs

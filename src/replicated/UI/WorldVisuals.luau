@@ -25,6 +25,7 @@ local TrainRing = require(script.Parent:WaitForChild("TrainRing"))
 local PlaceGuide = require(script.Parent:WaitForChild("PlaceGuide"))
 local CharmDrop = require(script.Parent:WaitForChild("CharmDrop"))
 local BossPath = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BossPath"))
+local GolemSkills = require(script.Parent:WaitForChild("GolemSkills"))
 local WorldVisuals = {}
 
 local existingRoot = Workspace:FindFirstChild("EggRidersClientVisuals")
@@ -1144,6 +1145,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local myRoot = rootOf(Players.LocalPlayer.UserId)
 	for stage, entry in stageVisuals do
 		local boss = latestSnapshot.Bosses[stage]
+		local skillAim, skillWind, skillStrike
+		if stage == 1 then
+			local cast = boss and entry.alive and boss.Skill or nil
+			skillAim, skillWind, skillStrike = GolemSkills.step(container, entry.rig, cast,
+				now, myRoot, latestSnapshot.Player.StunUntil)
+		end
 		if boss and (entry.alive or entry.dying) then
 			local at, walking = BossPath.at(boss, now)
 			entry.recoil = math.max(0, entry.recoil - dt * 5.0)
@@ -1174,6 +1181,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 					end
 				end
 			end
+			if skillAim then
+				face, wind, strike = skillAim, skillWind, skillStrike
+			end
 
 			-- Patrol, pursuit and slams use one server path for every viewer.
 			if stage == 1 and entry.alive and walking and myRoot and (myRoot.Position - at).Magnitude <= 56 then
@@ -1196,6 +1206,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local bossCF = CFrame.new(at + Vector3.new(0, entry.rig.baseHipHeight * (1 - slump * 0.25), 0))
 				* CFrame.Angles(0, entry.yaw, 0) * CFrame.Angles(-slump * 0.2, 0, slump * 0.12)
 			ModelFactory.AnimateRig(entry.rig, bossCF, t, walking and entry.alive and 9.5 or 0, entry.recoil, strike, wind)
+			if stage == 1 and boss.Skill then GolemSkills.afterPose(boss.Skill, now, entry.rig) end
 			if entry.dying then stepDissolve(entry, t) end
 		end
 		-- The HP tag is for people who are actually at the arena.

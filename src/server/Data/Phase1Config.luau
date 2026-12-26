@@ -9,6 +9,11 @@ return table.freeze({
     -- Boss body: walks inside its own ring, keeps clear of the cage, strikes riders who come close.
     BossRoam = 18, BossPace = 5, CageKeepOut = 10, BossAggro = 10, BossWindup = 0.55, BossStrikeReach = 17,
     ForestChase = table.freeze({ Enter = 48, Leave = 56, Limit = 30, Speed = 10.5, Stop = 8, Replan = 0.3 }),
+    Golem = table.freeze({
+        FirstDelay = 1.5, Rest = 2.5, Recovery = 0.9, Height = 14,
+        Slam = table.freeze({ Windup = 3, Flight = 0, Radius = 18, Damage = 20, Stun = 1.25 }),
+        Boulder = table.freeze({ Windup = 1.6, Flight = 0.85, Radius = 8, Damage = 16 }),
+    }),
     BossRange = 16, PvPRange = 11, PickupRange = 9, NestRange = 14,
     AttackDelay = 0.65, TrainDelay = 0.85, StrikeInterval = 0.45, AutoStrikeInterval = 0.75, DummyRange = 15, TrainOffset = Vector3.new(13,-.81,9), FeedDelay = 0.5,
     HatchSeconds = 15, RespawnSeconds = 12, DropDelay = 0.65,

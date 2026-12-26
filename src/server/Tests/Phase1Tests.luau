@@ -579,6 +579,61 @@ function cases.autoTraining()
     assert(cmd(1,5.4,"StrikeDummy")=="OK" or cmd(1,5.9,"StrikeDummy")=="OK")
 end
 
+function cases.golemSlamAndThrow()
+    local w,pos,cmd = setup()
+    local st, p = w.stages[1], w.players[1]
+    local spots = {[1]=pos[1], [2]=V(12,3,6)}
+    w:stepBoss(st,0,spots)
+    assert(st.strike and not st.boss.Skill)
+    w:stepBoss(st,.6,spots)
+    w:stepBoss(st,1.5,spots)
+    local slam = st.boss.Skill
+    assert(slam and slam.Kind == "Slam" and slam.HitAt == 4.5)
+    assert(w:snapshot(2,2).Bosses[1].Skill.Center == w:bossAt(st,2))
+    spots[2] = slam.Center + V(slam.Radius+.1,3,0)
+    w:stepBoss(st,4.49,spots)
+    assert(not p.StunUntil and p.Pets[1].HP == 90)
+    w:stepBoss(st,4.5,spots)
+    w:stepBoss(st,4.6,spots)
+    assert(p.Pets[1].HP == 70 and p.StunUntil == 5.75)
+    assert(w.players[2].Pets[1].HP == 100 and not w.players[2].StunUntil)
+    assert(cmd(1,5,"AttackBoss",1,1) == "STUNNED")
+    assert(cmd(1,5.75,"AttackBoss",1,1) == "OK")
+    w:stepBoss(st,7,spots)
+    local rock = st.boss.Skill
+    assert(rock.Kind == "Boulder" and rock.TargetId == 1 and rock.ReleaseAt < rock.HitAt)
+    local landing = rock.Center
+    spots[1], spots[2] = landing + V(rock.Radius+1,3,0), landing + V(0,3,0)
+    w:stepBoss(st,rock.ReleaseAt,spots)
+    assert(rock.Center == landing and w.players[2].Pets[1].HP == 100)
+    w:stepBoss(st,rock.HitAt,spots)
+    w:stepBoss(st,rock.HitAt+.2,spots)
+    assert(p.Pets[1].HP == 70 and w.players[2].Pets[1].HP == 84)
+    assert(not w.players[2].StunUntil)
+end
+
+function cases.golemCancelAndRespawn()
+    local w,pos = setup()
+    local st, hits = w.stages[1], 0
+    w.players[1].MountedPetId = nil
+    w.hitOnFoot = function(id, amount) assert(id == 1) hits += amount end
+    local spots = {[1]=pos[1]}
+    st.skillReady = 0
+    w:stepBoss(st,1,spots)
+    assert(st.boss.Skill.Kind == "Slam")
+    w:reward(st,2)
+    w:stepBoss(st,4,spots)
+    assert(not st.boss.Skill and hits == 0)
+    w:spawnBoss(st)
+    assert(not st.skillReady and not st.nextSkill)
+    w:stepBoss(st,5,spots)
+    w:stepBoss(st,6.5,spots)
+    w:stepBoss(st,9.5,spots)
+    assert(hits == 20 and w.players[1].StunUntil > 9.5)
+    w:resetRider(1,pos[1],9.6)
+    assert(not w.players[1].StunUntil)
+end
+
 function cases.golemHitboxFollowsChase()
     local w,pos,cmd=setup()
     local st=w.stages[1]
