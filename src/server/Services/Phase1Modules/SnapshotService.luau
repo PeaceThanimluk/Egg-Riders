@@ -49,6 +49,11 @@ function SnapshotService.snapshot(world, id, now)
         bosses[i] = st.boss
         if st.egg then table.insert(eggs, st.egg) end
     end
+    if world.pickedEggs then
+        for _, entry in pairs(world.pickedEggs) do
+            table.insert(eggs, entry.egg)
+        end
+    end
     return {
         Revision = world.revision, ServerTime = now, Player = world.players[id],
         Riders = riders, Bosses = bosses, Eggs = eggs,

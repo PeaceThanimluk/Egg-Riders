@@ -36,20 +36,29 @@ function EggService.finishEgg(world, st, now)
 end
 
 function EggService.deposit(world, id, now, pos, eggId)
-    local p, st = world.players[id], EggService.eggStage(world, eggId)
-    local egg = st and st.egg
+    local p = world.players[id]
+    local picked = world.pickedEggs and world.pickedEggs[eggId]
+    local st = not picked and EggService.eggStage(world, eggId) or nil
+    local egg = picked and picked.egg or (st and st.egg)
     if not p or not egg or egg.CarrierUserId ~= id or p.CarriedEggId ~= eggId then
         return "NOT_CARRIER"
     end
-    if now >= st.eggExpiry then world:advance(now) return "EGG_UNAVAILABLE" end
+    local expiry = picked and picked.expiry or (st and st.eggExpiry)
+    if expiry and now >= expiry then world:advance(now) return "EGG_UNAVAILABLE" end
     if not world:insidePen(id, pos) then return "TOO_FAR" end
     local nest, used = p.Nest, {}
     for _, item in nest.Eggs do used[item.Slot] = true end
     for i = 1, nest.Capacity do
         if not used[i] then
-            table.insert(nest.Eggs, { Id = egg.Id, WeightKg = egg.WeightKg, Slot = i, Stage = st.index, HatchAt = now + Config.HatchSeconds })
+            local stageIdx = picked and picked.stage or st.index
+            table.insert(nest.Eggs, { Id = egg.Id, WeightKg = egg.WeightKg, Slot = i, Stage = stageIdx, HatchAt = now + Config.HatchSeconds })
             EggService.updateNest(nest)
-            EggService.finishEgg(world, st, now)
+            if picked then
+                p.CarriedEggId = nil
+                world.pickedEggs[eggId] = nil
+            else
+                EggService.finishEgg(world, st, now)
+            end
             world:markChanged()
             return "OK"
         end
@@ -59,19 +68,31 @@ end
 
 function EggService.drop(world, id, position, now)
     local p = world.players[id]
-    local st = p and p.CarriedEggId and EggService.eggStage(world, p.CarriedEggId)
-    local egg = st and st.egg
+    local eggId = p and p.CarriedEggId
+    local picked = eggId and world.pickedEggs and world.pickedEggs[eggId]
+    local st = not picked and eggId and EggService.eggStage(world, eggId) or nil
+    local egg = picked and picked.egg or (st and st.egg)
     if not egg or egg.CarrierUserId ~= id then return end
+    local expiry = picked and picked.expiry or (st and st.eggExpiry)
     -- PlayerRemoving and CharacterRemoving can run before the next update.
-    if st.eggExpiry and now >= st.eggExpiry then
-        EggService.finishEgg(world, st, st.eggExpiry)
+    if expiry and now >= expiry then
+        if picked then
+            p.CarriedEggId = nil
+            world.pickedEggs[eggId] = nil
+        else
+            EggService.finishEgg(world, st, st.eggExpiry)
+        end
         world:markChanged()
         return
     end
     p.CarriedEggId, egg.CarrierUserId = nil, nil
     egg.Status, egg.PickupAt = "Dropped", now + Config.DropDelay
-    egg.Position = position or st.center
-    st.eggExpiry = now + Config.IdleEggSeconds
+    egg.Position = position or (picked and picked.center) or (st and st.center)
+    if picked then
+        picked.expiry = now + Config.IdleEggSeconds
+    else
+        st.eggExpiry = now + Config.IdleEggSeconds
+    end
     world:markChanged()
 end
 
@@ -88,14 +109,29 @@ function EggService.respawnFieldEgg(world, st, now)
 end
 
 function EggService.checkExpiry(world, st, now)
-    if st.eggExpiry and now >= st.eggExpiry then
-        if st.egg and not st.egg.CarrierUserId then
-            -- No player picked up the field egg: respawn a new field egg.
-            EggService.respawnFieldEgg(world, st, now)
-        else
-            -- Count respawn from the deadline, even when an update arrives late.
-            EggService.finishEgg(world, st, st.eggExpiry)
+    if st.egg and st.eggExpiry and now >= st.eggExpiry then
+        -- Unpicked field egg: respawn as a new field egg.
+        EggService.respawnFieldEgg(world, st, now)
+        world:markChanged()
+    end
+end
+
+function EggService.checkPickedExpiry(world, now)
+    if not world.pickedEggs then return end
+    local changed = false
+    for eggId, entry in pairs(world.pickedEggs) do
+        if entry.expiry and now >= entry.expiry then
+            if entry.egg.CarrierUserId then
+                local carrier = world.players[entry.egg.CarrierUserId]
+                if carrier and carrier.CarriedEggId == eggId then
+                    carrier.CarriedEggId = nil
+                end
+            end
+            world.pickedEggs[eggId] = nil
+            changed = true
         end
+    end
+    if changed then
         world:markChanged()
     end
 end
@@ -126,8 +162,9 @@ end
 
 function EggService.pickUpEgg(world, id, p, mount, pos, now, eggId)
     if not mount then return "NOT_MOUNTED" end
-    local st = EggService.eggStage(world, eggId)
-    local egg = st and st.egg
+    local picked = world.pickedEggs and world.pickedEggs[eggId]
+    local st = not picked and EggService.eggStage(world, eggId) or nil
+    local egg = picked and picked.egg or (st and st.egg)
     if not egg or (egg.Status ~= "Available" and egg.Status ~= "Dropped") then
         return "EGG_UNAVAILABLE"
     end
@@ -136,14 +173,28 @@ function EggService.pickUpEgg(world, id, p, mount, pos, now, eggId)
     if #p.Nest.Eggs >= p.Nest.Capacity then return "NEST_BUSY" end
     egg.Status, egg.CarrierUserId, egg.Position, egg.PickupAt = "Carried", id, nil, nil
     p.CarriedEggId = egg.Id
-    st.eggExpiry = now + Config.CarrySeconds
+    if picked then
+        picked.expiry = now + Config.CarrySeconds
+    else
+        -- Detach from stage field egg so boss respawn spawns a separate new field egg.
+        st.egg, st.eggExpiry = nil, nil
+        st.boss.CageOpen = false
+        world.pickedEggs[egg.Id] = {
+            egg = egg,
+            stage = st.index,
+            center = st.center,
+            expiry = now + Config.CarrySeconds,
+        }
+    end
     return "OK"
 end
 
 function EggService.attackCarrier(world, id, t, mount, pos, now, positions, targetUserId, eggId)
     if not mount then return "NOT_MOUNTED" end
-    local st = EggService.eggStage(world, eggId)
-    if targetUserId == id or not st or st.egg.CarrierUserId ~= targetUserId then return "BAD_TARGET" end
+    local picked = world.pickedEggs and world.pickedEggs[eggId]
+    local st = not picked and EggService.eggStage(world, eggId) or nil
+    local egg = picked and picked.egg or (st and st.egg)
+    if targetUserId == id or not egg or egg.CarrierUserId ~= targetUserId then return "BAD_TARGET" end
     local target = positions(targetUserId)
     if not near(pos, target, Config.PvPRange) then return "TOO_FAR" end
     if now < t.attack then return "COOLDOWN" end

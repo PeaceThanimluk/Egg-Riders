@@ -27,7 +27,7 @@ function Game.new(pens, centers, roll, weightDraw)
     if typeof(centers) == "Vector3" then centers = {centers} end
     local self = setmetatable({
         pens = pens, roll = roll, weightDraw = weightDraw, revision = 0, stages = {},
-        players = {}, slots = {}, timers = {},
+        players = {}, slots = {}, timers = {}, pickedEggs = {},
     }, Game)
     for i, center in centers do
         local st = { index = i, center = center, tuning = BossData.Stages[i], round = 0, credits = {} }
@@ -120,6 +120,7 @@ function Game:advance(now)
         EggService.checkExpiry(self, st, now)
         BossService.checkRespawn(self, st, now)
     end
+    EggService.checkPickedExpiry(self, now)
     for id, p in self.players do
         local t = self.timers[id]
         local privateChange = EconomyService.pay(p, t, now)
