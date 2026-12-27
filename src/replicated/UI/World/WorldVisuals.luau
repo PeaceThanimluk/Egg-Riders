@@ -109,7 +109,8 @@ type StageVisual = {
 }
 type FieldEggVisual = {
 	id: string, stage: number, eggType: string?,
-	model: Model, billboard: BillboardGui, weightLabel: TextLabel, prompt: ProximityPrompt,
+	model: Model, billboard: BillboardGui, weightLabel: TextLabel, pickUpBillboard: BillboardGui, pickUpLabel: TextLabel,
+	highlight: Highlight, sparkles: ParticleEmitter, prompt: ProximityPrompt,
 	seat: number, bounds: Vector3, weight: number, factor: number, shown: boolean?,
 }
 local stageVisuals: { [number]: StageVisual } = {}
@@ -455,6 +456,73 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	weightStroke.LineJoinMode = Enum.LineJoinMode.Round
 	weightStroke.Parent = weightLabel
 
+	local pickUpBB = Instance.new("BillboardGui")
+	pickUpBB.Name = "PickUpBillboard"
+	pickUpBB.Adornee = core
+	pickUpBB.AlwaysOnTop = true
+	pickUpBB.StudsOffset = Vector3.new(0, 6.1, 0)
+	pickUpBB.Size = UDim2.fromScale(7.5, 2.6)
+	pickUpBB.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
+	pickUpBB.Enabled = false
+	pickUpBB.Parent = core
+
+	local pickUpLabel = Instance.new("TextLabel")
+	pickUpLabel.Name = "PickUpLabel"
+	pickUpLabel.Size = UDim2.fromScale(1, 1)
+	pickUpLabel.BackgroundTransparency = 1
+	pickUpLabel.Font = Enum.Font.FredokaOne
+	pickUpLabel.Text = "Pick up!"
+	pickUpLabel.TextColor3 = Color3.fromRGB(255, 225, 70)
+	pickUpLabel.TextScaled = true
+	pickUpLabel.Parent = pickUpBB
+	local pickUpGrad = Instance.new("UIGradient")
+	pickUpGrad.Rotation = 90
+	pickUpGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 252, 185)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 215, 35)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(240, 158, 10)),
+	})
+	pickUpGrad.Parent = pickUpLabel
+	local pickUpStroke = Instance.new("UIStroke")
+	pickUpStroke.Color = Color3.new(0, 0, 0)
+	pickUpStroke.Thickness = 3.5
+	pickUpStroke.LineJoinMode = Enum.LineJoinMode.Round
+	pickUpStroke.Parent = pickUpLabel
+
+	local highlight = Instance.new("Highlight")
+	highlight.Name = "PickUpHighlight"
+	highlight.Adornee = model
+	highlight.FillColor = Color3.fromRGB(255, 225, 80)
+	highlight.FillTransparency = 0.86
+	highlight.OutlineColor = Color3.fromRGB(255, 215, 0)
+	highlight.OutlineTransparency = 0
+	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+	highlight.Enabled = false
+	highlight.Parent = model
+
+	local sparkles = Instance.new("ParticleEmitter")
+	sparkles.Name = "PickUpSparkles"
+	sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparkles.Color = ColorSequence.new(Color3.fromRGB(255, 252, 200), Color3.fromRGB(255, 200, 30))
+	sparkles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.25, 0.75),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparkles.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.2),
+		NumberSequenceKeypoint.new(0.7, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sparkles.Lifetime = NumberRange.new(0.7, 1.3)
+	sparkles.Speed = NumberRange.new(1.5, 3.8)
+	sparkles.Rate = 14
+	sparkles.Acceleration = Vector3.new(0, 3.5, 0)
+	sparkles.SpreadAngle = Vector2.new(180, 180)
+	sparkles.LightEmission = 1
+	sparkles.Enabled = false
+	sparkles.Parent = core
+
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "PickUpPrompt"
 	prompt.ActionText = "Pick up"
@@ -471,7 +539,8 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	setModelVisible(model, false)
 	return {
 		id = id, stage = stage, eggType = eggType,
-		model = model, billboard = bb, weightLabel = weightLabel, prompt = prompt,
+		model = model, billboard = bb, weightLabel = weightLabel, pickUpBillboard = pickUpBB, pickUpLabel = pickUpLabel,
+		highlight = highlight, sparkles = sparkles, prompt = prompt,
 		seat = eggSeat, bounds = shellSize, weight = 0, factor = 1, shown = false,
 	}
 end
@@ -1730,6 +1799,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 			fe.model:ScaleTo(fe.factor)
 			fe.billboard.StudsOffset = Vector3.new(0, 3.7 * fe.factor, 0)
 			fe.billboard.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
+			fe.pickUpBillboard.StudsOffset = Vector3.new(0, 3.7 * fe.factor + 2.5, 0)
+			fe.pickUpBillboard.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
 			fe.weightLabel.Text = tostring(fe.weight) .. " kg"
 		end
 
@@ -1756,17 +1827,30 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 		showFieldEgg(fe, at ~= nil)
 		local lp = latestSnapshot.Player
-		local canPickUp = at ~= nil
+		local eggReadyForPickup = at ~= nil
 			and (egg.Status == "Available" or egg.Status == "Dropped")
+			and (egg.PickupAt == nil or now >= egg.PickupAt)
+		local canPickUp = eggReadyForPickup
 			and lp ~= nil
 			and lp.MountedPetId ~= nil
 			and lp.CarriedEggId == nil
-			and (egg.PickupAt == nil or now >= egg.PickupAt)
 		fe.prompt.Enabled = canPickUp
+		fe.pickUpBillboard.Enabled = eggReadyForPickup
+		fe.highlight.Enabled = eggReadyForPickup
+		fe.sparkles.Enabled = eggReadyForPickup
+		if eggReadyForPickup then
+			local shine = 0.5 + 0.5 * math.sin(t * 4.5)
+			fe.pickUpLabel.TextColor3 = Color3.fromRGB(255, 215, 55):Lerp(Color3.fromRGB(255, 255, 210), shine)
+			fe.highlight.OutlineColor = Color3.fromRGB(255, 198, 0):Lerp(Color3.fromRGB(255, 250, 180), shine)
+			fe.highlight.FillTransparency = 0.94 - shine * 0.16
+		end
 		if at then
 			fe.model:PivotTo(at)
 		else
 			fe.billboard.Enabled = false
+			fe.pickUpBillboard.Enabled = false
+			fe.highlight.Enabled = false
+			fe.sparkles.Enabled = false
 		end
 	end
 	for id, fe in pairs(fieldEggs) do
