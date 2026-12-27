@@ -156,7 +156,7 @@ local function notify(msg,fail)
     toast.Text=msg toast.TextColor3=D.color(fail and "FF9770" or "FFF369")
     task.delay(2.1,function() if toastId==id then toast.Text="" end end)
 end
-local resources2=group("Resourse(2)",260,108,0,1,14,-14)
+local resources2=group("Resourse(2)",320,124,0,1,14,-14)
 local res2Layout=Instance.new("UIListLayout",resources2)
 res2Layout.FillDirection=Enum.FillDirection.Vertical
 res2Layout.HorizontalAlignment=Enum.HorizontalAlignment.Left
@@ -187,7 +187,7 @@ food.ZIndex=3
 food.Parent=food2
 local foodStroke=Instance.new("UIStroke",food)
 foodStroke.Color=Color3.new(0,0,0)
-foodStroke.Thickness=4.5
+foodStroke.Thickness=3.4
 foodStroke.LineJoinMode=Enum.LineJoinMode.Round
 
 local luckGroup=group("Luck",186,44,1,0,-12,8)
@@ -281,20 +281,20 @@ local luckStroke=Instance.new("UIStroke",luckText)
 luckStroke.Color=Color3.fromRGB(10,38,16)
 luckStroke.Thickness=3
 luckStroke.LineJoinMode=Enum.LineJoinMode.Round
-local wallet2=box(resources2,"Wallet",0,0,260,52,2)
+local wallet2=box(resources2,"Wallet",0,0,320,66,2)
 wallet2.LayoutOrder=2
 local walletLayout=Instance.new("UIListLayout",wallet2)
 walletLayout.FillDirection=Enum.FillDirection.Horizontal
 walletLayout.VerticalAlignment=Enum.VerticalAlignment.Center
 walletLayout.SortOrder=Enum.SortOrder.LayoutOrder
-walletLayout.Padding=UDim.new(0,8)
-local cashIconHolder=box(wallet2,"Icon",0,0,50,50,3)
+walletLayout.Padding=UDim.new(0,10)
+local cashIconHolder=box(wallet2,"Icon",0,0,64,64,3)
 cashIconHolder.LayoutOrder=1
-icon(cashIconHolder,"cash",0,0,50)
+icon(cashIconHolder,"cash",0,0,64)
 local cash=Instance.new("TextLabel")
 cash.Name="Coins"
 cash.LayoutOrder=2
-cash.Size=U(200,46)
+cash.Size=U(244,58)
 cash.BackgroundTransparency=1
 cash.Font=Enum.Font.FredokaOne
 cash.Text="$0"
@@ -305,7 +305,7 @@ cash.ZIndex=3
 cash.Parent=wallet2
 local cashStroke=Instance.new("UIStroke",cash)
 cashStroke.Color=Color3.new(0,0,0)
-cashStroke.Thickness=4.5
+cashStroke.Thickness=3.4
 cashStroke.LineJoinMode=Enum.LineJoinMode.Round
 local menu=group("Menu",173,226,0,.5,14,0)
 local menuList={{"Pets","paw","blue"},{"Inventory","eggIcon","gold"},{"Home","house","green"},{"Index","trophy","purple"}}
