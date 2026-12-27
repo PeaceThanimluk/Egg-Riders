@@ -1,5 +1,13 @@
--- Script ทดสอบระบบเชื่อมต่อ Rojo และแสดงข้อความใน Console (Output / F9)
-print("========================================")
-print("[SystemTest] ทดสอบระบบสำเร็จ! Rojo เชื่อมต่อกับ Roblox Studio เรียบร้อยแล้ว")
-print("[SystemTest] Server Script ทำงานปกติ เวลา:", os.date("%Y-%m-%d %H:%M:%S"))
-print("========================================")
+print("[SystemTest] ทดสอบระบบ | Egg Riders Server เริ่มทำงานแล้ว")
+
+-- Host publishes the folder after registering its remote handlers.
+local shared = game:GetService("ReplicatedStorage").Shared
+local names = require(shared.NetworkNames)
+local remotes = shared:WaitForChild(names.FolderName, 10)
+local snapshot = remotes and remotes:FindFirstChild(names.Functions.ClientToServer.GetSnapshot)
+
+if snapshot and snapshot:IsA("RemoteFunction") then
+    print("[SystemTest] พบ GetSnapshot | API v" .. names.Version)
+else
+    warn("[SystemTest] ไม่พบ RemoteFunction GetSnapshot ภายใน 10 วินาที ตรวจสอบ Bootstrap และ Host")
+end
