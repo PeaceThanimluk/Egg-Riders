@@ -110,7 +110,7 @@ type StageVisual = {
 type FieldEggVisual = {
 	id: string, stage: number, eggType: string?,
 	model: Model, billboard: BillboardGui, weightLabel: TextLabel, pickUpBillboard: BillboardGui, pickUpLabel: TextLabel,
-	highlight: Highlight, sparkles: ParticleEmitter, prompt: ProximityPrompt,
+	highlight: Highlight, sparkles: ParticleEmitter, shellParts: { BasePart }, shellShown: boolean, prompt: ProximityPrompt,
 	seat: number, bounds: Vector3, weight: number, factor: number, shown: boolean?,
 }
 local stageVisuals: { [number]: StageVisual } = {}
@@ -500,6 +500,34 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	highlight.Enabled = false
 	highlight.Parent = model
 
+	-- Neon Gold Outer Shell (~1.08x scaled voxel aura) for a thick glowing 3D gold border
+	local shellFolder = Instance.new("Folder")
+	shellFolder.Name = "GoldShell"
+	local shellParts: { BasePart } = {}
+	local shellCenter = shellCF.Position
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= core and d.Name ~= "EggCore" and d.Transparency < 1 then
+			local sp = Instance.new("Part")
+			sp.Name = "Shell_" .. d.Name
+			sp.Shape = if d:IsA("Part") then d.Shape else Enum.PartType.Block
+			sp.Size = d.Size * 1.1
+			local offset = (d.Position - shellCenter) * 1.07
+			sp.CFrame = CFrame.new(shellCenter + offset) * d.CFrame.Rotation
+			sp.Material = Enum.Material.Neon
+			sp.Color = Color3.fromRGB(255, 215, 45)
+			sp.Transparency = 1
+			sp.CastShadow = false
+			sp.Anchored = true
+			sp.CanCollide = false
+			sp.CanQuery = false
+			sp.CanTouch = false
+			sp:SetAttribute("BaseTransparency", 1)
+			sp.Parent = shellFolder
+			table.insert(shellParts, sp)
+		end
+	end
+	shellFolder.Parent = model
+
 	local sparkles = Instance.new("ParticleEmitter")
 	sparkles.Name = "PickUpSparkles"
 	sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
@@ -540,7 +568,7 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	return {
 		id = id, stage = stage, eggType = eggType,
 		model = model, billboard = bb, weightLabel = weightLabel, pickUpBillboard = pickUpBB, pickUpLabel = pickUpLabel,
-		highlight = highlight, sparkles = sparkles, prompt = prompt,
+		highlight = highlight, sparkles = sparkles, shellParts = shellParts, shellShown = false, prompt = prompt,
 		seat = eggSeat, bounds = shellSize, weight = 0, factor = 1, shown = false,
 	}
 end
@@ -1840,9 +1868,21 @@ RunService.RenderStepped:Connect(function(dt: number)
 		fe.sparkles.Enabled = eggReadyForPickup
 		if eggReadyForPickup then
 			local shine = 0.5 + 0.5 * math.sin(t * 4.5)
+			local goldCol = Color3.fromRGB(255, 198, 15):Lerp(Color3.fromRGB(255, 248, 165), shine)
 			fe.pickUpLabel.TextColor3 = Color3.fromRGB(255, 215, 55):Lerp(Color3.fromRGB(255, 255, 210), shine)
-			fe.highlight.OutlineColor = Color3.fromRGB(255, 198, 0):Lerp(Color3.fromRGB(255, 250, 180), shine)
+			fe.highlight.OutlineColor = goldCol
 			fe.highlight.FillTransparency = 0.94 - shine * 0.16
+			local shellTr = 0.78 - shine * 0.16
+			for _, sp in ipairs(fe.shellParts) do
+				sp.Color = goldCol
+				sp.Transparency = shellTr
+			end
+			fe.shellShown = true
+		elseif fe.shellShown then
+			for _, sp in ipairs(fe.shellParts) do
+				sp.Transparency = 1
+			end
+			fe.shellShown = false
 		end
 		if at then
 			fe.model:PivotTo(at)
@@ -1851,6 +1891,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 			fe.pickUpBillboard.Enabled = false
 			fe.highlight.Enabled = false
 			fe.sparkles.Enabled = false
+			if fe.shellShown then
+				for _, sp in ipairs(fe.shellParts) do
+					sp.Transparency = 1
+				end
+				fe.shellShown = false
+			end
 		end
 	end
 	for id, fe in pairs(fieldEggs) do
