@@ -4,135 +4,177 @@ local Config = require(script.Parent.Parent.Parent.Data.Phase1Config)
 local BossData = require(script.Parent.Parent.Parent.Data.BossData)
 local Pets = require(script.Parent.Parent.Pets)
 
+local EggWeight = require(game:GetService("ReplicatedStorage").Shared.EggWeight)
 local EggService = {}
 
 local function near(a, b, radius)
     return a ~= nil and b ~= nil and (a - b).Magnitude <= radius
 end
 
+local forestOffsets = {
+    Vector3.new(-15,0,22), Vector3.new(15,0,22), Vector3.new(-27,0,0),
+    Vector3.new(27,0,0), Vector3.new(-15,0,-22), Vector3.new(15,0,-22),
+}
+function EggService.initStage(st, sites)
+    st.eggs, st.sites, st.expiry, st.refill, st.serial = {}, {}, {}, {}, 0
+    if st.index == 1 then
+        for i, offset in forestOffsets do
+            st.sites[i] = (sites and sites[i]) or st.center + offset
+        end
+    else
+        st.sites[1] = st.center + Vector3.new(0,1,-9)
+    end
+end
+
+-- Recompute from server kg, including restored nest records. Never persist derived dimensions.
+local function sizeEgg(egg)
+    egg.ShellFraction = EggWeight.shellFraction(egg.WeightKg)
+    egg.BaseDiameter = EggWeight.baseDiameter(egg.WeightKg)
+end
+
+-- Each site has one live egg at most, including while it is carried or stolen.
+local function refillForest(world, st, now)
+    if not st.closeAt or now >= st.closeAt then return end
+    for slot, position in st.sites do
+        if not st.eggs[slot] and now >= (st.refill[slot] or 0) then
+            st.serial += 1
+            local kind = Pets.forestEgg(world.roll(100))
+            st.eggs[slot] = {
+                Id = "forest_" .. st.serial, Stage = 1, SlotIndex = slot,
+                Position = position, EggType = kind, EggOdds = Pets.eggOdds(kind),
+                WeightKg = world:rollWeight(), Status = "Available",
+            }
+            sizeEgg(st.eggs[slot])
+            st.expiry[slot], st.refill[slot] = st.closeAt, nil
+            world:markChanged()
+        end
+    end
+end
+
+-- Forest keeps the original slot reserved through steals. Stage 2 retains its
+-- independent carrier list so its boss timer can reset while an egg is in transit.
+function EggService.resetField(world, st)
+    st.closeAt = nil
+    table.clear(st.refill)
+    for slot, egg in st.eggs do
+        if egg.Status == "Available" or egg.Status == "Locked" then
+            st.eggs[slot], st.expiry[slot] = nil, nil
+        end
+    end
+    if st.index ~= 1 then
+        st.eggs[1] = {
+            Id = string.format("stage%02d_%d", st.index, st.round), Stage = st.index,
+            Status = "Locked", WeightKg = world:rollWeight(), Position = st.sites[1],
+        }
+        sizeEgg(st.eggs[1])
+    end
+end
+
+function EggService.openField(world, st, now)
+    if st.index == 1 then
+        st.closeAt = now + Config.IdleEggSeconds
+        refillForest(world, st, now)
+    else
+        st.boss.RespawnAt = now + BossData.RespawnSeconds
+        st.eggs[1].Status = "Available"
+        st.expiry[1] = now + Config.IdleEggSeconds
+    end
+end
+
 function EggService.eggStage(world, eggId)
+    local pending = world.pickedEggs[eggId]
+    if pending then return world.stages[pending.egg.Stage], pending.egg, pending.expiry end
     for _, st in world.stages do
-        if st.egg and st.egg.Id == eggId then return st end
+        for slot, egg in st.eggs do
+            if egg.Id == eggId then return st, egg, st.expiry[slot] end
+        end
     end
     return nil
 end
 
 function EggService.updateNest(nest)
+    for _, egg in nest.Eggs do sizeEgg(egg) end
     local first = nest.Eggs[1]
     nest.Status = first and "Incubating" or "Empty"
     nest.EggId, nest.HatchAt = first and first.Id, first and first.HatchAt
 end
 
-function EggService.finishEgg(world, st, now)
-    if st.egg and st.egg.CarrierUserId then
-        local carrier = world.players[st.egg.CarrierUserId]
-        if carrier then carrier.CarriedEggId = nil end
+local function release(world, st, egg)
+    local owner = world.players[egg.CarrierUserId]
+    if owner and owner.CarriedEggId == egg.Id then owner.CarriedEggId = nil end
+    if world.pickedEggs[egg.Id] then
+        world.pickedEggs[egg.Id] = nil
+    else
+        local slot = egg.SlotIndex or 1
+        st.eggs[slot], st.expiry[slot] = nil, nil
     end
-    st.egg, st.eggExpiry = nil, nil
-    st.boss.CageOpen = false
-    if not st.boss.RespawnAt then
-        st.boss.RespawnAt = now + BossData.RespawnSeconds
-    end
+    world:markChanged()
 end
 
 function EggService.deposit(world, id, now, pos, eggId)
     local p = world.players[id]
-    local picked = world.pickedEggs and world.pickedEggs[eggId]
-    local st = not picked and EggService.eggStage(world, eggId) or nil
-    local egg = picked and picked.egg or (st and st.egg)
+    local st, egg, expiry = EggService.eggStage(world, eggId)
     if not p or not egg or egg.CarrierUserId ~= id or p.CarriedEggId ~= eggId then
         return "NOT_CARRIER"
     end
-    local expiry = picked and picked.expiry or (st and st.eggExpiry)
-    if expiry and now >= expiry then world:advance(now) return "EGG_UNAVAILABLE" end
+    if now >= expiry then world:advance(now) return "EGG_UNAVAILABLE" end
     if not world:insidePen(id, pos) then return "TOO_FAR" end
     local nest, used = p.Nest, {}
     for _, item in nest.Eggs do used[item.Slot] = true end
     for i = 1, nest.Capacity do
         if not used[i] then
-            local stageIdx = picked and picked.stage or st.index
-            table.insert(nest.Eggs, { Id = egg.Id, WeightKg = egg.WeightKg, Slot = i, Stage = stageIdx, HatchAt = now + Config.HatchSeconds })
+            table.insert(nest.Eggs, {
+                Id=egg.Id, WeightKg=egg.WeightKg, Slot=i, Stage=egg.Stage,
+                EggType=egg.EggType, EggOdds=egg.EggOdds, HatchAt=now + Config.HatchSeconds,
+            })
             EggService.updateNest(nest)
-            if picked then
-                p.CarriedEggId = nil
-                world.pickedEggs[eggId] = nil
-            else
-                EggService.finishEgg(world, st, now)
-            end
-            world:markChanged()
+            release(world, st, egg)
             return "OK"
         end
     end
     return "NEST_BUSY"
 end
 
+local function setExpiry(world, st, egg, deadline)
+    if egg.SlotIndex then
+        st.expiry[egg.SlotIndex] = deadline
+    else
+        world.pickedEggs[egg.Id].expiry = deadline
+    end
+end
+
 function EggService.drop(world, id, position, now)
     local p = world.players[id]
-    local eggId = p and p.CarriedEggId
-    local picked = eggId and world.pickedEggs and world.pickedEggs[eggId]
-    local st = not picked and eggId and EggService.eggStage(world, eggId) or nil
-    local egg = picked and picked.egg or (st and st.egg)
+    if not p or not p.CarriedEggId then return end
+    local st, egg, expiry = EggService.eggStage(world, p.CarriedEggId)
     if not egg or egg.CarrierUserId ~= id then return end
-    local expiry = picked and picked.expiry or (st and st.eggExpiry)
-    -- PlayerRemoving and CharacterRemoving can run before the next update.
-    if expiry and now >= expiry then
-        if picked then
-            p.CarriedEggId = nil
-            world.pickedEggs[eggId] = nil
-        else
-            EggService.finishEgg(world, st, st.eggExpiry)
-        end
-        world:markChanged()
-        return
-    end
+    if now >= expiry then release(world, st, egg) return end
     p.CarriedEggId, egg.CarrierUserId = nil, nil
     egg.Status, egg.PickupAt = "Dropped", now + Config.DropDelay
-    egg.Position = position or (picked and picked.center) or (st and st.center)
-    if picked then
-        picked.expiry = now + Config.IdleEggSeconds
-    else
-        st.eggExpiry = now + Config.IdleEggSeconds
-    end
+    egg.Position = position or st.center
+    setExpiry(world, st, egg, now + Config.IdleEggSeconds)
     world:markChanged()
 end
 
-function EggService.respawnFieldEgg(world, st, now)
-    st.eggSeq = (st.eggSeq or 0) + 1
-    st.egg = {
-        WeightKg = world:rollWeight(),
-        Id = string.format("stage%02d_%d_%d", st.index, st.round, st.eggSeq),
-        Stage = st.index,
-        Status = "Available",
-        Position = st.center + Vector3.new(0, 1, -9),
-    }
-    st.eggExpiry = now + Config.IdleEggSeconds
-end
-
 function EggService.checkExpiry(world, st, now)
-    if st.egg and st.eggExpiry and now >= st.eggExpiry then
-        -- Unpicked field egg: respawn as a new field egg.
-        EggService.respawnFieldEgg(world, st, now)
+    for slot, deadline in st.expiry do
+        if now >= deadline then release(world, st, st.eggs[slot]) end
+    end
+    if st.closeAt and now >= st.closeAt then
+        st.boss.CageOpen = false
+        st.boss.RespawnAt = st.closeAt + BossData.RespawnSeconds
+        st.closeAt = nil
         world:markChanged()
+    elseif st.closeAt then
+        refillForest(world, st, now)
     end
 end
 
 function EggService.checkPickedExpiry(world, now)
-    if not world.pickedEggs then return end
-    local changed = false
-    for eggId, entry in pairs(world.pickedEggs) do
-        if entry.expiry and now >= entry.expiry then
-            if entry.egg.CarrierUserId then
-                local carrier = world.players[entry.egg.CarrierUserId]
-                if carrier and carrier.CarriedEggId == eggId then
-                    carrier.CarriedEggId = nil
-                end
-            end
-            world.pickedEggs[eggId] = nil
-            changed = true
+    for _, entry in world.pickedEggs do
+        if now >= entry.expiry then
+            release(world, world.stages[entry.egg.Stage], entry.egg)
         end
-    end
-    if changed then
-        world:markChanged()
     end
 end
 
@@ -150,9 +192,10 @@ function EggService.hatchEgg(world, p, now, eggId)
     for index, item in nest.Eggs do
         if item.Id == eggId then
             if now < item.HatchAt then return "INCUBATING" end
+            local tickets = Pets.ticketCount(item.Stage, p.Luck, item.EggType)
+            Pets.add(p, world.roll(tickets), world.roll(1000000), item.Stage, p.Luck, item.WeightKg, item.EggType)
             table.remove(nest.Eggs, index)
             EggService.updateNest(nest)
-            Pets.add(p, world.roll(Pets.ticketCount(item.Stage, p.Luck)), world.roll(1000000), item.Stage, p.Luck, item.WeightKg)
             world:markChanged()
             return "OK"
         end
@@ -162,39 +205,33 @@ end
 
 function EggService.pickUpEgg(world, id, p, mount, pos, now, eggId)
     if not mount then return "NOT_MOUNTED" end
-    local picked = world.pickedEggs and world.pickedEggs[eggId]
-    local st = not picked and EggService.eggStage(world, eggId) or nil
-    local egg = picked and picked.egg or (st and st.egg)
-    if not egg or (egg.Status ~= "Available" and egg.Status ~= "Dropped") then
+    if p.CarriedEggId then return "CARRYING" end
+    local st, egg, expiry = EggService.eggStage(world, eggId)
+    if not egg or (egg.Status ~= "Available" and egg.Status ~= "Dropped") or now >= expiry then
         return "EGG_UNAVAILABLE"
     end
     if egg.PickupAt and now < egg.PickupAt then return "COOLDOWN" end
     if not near(pos, egg.Position, Config.PickupRange) then return "TOO_FAR" end
     if #p.Nest.Eggs >= p.Nest.Capacity then return "NEST_BUSY" end
+    if egg.Status == "Available" then
+        if egg.SlotIndex then
+            st.refill[egg.SlotIndex] = now + Config.ForestRefillSeconds
+        else
+            st.eggs[1], st.expiry[1] = nil, nil
+            st.boss.CageOpen = false
+            world.pickedEggs[egg.Id] = {egg=egg}
+        end
+    end
     egg.Status, egg.CarrierUserId, egg.Position, egg.PickupAt = "Carried", id, nil, nil
     p.CarriedEggId = egg.Id
-    if picked then
-        picked.expiry = now + Config.CarrySeconds
-    else
-        -- Detach from stage field egg so boss respawn spawns a separate new field egg.
-        st.egg, st.eggExpiry = nil, nil
-        st.boss.CageOpen = false
-        world.pickedEggs[egg.Id] = {
-            egg = egg,
-            stage = st.index,
-            center = st.center,
-            expiry = now + Config.CarrySeconds,
-        }
-    end
+    setExpiry(world, st, egg, now + Config.CarrySeconds)
     return "OK"
 end
 
 function EggService.attackCarrier(world, id, t, mount, pos, now, positions, targetUserId, eggId)
     if not mount then return "NOT_MOUNTED" end
-    local picked = world.pickedEggs and world.pickedEggs[eggId]
-    local st = not picked and EggService.eggStage(world, eggId) or nil
-    local egg = picked and picked.egg or (st and st.egg)
-    if targetUserId == id or not egg or egg.CarrierUserId ~= targetUserId then return "BAD_TARGET" end
+    local _, egg, expiry = EggService.eggStage(world, eggId)
+    if targetUserId == id or not egg or egg.CarrierUserId ~= targetUserId or now >= expiry then return "BAD_TARGET" end
     local target = positions(targetUserId)
     if not near(pos, target, Config.PvPRange) then return "TOO_FAR" end
     if now < t.attack then return "COOLDOWN" end

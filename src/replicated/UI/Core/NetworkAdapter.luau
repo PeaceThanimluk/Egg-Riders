@@ -1,5 +1,5 @@
 --!strict
--- Egg Riders Client NetworkAdapter — synced to ReplicatedStorage/Shared/NetworkNames v0.5.0
+-- Egg Riders Client NetworkAdapter — synced to ReplicatedStorage/Shared/NetworkNames v0.13.1
 -- Remotes live in ReplicatedStorage/Shared/Remotes (created by server at runtime).
 -- All timestamps use Workspace:GetServerTimeNow().
 -- Falls back to Mock Mode only if the server Remotes folder is unavailable.
@@ -12,8 +12,11 @@ local Workspace = game:GetService("Workspace")
 local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
 local NetworkNames = require(sharedFolder:WaitForChild("NetworkNames"))
 
+export type EggType = NetworkNames.EggType
 export type PetData = NetworkNames.PetData
+export type NestEgg = NetworkNames.NestEgg
 export type NestData = NetworkNames.NestData
+export type IndexEntry = NetworkNames.IndexEntry
 export type TutorialOption = NetworkNames.TutorialOption
 export type TutorialState = NetworkNames.TutorialState
 export type PlayerData = NetworkNames.PlayerData
@@ -105,6 +108,8 @@ local currentSnapshot: Snapshot = {
 	Revision = 0,
 	ServerTime = Workspace:GetServerTimeNow(),
 	Player = {
+		PetIndex = {},
+		Charms = {},
 		UserId = localPlayer and localPlayer.UserId or 1,
 		PenId = "Pen_01",
 		Coins = 0,
@@ -217,7 +222,7 @@ function NetworkAdapter.Init()
 	end
 end
 
--- C2S Commands (strictly positional arguments per NetworkNames v0.5.0)
+-- C2S Commands (strictly positional arguments per NetworkNames v0.13.1)
 function NetworkAdapter.TrainManual(petId: string)
 	local ev=getC2SEvent("TrainManual")
 	if ev then ev:FireServer(nextRequestId(),petId) end

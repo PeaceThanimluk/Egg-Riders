@@ -134,7 +134,15 @@ function Panel.start(root, getPet, notify)
         }, 4)
 
         title("Eggs (ready to hatch)")
-        grid({ { "Stage 1 egg", "gold", send("egg", "-", 1) }, { "Stage 2 egg", "blue", send("egg", "-", 2) }, { "Finish timers", "green", send("hatchnow") } }, 3)
+        grid({
+            { "Meadow", "green", send("egg", "MeadowEgg", 1) },
+            { "Frostwood", "teal", send("egg", "FrostwoodEgg", 1) },
+            { "Dragon", "purple", send("egg", "DragonEgg", 1) },
+            { "Phoenix", "red", send("egg", "PhoenixEgg", 1) },
+            { "Stage 1 rnd", "gold", send("egg", "-", 1) },
+            { "Stage 2 egg", "blue", send("egg", "-", 2) },
+        }, 3)
+        grid({ { "Finish timers", "green", send("hatchnow") } }, 1)
 
         title("Lucky charms")
         local charms = {}

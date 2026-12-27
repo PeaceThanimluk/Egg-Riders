@@ -70,9 +70,12 @@ end
 local shades={Silver="E0EEFF",Gold="FFDA47",Diamond="67FFFF",Rainbow="FF8EEF"}
 local function odds(value)
     if not value then return "Starter" end
-    local whole=math.floor(value)
+    local rounded=math.round(value*100)/100
+    local whole=math.floor(rounded)
+    local frac=rounded-whole
     local digits=tostring(whole):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","")
-    if value~=whole then return "≈ 1 in "..digits..string.format("%.2f",value-whole):sub(2) end
+    if frac>0 then return "≈ 1 in "..digits..string.format("%.2f",frac):sub(2) end
+    if math.abs(value-whole)>1e-6 then return "≈ 1 in "..digits end
     return "1 in "..digits
 end
 local function dist(pos)
@@ -83,9 +86,20 @@ end
 local function bossDistance(b)
     return dist((bossPath.at(b,workspace:GetServerTimeNow())))
 end
--- The boss this player cares about right now, and that stage's egg.
+-- Closest available/dropped egg on this stage (preferring within 9 studs per v0.13.1).
 local function eggOf(stage)
-    for _,e in snap.Eggs do if e.Stage==stage then return e end end
+    local now=workspace:GetServerTimeNow()
+    local bestNear,nearDist=nil,math.huge
+    local bestAny,anyDist=nil,math.huge
+    for _,e in snap.Eggs do
+        if e.Stage==stage and (e.Status=="Available" or e.Status=="Dropped")
+            and e.Position and (e.PickupAt==nil or now>=e.PickupAt) then
+            local d=dist(e.Position)
+            if d<=9 and d<nearDist then bestNear,nearDist=e,d end
+            if d<anyDist then bestAny,anyDist=e,d end
+        end
+    end
+    return bestNear or bestAny
 end
 local function focus()
     local p=snap.Player
@@ -99,13 +113,18 @@ local function focus()
     end
     return best,eggOf(best.Stage)
 end
--- A rival within reach who is carrying any egg.
+-- Closest rival within reach who is carrying any egg.
 local function rivalInReach()
+    local best,near=nil,11
     for _,e in snap.Eggs do
-        local who=e.CarrierUserId and e.CarrierUserId~=player.UserId and Players:GetPlayerByUserId(e.CarrierUserId)
-        local hrp=who and who.Character and who.Character:FindFirstChild("HumanoidRootPart")
-        if hrp and dist(hrp.Position)<=11 then return e end
+        if e.Status=="Carried" and e.CarrierUserId and e.CarrierUserId~=player.UserId then
+            local who=Players:GetPlayerByUserId(e.CarrierUserId)
+            local hrp=who and who.Character and who.Character:FindFirstChild("HumanoidRootPart")
+            local d=hrp and dist(hrp.Position) or math.huge
+            if d<=near then best,near=e,d end
+        end
     end
+    return best
 end
 local function income()
     local sum,count=0,0
@@ -816,7 +835,7 @@ local function modalKey()
     local p=snap.Player local pet=petById(selected) or active()
     if modal=="Index" or modal=="Inventory" then return panels.key(modal,p) end
     return table.concat({modal or "",tostring(selected),#p.Pets,p.Food,p.Nest.Status,
-        p.MountedPetId or "",tostring(p.CarriedEggId),tostring(pet and pet.InPen),
+        p.MountedPetId or "",p.HeldPetId or "",tostring(p.CarriedEggId),tostring(pet and pet.InPen),
         pet and pet.XP or 0,pet and pet.HP or 0,pet and pet.Training or 0,
         tostring(dist(p.Nest.Position)<=14),tostring(select(2,income()))},"/")
 end
@@ -922,9 +941,15 @@ render=function()
             end)
             actionBtn.ZIndex=16
 
-            -- Right Bottom: Red "SELL" button with quick safety double-click confirm
+            -- Right Bottom: Red "SELL" button with server-quoted SellPrice & safety double-click confirm
+            local isStarter=(v.OriginStage==0) or (v.SellPrice~=nil and v.SellPrice<=0)
             local isConfirming=(sellConfirmId==v.Id and os.clock()<sellConfirmUntil)
-            local sellBtn=button(rowCard,"Sell",isConfirming and "CONFIRM?" or "SELL",248,47,106,33,"red",function()
+            local sellText=isStarter and "STARTER" or isConfirming and "CONFIRM?" or (v.SellPrice and ("SELL $"..theme.FormatNumber(v.SellPrice)) or "SELL")
+            local sellBtn=button(rowCard,"Sell",sellText,248,47,106,33,isStarter and "navy" or "red",function()
+                if isStarter then
+                    notify("Starter pet cannot be sold",true)
+                    return
+                end
                 if #data.Pets<=1 then
                     notify("Cannot sell your last pet!",true)
                     return
@@ -937,17 +962,21 @@ render=function()
                     notify("Dismount before selling this pet",true)
                     return
                 end
+                if data.HeldPetId==v.Id then
+                    notify("Put away this pet before selling",true)
+                    return
+                end
                 if sellConfirmId~=v.Id or os.clock()>=sellConfirmUntil then
                     sellConfirmId=v.Id
                     sellConfirmUntil=os.clock()+2.5
                     render()
-                    notify("Click SELL again to confirm selling "..fullName(v))
+                    local priceStr=v.SellPrice and (" for $"..theme.FormatNumber(v.SellPrice)) or ""
+                    notify("Click again to sell "..fullName(v)..priceStr)
                     return
                 end
                 sellConfirmId=nil
-                local sent=net.SellPet(v.Id)
-                if not sent then
-                    notify("SellPet is awaiting Backend (GPT) to add SellPet to NetworkNames",true)
+                if not net.SellPet(v.Id) then
+                    notify("Could not reach server to sell pet",true)
                 end
             end)
             sellBtn.ZIndex=16
@@ -960,8 +989,15 @@ render=function()
         if modal=="Hatch" and pet then
             txt(body,"Species",fullName(pet),231,15,338,42,shades[pet.Mutation] or "FFF074")
             txt(body,"Odds",odds(pet.Odds),230,62,338,40,"FFF074")
-            row(pet.Rarity,odds(pet.SpeciesOdds),114)
-            row(pet.Mutation or "Mutation",pet.MutationOdds and odds(pet.MutationOdds) or "None",154)
+            if pet.EggOdds and pet.EggType then
+                local eggLabel=(pet.EggType:gsub("(%l)(%u)","%1 %2"))
+                row(eggLabel,odds(pet.EggOdds),103)
+                row(pet.Rarity,odds(pet.SpeciesOdds),129)
+                row(pet.Mutation or "Mutation",pet.MutationOdds and odds(pet.MutationOdds) or "None",155)
+            else
+                row(pet.Rarity,odds(pet.SpeciesOdds),114)
+                row(pet.Mutation or "Mutation",pet.MutationOdds and odds(pet.MutationOdds) or "None",154)
+            end
             txt(body,"Income","$"..pet.IncomePerSecond.."/s  •  "..(pet.WeightKg or 1).." kg",19,241,201,36,"ice")
             local waiting=0
             for _,item in nest.Eggs or {} do if item.Ready then waiting+=1 end end
@@ -1150,7 +1186,8 @@ net.On("PetHatched",function(pet)
     pendingHatch=nil
     task.defer(function()
         settingsPanel.window.Visible=false
-        modal=nil shade.Visible=false win.Visible=false hud.Visible=false
+        modal=nil shade.Visible=false win.Visible=false if animalsWin then animalsWin.Visible=false end hud.Visible=false
+        if renderHotbar then renderHotbar() end
         hatchShow(root,pet,fullName(pet).."  •  "..(pet.WeightKg or 1).." kg",odds(pet.Odds))
         selected=pet.Id
         revealing=false
@@ -1189,6 +1226,9 @@ local RESULT_MESSAGES: { [string]: string } = {
 	ALREADY_SELECTED = "You already chose your starter animal",
 	TUTORIAL_INACTIVE = "Tutorial is not active",
 	INVALID_STEP = "Cannot do that in this tutorial step",
+	STARTER_PROTECTED = "Starter pet cannot be sold",
+	CANNOT_SELL = "Cannot sell this pet right now",
+	LAST_PET = "Cannot sell your last pet",
 }
 
 
@@ -1208,6 +1248,10 @@ net.On("ActionResult",function(res)
         pendingClaim=nil
         if res.Ok then notify("+"..res.CoinsEarned.." coins   +"..res.FoodEarned.." food")
         else notify(res.Code=="INDEX_LOCKED" and "Pet locked" or res.Code=="ALREADY_CLAIMED" and "Already claimed" or res.Code,true) end
+        return
+    end
+    if res.Action=="SellPet" and res.Ok then
+        notify("Sold pet for +$"..theme.FormatNumber(res.CoinsEarned or 0))
         return
     end
     if not res.Ok then

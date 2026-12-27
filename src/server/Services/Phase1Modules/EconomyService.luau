@@ -6,6 +6,7 @@ local BossData = require(script.Parent.Parent.Parent.Data.BossData)
 local Pets = require(script.Parent.Parent.Pets)
 local Charms = require(script.Parent.Parent.Charms)
 
+local EggService = require(script.Parent.EggService)
 local EconomyService = {}
 
 function EconomyService.prices(p)
@@ -31,9 +32,7 @@ end
 
 function EconomyService.reward(world, st, now)
     st.boss.Status, st.boss.CageOpen = "Defeated", true
-    st.boss.RespawnAt = now + BossData.RespawnSeconds
-    st.egg.Status = "Available"
-    st.eggExpiry = now + Config.IdleEggSeconds
+    EggService.openField(world, st, now)
     for id, byPet in st.credits do
         local owner = world.players[id]
         if owner then

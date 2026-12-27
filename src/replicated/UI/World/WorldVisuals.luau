@@ -92,6 +92,18 @@ end
 ----------------------------------------------------------------------
 -- 1-3. ONE BOSS, NEST AND FIELD EGG PER STAGE
 ----------------------------------------------------------------------
+local HATCH_PROMPT_DISTANCE = 12
+local EGG_PICKUP_DISTANCE = 9
+local READY_BILLBOARD_MAX_DISTANCE = 50
+local EGG_READY_COLOR = Color3.fromRGB(70, 245, 70)
+local EGG_HATCHING_COLOR = Color3.fromRGB(205, 210, 218)
+local MUTATION_COLORS: { [string]: Color3 } = {
+	Silver = Color3.fromHex("E0EEFF"),
+	Gold = Color3.fromHex("FFDA47"),
+	Diamond = Color3.fromHex("67FFFF"),
+	Rainbow = Color3.fromHex("FF8EEF"),
+}
+
 local BOSS_LOOK: { [number]: any } = {
 	{ species = "ForestGolem", name = "Forest Golem", tag = Vector3.new(0, 9.4, 0), color = Color3.fromRGB(78, 255, 148), fx = Color3.fromRGB(78, 255, 148) },
 	{ species = "FrostWolf", name = "Frost Dragon", tag = Vector3.new(0, 10.5, 0), color = Color3.fromRGB(110, 228, 255), fx = Color3.fromRGB(96, 226, 255) },
@@ -102,21 +114,174 @@ type StageVisual = {
 	body: Vector3, yaw: number, dying: any?, strikeSeen: number?,
 	stepIdx: number?,
 	nest: Model,
+	nestOrigBounds: Vector3,
+	nestAppliedScale: number,
 	respawnAnchor: BasePart,
 	respawnGui: BillboardGui,
 	respawnName: TextLabel,
 	respawnTimer: TextLabel,
 }
 type FieldEggVisual = {
-	id: string, stage: number, eggType: string?,
-	model: Model, billboard: BillboardGui, weightLabel: TextLabel,
+	id: string, stage: number, eggType: string?, slotIndex: number?,
+	model: Model, billboard: BillboardGui, titleLabel: TextLabel, weightLabel: TextLabel,
 	pickUpBillboard: BillboardGui, pickUpLabel: TextLabel, pickUpStroke: UIStroke, pickUpScale: UIScale,
 	pickUpShown: boolean, pickUpTweens: { Tween },
 	highlight: Highlight, sparkles: ParticleEmitter, shellParts: { BasePart }, shellShown: boolean, prompt: ProximityPrompt,
-	seat: number, bounds: Vector3, weight: number, factor: number, shown: boolean?,
+	bottomOffset: number, topOffset: number, bounds: Vector3, weight: number, factor: number, appliedScale: number, shown: boolean?,
+}
+type SiteBaseOrig = {
+	isModel: boolean,
+	origBounds: Vector3,
+	origScale: number,
+	origPivot: CFrame,
+	bottomY: number,
+	pivotAboveBottom: number,
+	appliedFactor: number,
 }
 local stageVisuals: { [number]: StageVisual } = {}
 local fieldEggs: { [string]: FieldEggVisual } = {}
+local forestSiteOrig: { [Instance]: SiteBaseOrig } = setmetatable({} :: any, { __mode = "k" })
+local fallbackSiteNests: { [number]: { model: Model, origBounds: Vector3, appliedFactor: number, pos: Vector3 } } = {}
+local cachedEggSitesFolder: Instance? = nil
+
+local function eggDisplayInfo(stage: number, eggType: string?): (string, Color3)
+	local meta = eggType and ModelFactory.EGG_META[eggType]
+	if meta then
+		return meta.label, meta.color
+	end
+	if stage == 2 then
+		return "Stage 02 Egg", Color3.fromRGB(168, 226, 255)
+	end
+	return "Egg", Color3.new(1, 1, 1)
+end
+
+local function getEggSpawnSitesFolder(): Instance?
+	if cachedEggSitesFolder and cachedEggSitesFolder.Parent then
+		return cachedEggSitesFolder
+	end
+	local map = Workspace:FindFirstChild("Map")
+	local decor = map and map:FindFirstChild("ForestDecor")
+	local sites = decor and decor:FindFirstChild("EggSpawnSites")
+	cachedEggSitesFolder = sites
+	return sites
+end
+
+local function resolveSiteTarget(child: Instance): Instance?
+	if child:IsA("Model") or child:IsA("BasePart") then
+		return child
+	end
+	return child:FindFirstChildOfClass("Model") or child:FindFirstChildWhichIsA("BasePart")
+end
+
+local function getForestSiteBySlot(slotIndex: number): Instance?
+	local folder = getEggSpawnSitesFolder()
+	if not folder then
+		return nil
+	end
+	local fallbackMatch: Instance? = nil
+	for _, child in ipairs(folder:GetChildren()) do
+		if child:GetAttribute("SlotIndex") == slotIndex then
+			return resolveSiteTarget(child)
+		end
+		if not fallbackMatch then
+			local num = tonumber(child.Name:match("(%d+)$"))
+			if num == slotIndex then
+				fallbackMatch = resolveSiteTarget(child)
+			end
+		end
+	end
+	return fallbackMatch
+end
+
+local function ensureSiteOrig(target: Instance): SiteBaseOrig?
+	local existing = forestSiteOrig[target]
+	if existing then
+		return existing
+	end
+	if target:IsA("Model") then
+		local ok, bbCF, bbSize = pcall(function()
+			return target:GetBoundingBox()
+		end)
+		if not ok or bbSize.Magnitude <= 0.001 then
+			return nil
+		end
+		local origPivot = target:GetPivot()
+		local origScale = target:GetScale()
+		local bottomY = bbCF.Position.Y - bbSize.Y * 0.5
+		local info: SiteBaseOrig = {
+			isModel = true,
+			origBounds = bbSize,
+			origScale = origScale,
+			origPivot = origPivot,
+			bottomY = bottomY,
+			pivotAboveBottom = origPivot.Position.Y - bottomY,
+			appliedFactor = 1,
+		}
+		forestSiteOrig[target] = info
+		return info
+	elseif target:IsA("BasePart") then
+		local origPivot = target.CFrame
+		local bbSize = target.Size
+		local bottomY = origPivot.Position.Y - bbSize.Y * 0.5
+		local info: SiteBaseOrig = {
+			isModel = false,
+			origBounds = bbSize,
+			origScale = 1,
+			origPivot = origPivot,
+			bottomY = bottomY,
+			pivotAboveBottom = origPivot.Position.Y - bottomY,
+			appliedFactor = 1,
+		}
+		forestSiteOrig[target] = info
+		return info
+	end
+	return nil
+end
+
+local function applySiteBaseScale(target: Instance, factor: number): SiteBaseOrig?
+	local orig = ensureSiteOrig(target)
+	if not orig then
+		return nil
+	end
+	local f = if factor > 0 then factor else 1
+	if math.abs(orig.appliedFactor - f) <= 0.002 then
+		return orig
+	end
+	orig.appliedFactor = f
+	local p = orig.origPivot.Position
+	local rot = orig.origPivot - p
+	local newCF = CFrame.new(p.X, orig.bottomY + orig.pivotAboveBottom * f, p.Z) * rot
+	if orig.isModel and target:IsA("Model") then
+		local targetScale = orig.origScale * f
+		if targetScale > 0 then
+			target:ScaleTo(targetScale)
+			target:PivotTo(newCF)
+		end
+	elseif target:IsA("BasePart") then
+		target.Size = orig.origBounds * f
+		target.CFrame = newCF
+	end
+	return orig
+end
+
+local overheadRayParams = RaycastParams.new()
+overheadRayParams.FilterType = Enum.RaycastFilterType.Exclude
+overheadRayParams.RespectCanCollide = true
+
+local function raycastSolidOverhead(origin: Vector3, maxDist: number): RaycastResult?
+	local exclude: { Instance } = { container }
+	local fxFolder = Workspace:FindFirstChild("EggRidersFX")
+	if fxFolder then table.insert(exclude, fxFolder) end
+	local ambFolder = Workspace:FindFirstChild("EggRidersAmbienceFX")
+	if ambFolder then table.insert(exclude, ambFolder) end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character then
+			table.insert(exclude, plr.Character)
+		end
+	end
+	overheadRayParams.FilterDescendantsInstances = exclude
+	return Workspace:Raycast(origin, Vector3.new(0, maxDist, 0), overheadRayParams)
+end
 
 local function guardRingCenterTop(stage: number, fallback: Vector3): Vector3
 	if stage == 1 then
@@ -144,17 +309,18 @@ local function formatSpeciesName(species: string): string
 	return (species:gsub("(%l)(%u)", "%1 %2"))
 end
 
-local function buildMountHealthBar(rig: ModelFactory.ArticulatedRig, species: string)
+local function buildMountHealthBar(rig: ModelFactory.ArticulatedRig, species: string, mutation: string?)
 	local headMain = rig.model:FindFirstChild("HeadMain", true)
 	local adornee: BasePart = if headMain and headMain:IsA("BasePart")
 		then headMain
-		else (rig.head or rig.root)
+		else ((rig :: any).head or rig.root)
+	local petScale = rig.petScale or 1
 
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "MountHealthBillboard"
 	bb.Adornee = adornee
 	bb.AlwaysOnTop = true
-	bb.StudsOffset = Vector3.new(0, 3.2, 0)
+	bb.StudsOffset = Vector3.new(0, 3.2 * petScale, 0)
 	bb.Size = UDim2.fromScale(4.6, 1.55)
 	bb.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
 	bb.Parent = adornee
@@ -173,8 +339,8 @@ local function buildMountHealthBar(rig: ModelFactory.ArticulatedRig, species: st
 	nameLabel.Size = UDim2.new(1, 0, 0.48, 0)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.Font = Enum.Font.FredokaOne
-	nameLabel.Text = formatSpeciesName(species)
-	nameLabel.TextColor3 = Color3.new(1, 1, 1)
+	nameLabel.Text = (if mutation and mutation ~= "" then (mutation .. " ") else "") .. formatSpeciesName(species)
+	nameLabel.TextColor3 = (mutation and MUTATION_COLORS[mutation]) or Color3.new(1, 1, 1)
 	nameLabel.TextScaled = true
 	nameLabel.Parent = bb
 	local nameStroke = Instance.new("UIStroke")
@@ -273,12 +439,12 @@ local RARITY_GRADIENTS: { [string]: ColorSequence } = {
 	Legendary = ColorSequence.new(Color3.fromRGB(255, 235, 90), Color3.fromRGB(255, 145, 25)),
 }
 
-local function buildPenPetBillboard(root: BasePart, rarity: string, species: string, rate: number): (BillboardGui, TextLabel)
+local function buildPenPetBillboard(root: BasePart, rarity: string, species: string, rate: number, petScale: number?, mutation: string?): (BillboardGui, TextLabel)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "PenPetBillboard"
 	bb.Adornee = root
 	bb.AlwaysOnTop = true
-	bb.StudsOffset = Vector3.new(0, 4.4, 0)
+	bb.StudsOffset = Vector3.new(0, 4.4 * (petScale or 1), 0)
 	bb.Size = UDim2.fromScale(6.8, 3.8)
 	bb.MaxDistance = 55
 	bb.Parent = root
@@ -316,8 +482,8 @@ local function buildPenPetBillboard(root: BasePart, rarity: string, species: str
 	nameLabel.Size = UDim2.new(1, 0, 0.29, 0)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.Font = Enum.Font.FredokaOne
-	nameLabel.Text = formatSpeciesName(species)
-	nameLabel.TextColor3 = Color3.new(1, 1, 1)
+	nameLabel.Text = (if mutation and mutation ~= "" then (mutation .. " ") else "") .. formatSpeciesName(species)
+	nameLabel.TextColor3 = (mutation and MUTATION_COLORS[mutation]) or Color3.new(1, 1, 1)
 	nameLabel.TextScaled = true
 	nameLabel.Parent = bb
 	local nStroke = Instance.new("UIStroke", nameLabel)
@@ -354,6 +520,7 @@ local function ensureStage(stage: number): StageVisual
 	local rig = ModelFactory.BuildAnimalRig(string.format("Stage%02dBossVisual", stage), look.species)
 	rig.model.Parent = container
 	local nest = FieldNest.build(stage)
+	local _, nestOrigBounds = nest:GetBoundingBox()
 
 	local respawnAnchor = Instance.new("Part")
 	respawnAnchor.Name = string.format("Stage%02dRespawnAnchor", stage)
@@ -421,6 +588,8 @@ local function ensureStage(stage: number): StageVisual
 		body = Vector3.zero, yaw = math.pi, dying = nil, strikeSeen = nil,
 		stepIdx = nil,
 		nest = nest,
+		nestOrigBounds = nestOrigBounds,
+		nestAppliedScale = 1,
 		respawnAnchor = respawnAnchor,
 		respawnGui = respawnGui,
 		respawnName = respawnName,
@@ -431,24 +600,51 @@ local function ensureStage(stage: number): StageVisual
 end
 
 local function buildFieldEggVisual(id: string, stage: number, eggType: string?): FieldEggVisual
-	local model, core = ModelFactory.BuildVoxelEgg("FieldEgg_" .. id, 1.15, stage, eggType)
+	local model, core = ModelFactory.BuildVoxelEgg("FieldEgg_" .. id, 1.0, stage, eggType)
 	local shellCF, shellSize = model:GetBoundingBox()
-	local eggSeat = .41 + model:GetPivot().Position.Y - shellCF.Position.Y + shellSize.Y * .5
-	local meta = eggType and ModelFactory.EGG_META[eggType]
+	local pivotY = model:GetPivot().Position.Y
+	local bottomOffset = pivotY - (shellCF.Position.Y - shellSize.Y * 0.5)
+	local topOffset = (shellCF.Position.Y + shellSize.Y * 0.5) - pivotY
+	local eggLabelText, eggLabelColor = eggDisplayInfo(stage, eggType)
 
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "FieldEggBillboard"
 	bb.Adornee = core
 	bb.AlwaysOnTop = true
-	bb.StudsOffset = Vector3.new(0, 3.6, 0)
-	bb.Size = UDim2.fromScale(7.5, 3.2)
+	bb.StudsOffset = Vector3.new(0, topOffset + 1.35, 0)
+	bb.Size = UDim2.fromScale(7.8, 3.6)
 	bb.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
 	bb.Enabled = false
 	bb.Parent = core
 
+	local bbLayout = Instance.new("UIListLayout")
+	bbLayout.FillDirection = Enum.FillDirection.Vertical
+	bbLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	bbLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	bbLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	bbLayout.Padding = UDim.new(0, -2)
+	bbLayout.Parent = bb
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Name = "TitleLabel"
+	titleLabel.LayoutOrder = 1
+	titleLabel.Size = UDim2.new(1, 0, 0.46, 0)
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.Font = Enum.Font.FredokaOne
+	titleLabel.Text = eggLabelText
+	titleLabel.TextColor3 = eggLabelColor
+	titleLabel.TextScaled = true
+	titleLabel.Parent = bb
+	local titleStroke = Instance.new("UIStroke")
+	titleStroke.Color = Color3.new(0, 0, 0)
+	titleStroke.Thickness = 3
+	titleStroke.LineJoinMode = Enum.LineJoinMode.Round
+	titleStroke.Parent = titleLabel
+
 	local weightLabel = Instance.new("TextLabel")
 	weightLabel.Name = "WeightLabel"
-	weightLabel.Size = UDim2.fromScale(1, 1)
+	weightLabel.LayoutOrder = 2
+	weightLabel.Size = UDim2.new(1, 0, 0.54, 0)
 	weightLabel.BackgroundTransparency = 1
 	weightLabel.Font = Enum.Font.FredokaOne
 	weightLabel.Text = ""
@@ -465,7 +661,7 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	pickUpBB.Name = "PickUpBillboard"
 	pickUpBB.Adornee = core
 	pickUpBB.AlwaysOnTop = true
-	pickUpBB.StudsOffset = Vector3.new(0, 8.5, 0)
+	pickUpBB.StudsOffset = Vector3.new(0, topOffset + 5.1, 0)
 	pickUpBB.Size = UDim2.fromScale(8, 7.5)
 	pickUpBB.MaxDistance = 250
 	pickUpBB.Enabled = false
@@ -559,10 +755,10 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "PickUpPrompt"
 	prompt.ActionText = "Pick up"
-	prompt.ObjectText = meta and meta.label or "Egg"
+	prompt.ObjectText = eggLabelText
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0.8
-	prompt.MaxActivationDistance = 12
+	prompt.MaxActivationDistance = EGG_PICKUP_DISTANCE
 	prompt.RequiresLineOfSight = false
 	prompt.Enabled = false
 	prompt.Parent = core
@@ -571,13 +767,29 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	end)
 	setModelVisible(model, false)
 	return {
-		id = id, stage = stage, eggType = eggType,
-		model = model, billboard = bb, weightLabel = weightLabel,
+		id = id, stage = stage, eggType = eggType, slotIndex = nil,
+		model = model, billboard = bb, titleLabel = titleLabel, weightLabel = weightLabel,
 		pickUpBillboard = pickUpBB, pickUpLabel = pickUpLabel, pickUpStroke = pickUpStroke, pickUpScale = pickUpScale,
 		pickUpShown = false, pickUpTweens = {},
 		highlight = highlight, sparkles = sparkles, shellParts = shellParts, shellShown = false, prompt = prompt,
-		seat = eggSeat, bounds = shellSize, weight = 0, factor = 1, shown = false,
+		bottomOffset = bottomOffset, topOffset = topOffset, bounds = shellSize, weight = 0, factor = 1, appliedScale = 1, shown = false,
 	}
+end
+
+local function applyFieldEggScale(fe: FieldEggVisual, factor: number)
+	if factor <= 0 then
+		return
+	end
+	fe.factor = factor
+	if math.abs(fe.appliedScale - factor) > 0.002 then
+		fe.appliedScale = factor
+		fe.model:ScaleTo(factor)
+		local topY = fe.topOffset * factor
+		fe.billboard.StudsOffset = Vector3.new(0, topY + 1.35, 0)
+		fe.billboard.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
+		fe.pickUpBillboard.StudsOffset = Vector3.new(0, topY + 5.1, 0)
+		fe.pickUpBillboard.MaxDistance = 250
+	end
 end
 
 -- Beaten bosses crumble into light from the feet up.
@@ -665,6 +877,8 @@ type PenPetAgent = {
 	mine: boolean,
 	rate: number,
 	weight: number,
+	scale: number,
+	billboard: BillboardGui,
 	label: TextLabel,
 	prompt: ProximityPrompt?,
 	nextPay: number,
@@ -734,11 +948,7 @@ do
 		penPetHoverWeightLabel = lbl
 	end
 end
-local HATCH_PROMPT_DISTANCE = 12
-local READY_BILLBOARD_MAX_DISTANCE = 50
-local EGG_READY_COLOR = Color3.fromRGB(70, 245, 70)
-local EGG_HATCHING_COLOR = Color3.fromRGB(205, 210, 218)
-local nestEggs: { [string]: { model: Model, core: BasePart, prompt: ProximityPrompt, readyGui: BillboardGui, eggLabel: TextLabel, statusLabel: TextLabel, highlight: Highlight, ownerId: number, pos: Vector3, deadline: number, weight: number, height: number, eggId: string } } = {}
+local nestEggs: { [string]: { model: Model, core: BasePart, prompt: ProximityPrompt, readyGui: BillboardGui, eggLabel: TextLabel, statusLabel: TextLabel, highlight: Highlight, ownerId: number, pos: Vector3, deadline: number, ready: boolean, weight: number, height: number, eggId: string, eggType: string?, eggName: string } } = {}
 local lastPenSignature = ""
 
 type DummyEntry = {
@@ -1171,16 +1381,32 @@ local function syncPenPets(riders: { any })
 				local key = r.PenId .. "|" .. r.UserId .. "|" .. petId
 				wanted[key] = true
 				local existingPet = index[key]
+				local weight = (r.PenWeightKg and r.PenWeightKg[idx]) or (r.PenWeights and r.PenWeights[idx]) or 1
+				local petScale = (r.PenScales and r.PenScales[idx]) or EggWeight.petScale(weight)
 				if existingPet then
 					local rate = r.PenIncome and r.PenIncome[idx] or existingPet.rate
 					if existingPet.rate ~= rate then
 						existingPet.rate = rate
 						existingPet.label.Text = "$" .. UITheme.FormatNumber(rate) .. "/s"
 					end
-					existingPet.weight = (r.PenWeights and r.PenWeights[idx]) or existingPet.weight
+					existingPet.weight = weight
+					if math.abs(existingPet.scale - petScale) > 0.005 then
+						existingPet.scale = petScale
+						ModelFactory.ScaleRig(existingPet.rig, petScale)
+						local newGroundY = existingPet.rig.baseHipHeight + 0.12
+						existingPet.groundY = newGroundY
+						existingPet.pos = Vector3.new(existingPet.pos.X, newGroundY, existingPet.pos.Z)
+						existingPet.center = Vector3.new(existingPet.center.X, newGroundY, existingPet.center.Z)
+						existingPet.nestPos = Vector3.new(existingPet.nestPos.X, newGroundY, existingPet.nestPos.Z)
+						existingPet.billboard.StudsOffset = Vector3.new(0, 4.4 * petScale, 0)
+						if existingPet.prompt then
+							existingPet.prompt.MaxActivationDistance = math.max(8, 6 + 3 * petScale)
+						end
+					end
 				else
 					local mine = r.UserId == Players.LocalPlayer.UserId
 					local rig = ModelFactory.BuildAnimalRig(r.PenId .. "_" .. petId, species)
+					ModelFactory.ScaleRig(rig, petScale)
 					local mutation = r.PenMutations and r.PenMutations[idx]
 					ModelFactory.Mutate(rig, mutation)
 					for _, part in ipairs(rig.model:GetDescendants()) do
@@ -1191,8 +1417,7 @@ local function syncPenPets(riders: { any })
 					rig.model.Parent = layers.pets(r.UserId)
 					local rate = r.PenIncome and r.PenIncome[idx] or 0
 					local rarity = r.PenRarities and r.PenRarities[idx] or "Common"
-					local weight = (r.PenWeights and r.PenWeights[idx]) or 1
-					local _, label = buildPenPetBillboard(rig.root, rarity, species, rate)
+					local bb, label = buildPenPetBillboard(rig.root, rarity, species, rate, petScale, mutation)
 					local fb = FALLBACK_PENS[r.PenId]
 					local pastureCenter = fb and fb.pasture or nestPos
 					local groundY = rig.baseHipHeight + 0.12
@@ -1204,8 +1429,9 @@ local function syncPenPets(riders: { any })
 					else
 						-- Ensure initial spawn isn't inside the straw nest
 						local fromNest = Vector3.new(startPos.X - nestPos.X, 0, startPos.Z - nestPos.Z)
-						if fromNest.Magnitude < 10.5 then
-							local push = (fromNest.Magnitude > 0.1 and fromNest.Unit or Vector3.xAxis) * 12
+						local keepOut = 10.5 + (petScale - 1) * 2.0
+						if fromNest.Magnitude < keepOut then
+							local push = (fromNest.Magnitude > 0.1 and fromNest.Unit or Vector3.xAxis) * (keepOut + 1.5)
 							startPos = Vector3.new(nestPos.X + push.X, groundY, nestPos.Z + push.Z)
 						end
 					end
@@ -1216,7 +1442,7 @@ local function syncPenPets(riders: { any })
 						pp.ObjectText = (mutation and mutation ~= "" and mutation .. " " or "") .. species
 						pp.KeyboardKeyCode = Enum.KeyCode.E
 						pp.HoldDuration = 0
-						pp.MaxActivationDistance = 8
+						pp.MaxActivationDistance = math.max(8, 6 + 3 * petScale)
 						pp.RequiresLineOfSight = false
 						pp.Parent = rig.root
 						pp.Triggered:Connect(function()
@@ -1232,6 +1458,8 @@ local function syncPenPets(riders: { any })
 						mine = mine,
 						rate = rate,
 						weight = weight,
+						scale = petScale,
+						billboard = bb,
 						label = label,
 						prompt = prompt,
 						nextPay = os.clock() + 1 + idx * 0.23,
@@ -1271,17 +1499,20 @@ local function syncHeldPets(riders: { any })
 	for _, r in ipairs(riders) do
 		if r.HeldSpecies then
 			wanted[r.UserId] = true
+			local heldScale = r.HeldScale or (r.HeldWeightKg and EggWeight.petScale(r.HeldWeightKg)) or 1
 			local entry = heldRigs[r.UserId]
-			if entry and (entry.species ~= r.HeldSpecies or entry.mutation ~= r.HeldMutation) then
+			if entry and (entry.species ~= r.HeldSpecies or entry.mutation ~= r.HeldMutation or math.abs((entry.scale or 1) - heldScale) > 0.005) then
+				Pose.release(entry.pose)
 				entry.rig.model:Destroy()
 				entry = nil
 			end
 			if not entry then
 				local rig = ModelFactory.BuildAnimalRig("Held_" .. r.UserId, r.HeldSpecies)
+				ModelFactory.ScaleRig(rig, heldScale)
 				ModelFactory.Mutate(rig, r.HeldMutation)
 				rig.model.Parent = layers.pets(r.UserId)
 				heldRigs[r.UserId] = {
-					species = r.HeldSpecies, mutation = r.HeldMutation, rig = rig, since = os.clock(),
+					species = r.HeldSpecies, mutation = r.HeldMutation, scale = heldScale, rig = rig, since = os.clock(),
 					pose = { joints = {} },
 				}
 				local plr = Players:GetPlayerByUserId(r.UserId)
@@ -1369,13 +1600,17 @@ function WorldVisuals.Sync(snapshot: any)
 			end
 		end
 
-		-- Stage 01 uses the 6 permanent woven nests in Workspace.Map.ForestDecor.EggSpawnSites;
-		-- only show legacy single FieldNest for Stage 02+ (or Stage 01 fallback if server still spawns at boss.Position - 9Z)
+		-- Stage 01 uses the 6 permanent woven nests in Workspace.Map.ForestDecor.EggSpawnSites (and per-SlotIndex fallbacks);
+		-- only show legacy single FieldNest for Stage 02+ (or Stage 01 fallback if an unslotted site egg spawns at boss.Position - 9Z)
 		local useLegacyNest = (stage ~= 1)
 		local site = boss.Position + Vector3.new(0, 0, -9)
 		if stage == 1 then
 			for _, e in ipairs(snapshot.Eggs or {}) do
-				if e.Stage == 1 and e.Position and ((e.Position - site) * Vector3.new(1, 0, 1)).Magnitude < 3.5 then
+				if e.Stage == 1
+					and e.SlotIndex == nil
+					and (e.Status == "Available" or e.Status == "Locked")
+					and e.Position
+					and ((e.Position - site) * Vector3.new(1, 0, 1)).Magnitude < 3.5 then
 					useLegacyNest = true
 					break
 				end
@@ -1493,24 +1728,31 @@ function WorldVisuals.Sync(snapshot: any)
 						local angle = (item.Slot - 1) * 2 * math.pi / nest.Capacity + math.pi * 0.25
 						offset = Vector3.new(math.cos(angle) * 3.65, 0, math.sin(angle) * 3.65)
 					end
+					local eggType = item.EggType or (item.Stage == 1 and "MeadowEgg" or nil)
+					local weight = item.WeightKg or 1
 					local entry = nestEggs[key]
-					if entry and entry.eggId ~= item.Id then
+					if entry and (entry.eggId ~= item.Id or entry.eggType ~= eggType or entry.weight ~= weight) then
 						entry.model:Destroy()
 						entry = nil :: any
 					end
 					if not entry then
-						local eggType = item.EggType or (item.Stage == 1 and "MeadowEgg" or nil)
-						local m, core = ModelFactory.BuildVoxelEgg("NestEgg_" .. key, 0.86, item.Stage, eggType)
-						local weight = item.WeightKg or 1
-						local _, bounds = m:GetBoundingBox()
-						local size = EggWeight.scale(weight, bounds) * .75
+						local m, core = ModelFactory.BuildVoxelEgg("NestEgg_" .. key, 1.0, item.Stage, eggType)
+						local eggCF, bounds = m:GetBoundingBox()
+						local pivotY = m:GetPivot().Position.Y
+						local bottomOffset = pivotY - (eggCF.Position.Y - bounds.Y * 0.5)
+						local topOffset = (eggCF.Position.Y + bounds.Y * 0.5) - pivotY
+						local size = EggWeight.scale(weight, bounds)
+						if size <= 0 then
+							size = 1
+						end
 						m:ScaleTo(size)
 						m.Parent = layers.eggs(rider.UserId)
+						local eggName = eggDisplayInfo(item.Stage, eggType)
 
 						local prompt = Instance.new("ProximityPrompt")
 						prompt.Name = "HatchPrompt"
 						prompt.ActionText = "Hatch!"
-						prompt.ObjectText = "Hatch!"
+						prompt.ObjectText = eggName
 						prompt.KeyboardKeyCode = Enum.KeyCode.E
 						prompt.HoldDuration = 0
 						prompt.MaxActivationDistance = HATCH_PROMPT_DISTANCE
@@ -1526,8 +1768,8 @@ function WorldVisuals.Sync(snapshot: any)
 						readyGui.Name = "ReadyBillboard"
 						readyGui.Adornee = core
 						readyGui.AlwaysOnTop = true
-						readyGui.StudsOffset = Vector3.new(0, 3.3 * size, 0)
-						readyGui.Size = UDim2.fromScale(4.5, 2.2)
+						readyGui.StudsOffset = Vector3.new(0, topOffset * size + 1.2, 0)
+						readyGui.Size = UDim2.fromScale(5.6, 2.4)
 						readyGui.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
 						readyGui.Enabled = false
 						readyGui.Parent = core
@@ -1546,7 +1788,7 @@ function WorldVisuals.Sync(snapshot: any)
 						eggMsg.Size = UDim2.new(1, 0, 0.5, 0)
 						eggMsg.BackgroundTransparency = 1
 						eggMsg.Font = Enum.Font.FredokaOne
-						eggMsg.Text = "Egg"
+						eggMsg.Text = eggName
 						eggMsg.TextColor3 = Color3.fromRGB(70, 245, 70)
 						eggMsg.TextScaled = true
 						eggMsg.Parent = readyGui
@@ -1583,11 +1825,19 @@ function WorldVisuals.Sync(snapshot: any)
 						highlight.Enabled = false
 						highlight.Parent = m
 
-						entry = { model = m, core = core, prompt = prompt, readyGui = readyGui, eggLabel = eggMsg, statusLabel = readyMsg, highlight = highlight, ownerId = rider.UserId, pos = nest.Position, deadline = item.HatchAt, weight = weight, height = 0.44 + 1.47*size, eggId = item.Id }
+						entry = {
+							model = m, core = core, prompt = prompt, readyGui = readyGui,
+							eggLabel = eggMsg, statusLabel = readyMsg, highlight = highlight,
+							ownerId = rider.UserId, pos = nest.Position, deadline = item.HatchAt,
+							ready = item.Ready == true, weight = weight,
+							height = 0.44 + bottomOffset * size, eggId = item.Id,
+							eggType = eggType, eggName = eggName,
+						}
 						nestEggs[key] = entry
 					end
 					entry.pos = nest.Position + offset
 					entry.deadline = item.HatchAt
+					entry.ready = item.Ready == true
 				end
 			end
 		end
@@ -1596,17 +1846,29 @@ function WorldVisuals.Sync(snapshot: any)
 		for _, rider in ipairs(snapshot.Riders) do
 			if rider.MountSpecies then
 				activeRiders[rider.UserId] = true
+				local mountScale = rider.MountScale or (rider.MountWeightKg and EggWeight.petScale(rider.MountWeightKg)) or 1
 				local existing = mountRigs[rider.UserId]
-				if not existing or existing.species ~= rider.MountSpecies or existing.mutation ~= rider.MountMutation then
+				if not existing
+					or existing.species ~= rider.MountSpecies
+					or existing.mutation ~= rider.MountMutation
+					or math.abs((existing.scale or 1) - mountScale) > 0.005 then
 					if existing then
 						Pose.release(existing.pose)
 						existing.rig.model:Destroy()
 					end
 					local rig = ModelFactory.BuildAnimalRig("Mount_" .. tostring(rider.UserId), rider.MountSpecies)
+					ModelFactory.ScaleRig(rig, mountScale)
 					ModelFactory.Mutate(rig, rider.MountMutation)
 					rig.model.Parent = layers.pets(rider.UserId)
-					local hpBar = buildMountHealthBar(rig, rider.MountSpecies)
-					mountRigs[rider.UserId] = { species = rider.MountSpecies, rig = rig, pose = Pose.attach(rig), mutation = rider.MountMutation, hpBar = hpBar }
+					local hpBar = buildMountHealthBar(rig, rider.MountSpecies, rider.MountMutation)
+					mountRigs[rider.UserId] = {
+						species = rider.MountSpecies,
+						rig = rig,
+						pose = Pose.attach(rig),
+						mutation = rider.MountMutation,
+						scale = mountScale,
+						hpBar = hpBar,
+					}
 				end
 				local current = mountRigs[rider.UserId]
 				updateMountHealthBar(current.hpBar, rider.MountHP, rider.MountMaxHP)
@@ -1808,7 +2070,134 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
-	-- 2. Field / Carried Voxel Eggs (keyed by egg.Id so Stage 01 supports all 6 simultaneous EggSpawnSites!)
+	-- 2. Field / Carried Voxel Eggs & Site Bases (keyed by egg.Id; Forest 6 sites scaled by SlotIndex, never under carrier)
+	local lp = latestSnapshot.Player
+	local maxUnlockedStage = (lp and lp.StagesCleared or 0) + 1
+	local focusStage: number? = nil
+	if myRoot and latestSnapshot.Bosses then
+		local bestBossDist = math.huge
+		for _, b in ipairs(latestSnapshot.Bosses) do
+			if b.Stage <= maxUnlockedStage and b.Position then
+				local bd = (b.Position - myRoot.Position).Magnitude
+				if bd < bestBossDist then
+					bestBossDist = bd
+					focusStage = b.Stage
+				end
+			end
+		end
+	end
+
+	-- Index eggs currently sitting on their spawn sites (Available / Locked only) & pick closest eligible pickup egg
+	local forestSiteEggs: { [number]: any } = {}
+	local stage2SiteEgg: any = nil
+	local closestInRangeId: string? = nil
+	local closestInRangeDist = math.huge
+	local closestAnyId: string? = nil
+	local closestAnyDist = math.huge
+	for _, egg in ipairs(latestSnapshot.Eggs) do
+		local eStage = egg.Stage or 1
+		if (egg.Status == "Available" or egg.Status == "Locked") and egg.Position ~= nil then
+			if eStage == 1 and egg.SlotIndex ~= nil then
+				forestSiteEggs[egg.SlotIndex] = egg
+			elseif eStage == 2 then
+				stage2SiteEgg = egg
+			end
+		end
+		if (egg.Status == "Available" or egg.Status == "Dropped")
+			and egg.Position ~= nil
+			and (egg.PickupAt == nil or now >= egg.PickupAt) then
+			local stageOk = if focusStage ~= nil then (eStage == focusStage) else (eStage <= maxUnlockedStage)
+			if stageOk then
+				local eid = tostring(egg.Id or ("stage_" .. tostring(eStage)))
+				local d = if myRoot then (egg.Position - myRoot.Position).Magnitude else math.huge
+				if d <= EGG_PICKUP_DISTANCE and d < closestInRangeDist then
+					closestInRangeDist = d
+					closestInRangeId = eid
+				end
+				if d < closestAnyDist then
+					closestAnyDist = d
+					closestAnyId = eid
+				end
+			end
+		end
+	end
+	if not closestInRangeId and myRoot then
+		for _, egg in ipairs(latestSnapshot.Eggs) do
+			local eStage = egg.Stage or 1
+			if eStage <= maxUnlockedStage
+				and (egg.Status == "Available" or egg.Status == "Dropped")
+				and egg.Position ~= nil
+				and (egg.PickupAt == nil or now >= egg.PickupAt) then
+				local eid = tostring(egg.Id or ("stage_" .. tostring(eStage)))
+				local d = (egg.Position - myRoot.Position).Magnitude
+				if d <= EGG_PICKUP_DISTANCE and d < closestInRangeDist then
+					closestInRangeDist = d
+					closestInRangeId = eid
+				end
+			end
+		end
+	end
+	local chosenPickupId = closestInRangeId or closestAnyId
+
+	-- Scale the 6 Forest authored EggSpawnSites (or fallback FieldNests if a map site is missing), never under a carrier
+	local siteInfoBySlot: { [number]: { bottomY: number, baseFactor: number } } = {}
+	local activeFallbackSlots: { [number]: boolean } = {}
+	for slotIndex = 1, 6 do
+		local siteEgg = forestSiteEggs[slotIndex]
+		local siteTarget = getForestSiteBySlot(slotIndex)
+		if siteTarget then
+			local orig = ensureSiteOrig(siteTarget)
+			if orig then
+				local factor = if siteEgg then EggWeight.baseScale(siteEgg.WeightKg or 1, orig.origBounds) else 1
+				local updated = applySiteBaseScale(siteTarget, factor)
+				if updated then
+					siteInfoBySlot[slotIndex] = { bottomY = updated.bottomY, baseFactor = updated.appliedFactor }
+				end
+			end
+		elseif siteEgg and siteEgg.Position then
+			activeFallbackSlots[slotIndex] = true
+			local fb = fallbackSiteNests[slotIndex]
+			if not fb then
+				local m = FieldNest.build(1)
+				local _, ob = m:GetBoundingBox()
+				m.Parent = container
+				fb = { model = m, origBounds = ob, appliedFactor = 1, pos = Vector3.new(siteEgg.Position.X, 0, siteEgg.Position.Z) }
+				fallbackSiteNests[slotIndex] = fb
+			end
+			local factor = EggWeight.baseScale(siteEgg.WeightKg or 1, fb.origBounds)
+			if factor <= 0 then factor = 1 end
+			local groundSite = Vector3.new(siteEgg.Position.X, 0, siteEgg.Position.Z)
+			if math.abs(fb.appliedFactor - factor) > 0.002 or (fb.pos - groundSite).Magnitude > 0.1 then
+				fb.appliedFactor = factor
+				fb.pos = groundSite
+				fb.model:ScaleTo(factor)
+				fb.model:PivotTo(CFrame.new(groundSite))
+			end
+			siteInfoBySlot[slotIndex] = { bottomY = 0, baseFactor = fb.appliedFactor }
+		end
+	end
+	for slotIndex, fb in pairs(fallbackSiteNests) do
+		if not activeFallbackSlots[slotIndex] then
+			fb.model:Destroy()
+			fallbackSiteNests[slotIndex] = nil
+		end
+	end
+
+	-- Scale Stage 02 FieldNest at its site only (never under carrier/dropped)
+	local s2Stage = stageVisuals[2]
+	if s2Stage and s2Stage.nest.Parent then
+		local s2Factor = if stage2SiteEgg then EggWeight.baseScale(stage2SiteEgg.WeightKg or 1, s2Stage.nestOrigBounds) else 1
+		if s2Factor <= 0 then s2Factor = 1 end
+		local s2Site = if stage2SiteEgg and stage2SiteEgg.Position
+			then Vector3.new(stage2SiteEgg.Position.X, 0, stage2SiteEgg.Position.Z)
+			else Vector3.new(s2Stage.pos.X, 0, s2Stage.pos.Z - 9)
+		if math.abs(s2Stage.nestAppliedScale - s2Factor) > 0.002 or (s2Stage.nest:GetPivot().Position - s2Site).Magnitude > 0.1 then
+			s2Stage.nestAppliedScale = s2Factor
+			s2Stage.nest:ScaleTo(s2Factor)
+			s2Stage.nest:PivotTo(CFrame.new(s2Site))
+		end
+	end
+
 	local seenFieldEggs: { [string]: boolean } = {}
 	for _, egg in latestSnapshot.Eggs do
 		local id = tostring(egg.Id or ("stage_" .. tostring(egg.Stage)))
@@ -1820,23 +2209,27 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 		local fe = fieldEggs[id]
 		if not fe or fe.eggType ~= wantEggType or fe.stage ~= stage then
-			if fe then fe.model:Destroy() end
+			if fe then
+				for i = #fe.pickUpTweens, 1, -1 do
+					fe.pickUpTweens[i]:Cancel()
+					fe.pickUpTweens[i] = nil
+				end
+				fe.model:Destroy()
+			end
 			fe = buildFieldEggVisual(id, stage, wantEggType)
 			fe.model.Parent = destination
 			fieldEggs[id] = fe
 		end
+		fe.slotIndex = egg.SlotIndex
 		if fe.model.Parent ~= destination then
 			fe.model.Parent = destination
 		end
-		if fe.weight ~= (egg.WeightKg or 1) then
-			fe.weight = egg.WeightKg or 1
-			fe.factor = EggWeight.scale(fe.weight, fe.bounds)
-			fe.model:ScaleTo(fe.factor)
-			fe.billboard.StudsOffset = Vector3.new(0, 3.7 * fe.factor, 0)
-			fe.billboard.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
-			fe.pickUpBillboard.StudsOffset = Vector3.new(0, 3.7 * fe.factor + 4.8, 0)
-			fe.pickUpBillboard.MaxDistance = 250
+		local eggKg = egg.WeightKg or 1
+		if fe.weight ~= eggKg then
+			fe.weight = eggKg
 			fe.weightLabel.Text = tostring(fe.weight) .. " kg"
+			local eggName = eggDisplayInfo(stage, wantEggType)
+			fe.prompt.ObjectText = eggName .. " • " .. tostring(fe.weight) .. " kg"
 		end
 
 		local at: CFrame? = nil
@@ -1846,22 +2239,49 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if carrier and hrp and hrp:IsA("BasePart") then
 				fe.billboard.Enabled = true
-				local base = (fe.seat - .41) * fe.factor
-				local lift = base - .75 + math.sin(t * 4) * .09
-				at = hrp.CFrame * CFrame.new(0, lift, 1.1 + 1.78 * fe.factor) * CFrame.Angles(0, t * 1.6, 0)
+				local mount = mountRigs[egg.CarrierUserId]
+				local seatPos = mount and mount.pose and mount.pose.seatPos
+				local saddleLocalY = if seatPos then seatPos.Y else -0.35
+				local saddleLocalZ = if seatPos then seatPos.Z else 0
+				local bob = math.sin(t * 4) * 0.09
+				local bobReserve = 0.2
+				local saddleWorld = (hrp.CFrame * CFrame.new(0, saddleLocalY, saddleLocalZ)).Position
+				local ceilingHit = raycastSolidOverhead(saddleWorld, EggWeight.MaxHeight + 1.5)
+				local clearance = if ceilingHit then ((ceilingHit.Position.Y - saddleWorld.Y) - bobReserve) else nil
+				local targetFactor = EggWeight.scale(fe.weight, fe.bounds, clearance)
+				local dropOffset = 0
+				if targetFactor <= 0 then
+					dropOffset = math.clamp(saddleLocalY + 0.75, 0.5, 2.8)
+					local loweredWorld = (hrp.CFrame * CFrame.new(0, saddleLocalY - dropOffset, saddleLocalZ)).Position
+					local lowHit = raycastSolidOverhead(loweredWorld, EggWeight.MaxHeight + 1.5)
+					local lowClearance = if lowHit then ((lowHit.Position.Y - loweredWorld.Y) - bobReserve) else nil
+					targetFactor = EggWeight.scale(fe.weight, fe.bounds, lowClearance)
+					if targetFactor <= 0 then
+						targetFactor = EggWeight.scale(fe.weight, fe.bounds)
+					end
+				end
+				applyFieldEggScale(fe, targetFactor)
+				local eggRadius = math.max(fe.bounds.X, fe.bounds.Z) * 0.5 * fe.factor
+				local backZ = saddleLocalZ + 0.95 + eggRadius
+				local liftY = (saddleLocalY - dropOffset) + fe.bottomOffset * fe.factor - 0.15 + bob
+				at = hrp.CFrame * CFrame.new(0, liftY, backZ) * CFrame.Angles(0, t * 1.6, 0)
 			end
 		elseif egg.Position then
 			fe.billboard.Enabled = true
+			applyFieldEggScale(fe, EggWeight.scale(fe.weight, fe.bounds))
 			if egg.Status == "Dropped" then
-				at = CFrame.new(egg.Position + Vector3.new(0, 2.3 * fe.factor + math.sin(t * 3) * 0.28, 0)) * CFrame.Angles(0, t * 1.1, 0)
+				local dropY = if egg.Position.Y >= 0 and egg.Position.Y < 1.5 then egg.Position.Y else 0
+				at = CFrame.new(egg.Position.X, dropY + fe.bottomOffset * fe.factor + 0.35 + math.sin(t * 3) * 0.22, egg.Position.Z) * CFrame.Angles(0, t * 1.1, 0)
 			else
-				local raised = if egg.Status == "Available" then .45 + .14 * math.sin(t * 3) else 0
-				local groundPos = Vector3.new(egg.Position.X, 0, egg.Position.Z)
-				at = CFrame.new(groundPos + Vector3.new(0, .45 + (fe.seat - .41) * fe.factor + raised, 0)) * CFrame.Angles(0, t * .62, 0)
+				local raised = if egg.Status == "Available" then 0.35 + 0.14 * math.sin(t * 3) else 0
+				local siteInfo = if stage == 1 and egg.SlotIndex then siteInfoBySlot[egg.SlotIndex] else nil
+				local baseGroundY = if siteInfo then siteInfo.bottomY else 0
+				local baseFactor = if siteInfo then siteInfo.baseFactor elseif stage == 2 and s2Stage then s2Stage.nestAppliedScale else 1
+				local nestBedY = baseGroundY + 0.45 * baseFactor
+				at = CFrame.new(egg.Position.X, nestBedY + fe.bottomOffset * fe.factor + raised, egg.Position.Z) * CFrame.Angles(0, t * 0.62, 0)
 			end
 		end
 		showFieldEgg(fe, at ~= nil)
-		local lp = latestSnapshot.Player
 		local eggReadyForPickup = at ~= nil
 			and (egg.Status == "Available" or egg.Status == "Dropped")
 			and (egg.PickupAt == nil or now >= egg.PickupAt)
@@ -1869,6 +2289,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 			and lp ~= nil
 			and lp.MountedPetId ~= nil
 			and lp.CarriedEggId == nil
+			and lp.Training == nil
+			and id == chosenPickupId
 		fe.prompt.Enabled = canPickUp
 		fe.highlight.Enabled = eggReadyForPickup
 		fe.sparkles.Enabled = eggReadyForPickup
@@ -1944,6 +2366,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 	for id, fe in pairs(fieldEggs) do
 		if not seenFieldEggs[id] then
+			for i = #fe.pickUpTweens, 1, -1 do
+				fe.pickUpTweens[i]:Cancel()
+				fe.pickUpTweens[i] = nil
+			end
 			fe.model:Destroy()
 			fieldEggs[id] = nil
 		end
@@ -1951,16 +2377,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	-- 3. Incubating Nest Eggs
 	local localUserId = Players.LocalPlayer and Players.LocalPlayer.UserId
+	local localCarryingEgg = lp ~= nil and lp.CarriedEggId ~= nil
 	for _, entry in pairs(nestEggs) do
 		local seconds = math.max(0, math.ceil(entry.deadline - now))
-		local isReady = seconds <= 0
+		local isReady = entry.ready or seconds <= 0
 		local isOwn = entry.ownerId == localUserId
 		local eggWorldPos = entry.pos + Vector3.new(0, entry.height, 0)
 
-		entry.prompt.Enabled = isOwn and isReady
+		entry.prompt.Enabled = isOwn and isReady and not localCarryingEgg
 		entry.readyGui.Enabled = isOwn
 		if isOwn then
-			local topText = if isReady then "Egg" else (tostring(entry.weight) .. " kg")
+			local topText = if isReady then entry.eggName else (entry.eggName .. " • " .. tostring(entry.weight) .. " kg")
 			if entry.eggLabel.Text ~= topText then
 				entry.eggLabel.Text = topText
 			end
@@ -2020,7 +2447,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if hrp and hrp:IsA("BasePart") then
 			local rise = math.clamp((t - entry.since) / 0.22, 0, 1)
 			local holdHeight = (entry.rig :: any).groundHipHeight or entry.rig.baseHipHeight
-			local lift = 1.4 + holdHeight * 0.98
+			local lift = 2.0 + holdHeight * 0.62
 			local cf = hrp.CFrame * CFrame.new(0, lift * (0.35 + 0.65 * rise), -0.1) * CFrame.Angles(0, math.rad(90), math.sin(t * 6) * 0.05)
 			lastHeldCF[userId] = cf
 			ModelFactory.AnimateRig(entry.rig, cf, t, 13, 0)
@@ -2061,9 +2488,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 	-- 6. Pen Pets playful wandering inside the fenced farm (walks, turns, rests & wags tail!)
 	local wanderRadius = 22
 	local eye = Workspace.CurrentCamera and Workspace.CurrentCamera.CFrame.Position or Vector3.zero
-	local nestKeepOut = 10.5
 	for i, entry in ipairs(penPetRigs) do
 		local stepDt = math.min(dt, 0.1)
+		local petScale = entry.scale or 1
+		local nestKeepOut = 10.5 + (petScale - 1) * 2.0
 		if entry.state == "Idle" then
 			entry.curSpeed = math.max(0, entry.curSpeed - stepDt * 18)
 			entry.waitTimer -= stepDt
@@ -2109,7 +2537,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 				for j, other in ipairs(penPetRigs) do
 					if i ~= j and other.penId == entry.penId then
 						local away = Vector3.new(entry.pos.X - other.pos.X, 0, entry.pos.Z - other.pos.Z)
-						if away.Magnitude < 4.8 and away.Magnitude > 0.05 then
+						local minSep = 4.8 * ((petScale + (other.scale or 1)) * 0.5)
+						if away.Magnitude < minSep and away.Magnitude > 0.05 then
 							dir = (dir + away.Unit * 0.9).Unit
 						end
 					end
@@ -2151,7 +2580,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if entry.mine and layers.visible("OwnPets") and t >= entry.nextPay then
 			entry.nextPay = t + 1
 			if (eye - entry.pos).Magnitude < 85 then
-				FX.number(entry.pos + Vector3.new(0, 2.6, 0), "+$" .. UITheme.FormatNumber(entry.rate), Color3.fromRGB(38, 255, 18), 0.9, 0.9, 2.3, Color3.new(0, 0, 0))
+				FX.number(entry.pos + Vector3.new(0, 2.6 * petScale, 0), "+$" .. UITheme.FormatNumber(entry.rate), Color3.fromRGB(38, 255, 18), 0.9, 0.9, 2.3, Color3.new(0, 0, 0))
 			end
 		end
 		local cf = CFrame.new(where) * CFrame.Angles(0, entry.yaw, 0)

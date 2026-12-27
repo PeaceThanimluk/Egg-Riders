@@ -22,9 +22,17 @@ export type ArticulatedRig = {
 	bodyParts: { JointPart },
 	joints: { [string]: Joint }, -- "FL", "FR", "BL", "BR", "Head", "Tail"
 	baseHipHeight: number,
+	groundHipHeight: number?,
+	hoverHeight: number?,
+	hoverAmp: number?,
+	hoverFreq: number?,
 	rainbow: { BasePart }?,
 	hueTick: number?,
 	scale: number,
+	petScale: number?,
+	isBird: boolean?,
+	isWinged: boolean?,
+	_origScaleData: any?,
 }
 
 local function makeStudPart(props: {
@@ -167,6 +175,101 @@ function ModelFactory.BuildAnimalRig(name: string, species: string): Articulated
 	end
 	-- Safe fallback for any legacy species name to our bespoke Puppy builder
 	return ForestPetBuilders.Build(name, "Puppy")
+end
+
+-- Scale an ArticulatedRig relative to its original unscaled geometry (idempotent, never compounds).
+local function scaleLocalCF(c: CFrame, factor: number): CFrame
+	return CFrame.new(c.Position * factor) * (c - c.Position)
+end
+
+function ModelFactory.ScaleRig(rig: ArticulatedRig, factor: number)
+	local f = if typeof(factor) == "number" and factor > 0 then factor else 1
+	local orig = rig._origScaleData
+	if not orig then
+		local origBodyParts = table.create(#rig.bodyParts)
+		for i, bp in ipairs(rig.bodyParts) do
+			origBodyParts[i] = { size = bp.part.Size, localCF = bp.localCF }
+		end
+		local origJoints: { [string]: { pivotOffset: CFrame, parts: { { size: Vector3, localCF: CFrame } } } } = {}
+		for key, j in pairs(rig.joints) do
+			local jpOrig = table.create(#j.parts)
+			for i, jp in ipairs(j.parts) do
+				jpOrig[i] = { size = jp.part.Size, localCF = jp.localCF }
+			end
+			origJoints[key] = { pivotOffset = j.pivotOffset, parts = jpOrig }
+		end
+		local origLights = {}
+		local origEmitters = {}
+		for _, desc in ipairs(rig.model:GetDescendants()) do
+			if desc:IsA("PointLight") then
+				table.insert(origLights, { light = desc, range = desc.Range })
+			elseif desc:IsA("ParticleEmitter") then
+				table.insert(origEmitters, { emitter = desc, size = desc.Size })
+			end
+		end
+		orig = {
+			baseHipHeight = rig.baseHipHeight,
+			groundHipHeight = rig.groundHipHeight,
+			hoverHeight = rig.hoverHeight,
+			scale = rig.scale,
+			bodyParts = origBodyParts,
+			joints = origJoints,
+			lights = origLights,
+			emitters = origEmitters,
+			applied = 1,
+		}
+		rig._origScaleData = orig
+	end
+
+	if math.abs(orig.applied - f) <= 0.0005 then
+		rig.petScale = f
+		return
+	end
+	orig.applied = f
+	rig.petScale = f
+	rig.baseHipHeight = orig.baseHipHeight * f
+	if orig.groundHipHeight ~= nil then
+		rig.groundHipHeight = orig.groundHipHeight * f
+	end
+	if orig.hoverHeight ~= nil then
+		rig.hoverHeight = orig.hoverHeight * f
+	end
+	rig.scale = orig.scale * f
+
+	for i, bp in ipairs(rig.bodyParts) do
+		local ob = orig.bodyParts[i]
+		if ob then
+			bp.part.Size = ob.size * f
+			bp.localCF = scaleLocalCF(ob.localCF, f)
+		end
+	end
+	for key, j in pairs(rig.joints) do
+		local oj = orig.joints[key]
+		if oj then
+			j.pivotOffset = scaleLocalCF(oj.pivotOffset, f)
+			for i, jp in ipairs(j.parts) do
+				local op = oj.parts[i]
+				if op then
+					jp.part.Size = op.size * f
+					jp.localCF = scaleLocalCF(op.localCF, f)
+				end
+			end
+		end
+	end
+	for _, item in ipairs(orig.lights) do
+		if item.light.Parent then
+			item.light.Range = item.range * f
+		end
+	end
+	for _, item in ipairs(orig.emitters) do
+		if item.emitter.Parent then
+			local kps = {}
+			for _, kp in ipairs(item.size.Keypoints) do
+				table.insert(kps, NumberSequenceKeypoint.new(kp.Time, kp.Value * f, kp.Envelope * f))
+			end
+			item.emitter.Size = NumberSequence.new(kps)
+		end
+	end
 end
 
 -- Update all articulated joints for a rig at world rootCF

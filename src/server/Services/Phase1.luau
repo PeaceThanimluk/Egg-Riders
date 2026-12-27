@@ -23,7 +23,7 @@ function Game:selectBossAttack(st, now)
 end
 
 -- centers: one arena position per stage (a single Vector3 is a one-stage world).
-function Game.new(pens, centers, roll, weightDraw)
+function Game.new(pens, centers, roll, weightDraw, forestSites)
     if typeof(centers) == "Vector3" then centers = {centers} end
     local self = setmetatable({
         pens = pens, roll = roll, weightDraw = weightDraw, revision = 0, stages = {},
@@ -31,6 +31,7 @@ function Game.new(pens, centers, roll, weightDraw)
     }, Game)
     for i, center in centers do
         local st = { index = i, center = center, tuning = BossData.Stages[i], round = 0, credits = {} }
+        EggService.initStage(st, forestSites)
         self.stages[i] = st
         self:spawnBoss(st)
     end
@@ -109,10 +110,6 @@ end
 
 function Game:hitBoss(st, p, pet, now)
     BossCombat.hitBoss(self, st, p, pet, now)
-end
-
-function Game:finishEgg(st, now)
-    EggService.finishEgg(self, st, now)
 end
 
 function Game:advance(now)

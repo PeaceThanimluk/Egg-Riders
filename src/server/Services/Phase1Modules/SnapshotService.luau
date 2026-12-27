@@ -25,6 +25,7 @@ function SnapshotService.snapshot(world, id, now)
         local pet = Pets.find(owner, owner.MountedPetId)
         local held = Pets.find(owner, owner.HeldPetId)
         local placed, mutations, rates, ids, drops, rarities, weights = {}, {}, {}, {}, {}, {}, {}
+        local scales = {}
         local timer = world.timers[owner.UserId]
         for _, animal in owner.Pets do
             if animal.InPen then
@@ -35,11 +36,15 @@ function SnapshotService.snapshot(world, id, now)
                 table.insert(mutations, animal.Mutation or "")
                 table.insert(rarities, animal.Rarity or "Common")
                 table.insert(weights, animal.WeightKg or 1)
+                table.insert(scales, animal.PetScale)
             end
         end
         table.insert(riders, {
             UserId = owner.UserId, PenId = owner.PenId, Nest = owner.Nest,
             PenIncome = rates, BiteAt = timer.biteAt, BiteTarget = timer.biteTarget, FaintAt = timer.faintAt,
+            MountWeightKg = pet and pet.WeightKg, MountScale = pet and pet.PetScale,
+            HeldWeightKg = held and held.WeightKg, HeldScale = held and held.PetScale,
+            PenWeightKg = weights, PenScales = scales,
             MountSpecies = pet and pet.Species, MountHP = pet and pet.HP, MountMaxHP = pet and pet.MaxHP,
             PenSpecies = placed, PenPetIds = ids, PenDrops = drops, PenRarities = rarities, PenWeights = weights,
             HeldSpecies = held and held.Species, HeldMutation = held and held.Mutation,
@@ -50,7 +55,9 @@ function SnapshotService.snapshot(world, id, now)
     local bosses, eggs = {}, {}
     for i, st in world.stages do
         bosses[i] = st.boss
-        if st.egg then table.insert(eggs, st.egg) end
+        for slot = 1, #st.sites do
+            if st.eggs[slot] then table.insert(eggs, st.eggs[slot]) end
+        end
     end
     if world.pickedEggs then
         for _, entry in pairs(world.pickedEggs) do

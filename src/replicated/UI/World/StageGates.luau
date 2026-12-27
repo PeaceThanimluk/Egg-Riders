@@ -35,10 +35,11 @@ end
 
 local function build(index)
     local info = PLACES[index]
-    local o = cf(info.x, 0, gateZ(index, info.z))
+    local z = gateZ(index, info.z)
+    local o = cf(info.x, 0, z)
     local model = Instance.new("Model")
     model.Name = "GateDoors_" .. index
-    local g = { model = model, origin = o, info = info, doors = {}, open = false }
+    local g = { model = model, origin = o, z = z, info = info, doors = {}, open = false }
     for _, side in { -1, 1 } do
         local leaf = Instance.new("Model")
         leaf.Name = "Leaf"
@@ -105,28 +106,35 @@ local function openGate(g, instant)
     release(g)
     if instant then
         g.barrier.Transparency = 1
-        g.lock:Destroy()
+        if g.lock and g.lock.Parent then g.lock:Destroy() end
         swing(g, 1)
         return
     end
     task.spawn(function()
         local color = Color3.fromHex(g.info.iron)
         for i = 1, 5 do
+            if not g.model.Parent then return end
             Sfx.at(g.lockAt.Position, "crack", .8 + i * .12, .6, 260)
-            g.lock:PivotTo(g.lockAt * rot(0, 0, (i % 2 == 0 and 1 or -1) * .16))
+            if g.lock and g.lock.Parent then
+                g.lock:PivotTo(g.lockAt * rot(0, 0, (i % 2 == 0 and 1 or -1) * .16))
+            end
             task.wait(.11)
         end
+        if not g.model.Parent then return end
         FX.explode(g.lockAt.Position, color, 2.2)
-        g.lock:Destroy()
+        if g.lock and g.lock.Parent then g.lock:Destroy() end
         TweenService:Create(g.barrier, TweenInfo.new(.7), { Transparency = 1 }):Play()
         task.wait(.35)
+        if not g.model.Parent then return end
         Sfx.at(g.lockAt.Position, "gate", .55, .8, 260)
         local start = os.clock()
         repeat
+            if not g.model.Parent then return end
             local x = math.clamp((os.clock() - start) / 1.7, 0, 1)
             swing(g, 1 - (1 - x) ^ 3)
             RunService.RenderStepped:Wait()
         until x >= 1
+        if not g.model.Parent then return end
         for _, side in { -1, 1 } do FX.explode((g.origin * cf(side * 9, 5, 8)).Position, color, 1.3) end
         Sfx.play("win", 1, .5)
     end)
@@ -137,10 +145,14 @@ function Gates.setup(parent) container = parent end
 -- cleared: stages this player has beaten. stageCount: stages that exist, so the last gate stays shut.
 function Gates.sync(cleared, stageCount, ready)
     for index = 1, math.min(#PLACES, stageCount) do
+        local info = PLACES[index]
+        local wantZ = gateZ(index, info.z)
         local old = built[index]
-        if old and old.open and cleared < index then
+        local zChanged = old ~= nil and math.abs((old.z or info.z) - wantZ) > 0.5
+        if old and ((old.open and cleared < index) or zChanged) then
             old.model:Destroy()
             built[index] = nil
+            old = nil
         end
         local fresh = old == nil
         local g = built[index] or build(index)
@@ -153,9 +165,26 @@ function Gates.sync(cleared, stageCount, ready)
     end
 end
 
+local lastZCheck = 0
 RunService.RenderStepped:Connect(function()
     local t = os.clock()
-    for _, g in built do
+    local checkStreamed = (t - lastZCheck) >= 1.0
+    if checkStreamed then lastZCheck = t end
+    for index, g in built do
+        if checkStreamed then
+            local info = PLACES[index]
+            local wantZ = info and gateZ(index, info.z)
+            if wantZ and math.abs((g.z or info.z) - wantZ) > 0.5 then
+                local wasOpen = g.open
+                local labelText = g.label and g.label.Text or ""
+                g.model:Destroy()
+                built[index] = nil
+                local rebuilt = build(index)
+                if rebuilt.label then rebuilt.label.Text = labelText end
+                if wasOpen then openGate(rebuilt, true) end
+                continue
+            end
+        end
         if not g.open then g.barrier.Transparency = .12 + math.sin(t * 2.2) * .1 end
     end
 end)

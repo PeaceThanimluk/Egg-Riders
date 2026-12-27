@@ -4,6 +4,7 @@ local BossData = require(script.Parent.Parent.Parent.Data.BossData)
 local BossPath = require(game:GetService("ReplicatedStorage").Shared.BossPath)
 local BossCombat = require(script.Parent.BossCombat)
 
+local EggService = require(script.Parent.EggService)
 local BossService = {}
 
 local flat = Vector3.new(1, 0, 1)
@@ -23,19 +24,7 @@ local function chasePoint(at, home, target)
     if toward.Magnitude <= chase.Stop + .4 then return at end
     local offset = (target - home) * flat - toward.Unit * chase.Stop
     local goal = home + (offset.Magnitude > chase.Limit and offset.Unit * chase.Limit or offset)
-    local cage = home + Vector3.new(0, 0, -9)
-    local radial = goal - cage
-    local clearance = BossData.Movement.CageKeepOut
-    if radial.Magnitude < clearance + .25 then
-        local side = radial.Magnitude > .01 and radial.Unit or (at - cage).Unit
-        goal = cage + side * (clearance + .25)
-    end
-    if clear(at, goal, cage, clearance) then return goal end
-    -- Take a short arc around the cage instead of crossing through it.
-    local start = (at - cage).Unit
-    local sign = start:Cross(goal - cage).Y >= 0 and 1 or -1
-    local turn = CFrame.Angles(0, sign * math.rad(30), 0)
-    return cage + (turn * start) * (clearance + 2)
+    return goal
 end
 
 function BossService.bossAt(st, now)
@@ -92,14 +81,12 @@ end
 
 function BossService.spawnBoss(world, st)
     st.round += 1
-    st.eggSeq = 0
     st.credits = {}
     st.pursuit, st.replan = nil, 0
-    st.eggExpiry = nil
     st.strike, st.nextStrike, st.restUntil = nil, 0, 0
     st.skillCooldowns, st.lastAttack = {}, nil
     BossCombat.totalSkills(st.tuning)
-    local start = st.center + Vector3.new(0, 0, 6)
+    local start = st.index == 1 and st.center or st.center + Vector3.new(0, 0, 6)
     st.boss = {
         -- Position is the arena centre (cage, guides). Path is where the body walks, see Shared.BossPath.
         Path = { From = start, To = start, StartAt = 0, EndAt = 0 },
@@ -107,11 +94,7 @@ function BossService.spawnBoss(world, st)
         MaxHP = st.tuning.HP, Status = "Alive", CageOpen = false,
         FoodThresholdPercent = BossData.Rewards.FoodPercent,
     }
-    st.egg = {
-        WeightKg = world:rollWeight(),
-        Id = string.format("stage%02d_%d", st.index, st.round), Stage = st.index, Status = "Locked",
-        Position = st.center + Vector3.new(0, 1, -9),
-    }
+    EggService.resetField(world, st)
     for _, p in world.players do
         p.BossDamage[st.index], p.BossDamagePercent[st.index] = 0, 0
     end
@@ -154,7 +137,7 @@ function BossService.stepBoss(world, st, now, spots)
         local angle, radius = math.rad(world.roll(360)), BossData.Movement.Roam * math.sqrt(world.roll(100) / 100)
         local to = st.center + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
         local length = (to - at).Magnitude
-        if length >= 6 and clear(at, to, cage, BossData.Movement.CageKeepOut) then
+        if length >= 6 and (st.index == 1 or clear(at, to, cage, BossData.Movement.CageKeepOut)) then
             boss.Path = { From = at, To = to, StartAt = now, EndAt = now + length / BossData.Movement.Pace }
             st.restUntil = boss.Path.EndAt + .6 + world.roll(100) / 50
             world:markChanged()

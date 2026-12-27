@@ -135,69 +135,31 @@ return table.freeze({
         }),
     }),
 
-    -- Preserves exact ticket-to-species evaluation order per stage pool.
+    -- Server rolls a Forest type at spawn. Each species pool totals 100 tickets.
+    ForestOrder = table.freeze({"MeadowEgg", "FrostwoodEgg", "DragonEgg", "PhoenixEgg"}),
+    ForestWeights = table.freeze({MeadowEgg=52, FrostwoodEgg=43, DragonEgg=3, PhoenixEgg=2}),
     PoolOrder = table.freeze({
-        [1] = table.freeze({
-            "Puppy",
-            "Cat",
-            "Bunny",
-            "Fox",
-            "Wolf",
-            "Bear",
-            "GoldenLion",
-            "FrostWolf",
-            "BabyDragon",
-            "Phoenix",
-        }),
-        [2] = table.freeze({
-            "SunFox",
-            "DawnStag",
-            "FrostFang",
-        }),
+        MeadowEgg = table.freeze({"Puppy","Bunny","Bear","GoldenLion"}),
+        FrostwoodEgg = table.freeze({"Cat","Fox","Wolf","FrostWolf"}),
+        DragonEgg = table.freeze({"BabyDragon"}),
+        PhoenixEgg = table.freeze({"Phoenix"}),
+        [2] = table.freeze({"SunFox","DawnStag","FrostFang"}),
     }),
-
-    -- Integer weights for free boss eggs. Mutation rolls stay independent.
     Pools = table.freeze({
-        [1] = table.freeze({
-            Puppy = 55,
-            Cat = 55,
-            Bunny = 28,
-            Fox = 28,
-            Wolf = 12,
-            Bear = 12,
-            GoldenLion = 4,
-            FrostWolf = 4,
-            BabyDragon = 1,
-            Phoenix = 1,
-        }),
-        [2] = table.freeze({
-            SunFox = 70,
-            DawnStag = 25,
-            FrostFang = 5,
-        }),
+        MeadowEgg = table.freeze({Puppy=55, Bunny=28, Bear=13, GoldenLion=4}),
+        FrostwoodEgg = table.freeze({Cat=55, Fox=28, Wolf=13, FrostWolf=4}),
+        DragonEgg = table.freeze({BabyDragon=100}),
+        PhoenixEgg = table.freeze({Phoenix=100}),
+        [2] = table.freeze({SunFox=70, DawnStag=25, FrostFang=5}),
     }),
 
-    IncomeMultiplier = table.freeze({
-        Silver = 2,
-        Gold = 4,
-        Diamond = 8,
-        Rainbow = 16,
-    }),
-
-    -- Exact mutation evaluation order (never rely on dictionary iteration order).
-    VariantOrder = table.freeze({
-        "Rainbow",
-        "Diamond",
-        "Gold",
-        "Silver",
-    }),
-
-    -- Inverse mutation rates (1 in N).
+    -- One independent roll per hatch, rarest first. Unused tickets are None.
+    VariantOrder = table.freeze({"Rainbow","Diamond","Gold","Silver"}),
     Variants = table.freeze({
-        Rainbow = 1000000,
-        Diamond = 10000,
-        Gold = 250,
-        Silver = 25,
+        Rainbow = table.freeze({Tickets=5000, HP=3.20, Damage=3, Income=10}),
+        Diamond = table.freeze({Tickets=20000, HP=2.20, Damage=2, Income=5}),
+        Gold = table.freeze({Tickets=100000, HP=1.60, Damage=1.50, Income=2.5}),
+        Silver = table.freeze({Tickets=300000, HP=1.25, Damage=1.20, Income=1.5}),
     }),
 
     -- Collection index rewards by rarity.
@@ -210,19 +172,11 @@ return table.freeze({
         Legendary = table.freeze({ Coins = 600, Food = 10 }),
     }),
 
-    -- Fixed tickets used by Pets.grant to force a specific mutation.
-    MutationTicket = table.freeze({
-        Rainbow = 1,
-        Diamond = 2,
-        Gold = 102,
-        Silver = 4102,
-    }),
-
-    -- Fixed sample grants used by Pets.grantSamples (order preserved).
-    SampleTickets = table.freeze({
-        table.freeze({ Mutation = "Rainbow", Ticket = 191 }),
-        table.freeze({ Mutation = "Diamond", Ticket = 195 }),
-        table.freeze({ Mutation = "Gold", Ticket = 139 }),
-        table.freeze({ Mutation = "Silver", Ticket = 1 }),
+    MutationTicket = table.freeze({Rainbow=1, Diamond=6000, Gold=26000, Silver=126000}),
+    Samples = table.freeze({
+        table.freeze({Mutation="Rainbow", Species="GoldenLion"}),
+        table.freeze({Mutation="Diamond", Species="FrostWolf"}),
+        table.freeze({Mutation="Gold", Species="Fox"}),
+        table.freeze({Mutation="Silver", Species="Puppy"}),
     }),
 })

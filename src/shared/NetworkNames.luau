@@ -1,20 +1,31 @@
 --!strict
--- v0.9.0 | ReplicatedStorage/Shared/Remotes (created by the server)
+-- v0.13.1 | ReplicatedStorage/Shared/Remotes (created by the server)
 -- All times are seconds on Workspace:GetServerTimeNow(), distances in studs.
 -- IDs are opaque. No Player, position, amount, damage or result supplied by clients.
--- Free Stage 01 Forest egg, per species before the independent mutation roll:
--- Common Puppy/Cat 27.5% each; Uncommon Bunny/Fox 14% each; Rare Wolf/Bear 6% each;
--- Epic GoldenLion/FrostWolf 2% each; Legendary BabyDragon/Phoenix 0.5% each.
--- SpeciesOdds is the inverse per-species probability. OriginStage=0 starter, 1 Forest, 2 unchanged.
+-- Free Forest drops per site: MeadowEgg 52%, FrostwoodEgg 43%, DragonEgg 3%, PhoenixEgg 2%.
+-- Meadow: Puppy/Bunny/Bear/GoldenLion 55/28/13/4. Frostwood: Cat/Fox/Wolf/FrostWolf same.
+-- Dragon: BabyDragon only. Phoenix: Phoenix only. Stage 02 has no EggType or EggOdds.
+-- Base inverse odds (before Luck): Odds = EggOdds * SpeciesOdds (conditional) * MutationOdds.
+-- Missing factors count as 1. None=nil 57.5%, Silver 30%, Gold 10%, Diamond 2%, Rainbow 0.5%.
+-- Luck increases Gold and above at the expense of None. Speed is unchanged.
+-- AdminCommand(requestId, "egg", eggType or "-", stage). "-" rolls normally. Stage 02 requires "-".
 -- OWNER REQUIREMENT: training strikes by itself every 0.75 s without clicks. Clicks only speed it up.
 -- Training.Manual always true. Play one strike per fresh Rider.BiteAt towards BiteTarget.
 -- PenIncome[i] includes mutation; align with PenPetIds, PenSpecies, PenDrops and PenMutations.
 export type TrainingData = {
     Manual: boolean?, LastGain: number?, Started: number, Interval: number, Gain: number, Target: Vector3, Spot: Vector3,
 }
--- WeightKg is set by the server once on spawn and retained across all transfers.
+-- WeightKg is rolled once on spawn and retained across transfers. New eggs start at 10 kg.
+-- For integer k >= 10, P(WeightKg >= k) = 15/(k+5). Saved eggs may still have 1-9 kg.
+-- Use the supplied kg even when below EggWeight.MinKg. No change to speed or mutation odds.
+-- Visual factors are server-derived. BaseDiameter is the desired largest horizontal span in studs.
+-- ShellFraction is the share of the safe envelope, already included in EggWeight.scale(kg, originalBounds).
+-- PetScale multiplies the model's original scale, before context-specific sizing such as a held miniature.
 -- Final stats already include weight. Never multiply them again on the client.
+export type EggType = "MeadowEgg" | "FrostwoodEgg" | "DragonEgg" | "PhoenixEgg"
 export type PetData = {
+    PetScale: number, -- 1 at 1 kg, approaches 2.25
+    EggType: EggType?, EggOdds: number?,
     WeightKg: number, -- integer kg, 1 for starter and non-egg grants
     SellPrice: number, -- coins quoted by the server, 0 for starter; only sell idle pets in bag
     DevSample: boolean?, Mutation: string?, SpeciesOdds: number?, MutationOdds: number?, Odds: number?,
@@ -22,10 +33,16 @@ export type PetData = {
     XP: number, NextXP: number, Damage: number, HP: number, MaxHP: number, DropAt: Vector3?,
     Speed: number, Training: number, TrainingHits: number?, IncomePerSecond: number, InPen: boolean,
 }
+-- Shared by Player.Nest and Riders[i].Nest. Slot is the home slot, independent of SlotIndex.
+export type NestEgg = {
+    ShellFraction: number, BaseDiameter: number,
+    Id: string, WeightKg: number, EggType: EggType?, EggOdds: number?,
+    HatchAt: number, Slot: number, Stage: number, Ready: boolean?,
+}
 export type NestData = {
     PenId: string, Position: Vector3, DummyPosition: Vector3?, Status: "Empty" | "Incubating",
     EggId: string?, HatchAt: number?, Capacity: number?, DummyLevel: number?,
-    Eggs: {{Id: string, WeightKg: number, HatchAt: number, Slot: number, Stage: number, Ready: boolean?}}?,
+    Eggs: {NestEgg}?,
 }
 export type IndexEntry = {
     Species: string, Rarity: string, Stage: number, Income: number,
@@ -40,8 +57,8 @@ export type TutorialState = {
     Title: string?, Description: string?, StarterOptions: {TutorialOption}?,
 }
 export type PlayerData = {
+    Tutorial: TutorialState?,
     PetIndex: {IndexEntry}, -- per species, remains unlocked after sale, current session
-    Tutorial: TutorialState?, -- active tutorial state, omitted/completed once done
     UserId: number, PenId: string, Coins: number, Food: number,
     HouseCost: number?, DummyCost: number?, DummyGain: number?, NextGain: number?,
     SamplesGranted: boolean?, IsAdmin: boolean?,
@@ -58,12 +75,18 @@ export type BossData = {
     Path: {From: Vector3, To: Vector3, StartAt: number, EndAt: number}, -- body position, read with Shared.BossPath
     StrikeAt: number?, StrikeUserId: number?, -- wind-up start; the blow lands 0.55 s later
 }
+-- Key visuals by Id. Forest SlotIndex 1..6 is the source site. Position is absent while carried.
 export type EggData = {
+    ShellFraction: number, BaseDiameter: number, -- draw base only at its site, never under the carrier
+    SlotIndex: number?, EggType: EggType?, EggOdds: number?,
     WeightKg: number, -- field, dropped and carried eggs
     Id: string, Stage: number, Status: "Locked" | "Available" | "Carried" | "Dropped",
     Position: Vector3?, CarrierUserId: number?, PickupAt: number?,
 }
 export type Rider = {
+    MountHP: number?, MountMaxHP: number?, PenRarities: {string}?, PenWeights: {number}?,
+    MountWeightKg: number?, MountScale: number?, HeldWeightKg: number?, HeldScale: number?,
+    PenWeightKg: {number}, PenScales: {number}, -- same indices as PenPetIds, including duplicates of a species
     BiteAt: number?, BiteTarget: Vector3?, PenIncome: {number}?, FaintAt: number?, -- mounted pet ran out of HP
     HeldSpecies: string?, HeldMutation: string?, PenPetIds: {string}?, PenDrops: {any}?,
     UserId: number, PenId: string, Training: TrainingData?, MountMutation: string?, PenMutations: {string}?, MountSpecies: string?, PenSpecies: {string}, Nest: NestData,
@@ -76,6 +99,7 @@ export type Result = { Action: string, RequestId: string, Ok: boolean, Code: str
 -- RequestId is a fresh 1..48 byte ASCII token [A-Za-z0-9_-] per command.
 -- C2S RemoteEvents use positional arguments, not a payload table.
 local C2S = table.freeze({
+    ChooseStarterPet = "ChooseStarterPet", -- (requestId: string, species: string) one protected tutorial pet
     AdminCommand = "AdminCommand", -- (requestId: string, op: string, arg: string, n: number) Config.DevUsers only, see Services.Admin
     MountPet = "MountPet",         -- (requestId: string, petId: string) own healthy unplaced pet
     DismountPet = "DismountPet", -- (requestId: string) no egg
@@ -97,14 +121,13 @@ local C2S = table.freeze({
     ClaimIndex = "ClaimIndex", -- (requestId: string, species: string or "All") pays once, Result.CoinsEarned + FoodEarned
     SellPet = "SellPet", -- (requestId: string, petId: string) one owned bag pet; OK returns Result.CoinsEarned
     SetPetInPen = "SetPetInPen", -- (requestId: string, petId: string, placed: boolean)
-    ChooseStarterPet = "ChooseStarterPet", -- (requestId: string, species: string) tutorial starter selection
 })
 local S2C = table.freeze({
     StateChanged = "StateChanged", -- (snapshot: Snapshot) per-recipient replacement
     ActionResult = "ActionResult", -- (result: Result) caller only, codes in MAP_PLAN.md
 })
 local NetworkNames = {
-    Version = "0.11.0",
+    Version = "0.13.1",
     FolderName = "Remotes", -- sibling of NetworkNames
     Events = table.freeze({ ClientToServer = C2S, ServerToClient = S2C }),
     Functions = table.freeze({

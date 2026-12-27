@@ -8,29 +8,39 @@ local function groundHeight(hum, root, char)
 end
 
 function Pose.attach(rig)
+    local petScale = rig.petScale or 1
     local torso = rig.model:FindFirstChild("body") or rig.model:FindFirstChild("Torso")
-    local width = torso and torso.Size.X or 1.5
-    local back = torso and torso.Size.Y/2 or .8
+    local width = torso and torso.Size.X or (1.5 * petScale)
+    local back = torso and torso.Size.Y/2 or (.8 * petScale)
+    local backCap = nil
     for _, piece in rig.bodyParts do
-        if piece.part == torso then back += piece.localCF.Y end
+        if piece.part == torso then
+            back += piece.localCF.Y
+        elseif piece.part.Name == "BackPlumage" then
+            backCap = piece
+        end
+    end
+    if backCap then
+        back = math.max(back, backCap.localCF.Y + backCap.part.Size.Y/2)
     end
     -- The mesh includes the neck. The actual back sits below its bounding box.
     local mesh = rig.model:FindFirstChild("body")
-    if mesh then back -= .39 end
-    local z = mesh and .58 or .16
+    if mesh then back -= .39 * petScale end
+    local z = (mesh and .58 or .16) * petScale
+    local sPad = 1 + (petScale - 1) * .35
     local function pad(name,y,w,length,color)
         local part = Instance.new("Part")
         part.Name = name
-        part.Size = Vector3.new(w,.16,length)
+        part.Size = Vector3.new(w,.16 * sPad,length)
         part.Color = Color3.fromHex(color)
         part.Material = Enum.Material.SmoothPlastic
         part.Anchored,part.CanCollide,part.CanTouch,part.CanQuery = true,false,false,false
         part.Parent = rig.model
         table.insert(rig.bodyParts,{part=part,localCF=cf(0,y,z)})
     end
-    pad("SaddleTrim",back-.04,width+.16,1.43,"ECA345")
-    pad("Saddle",back+.075,width+.06,1.28,"67362A")
-    return {rig=rig, seatZ=z, seatY=back+.17, width=width, joints={}}
+    pad("SaddleTrim",back-.04*sPad,width+.16,1.43*sPad,"ECA345")
+    pad("Saddle",back+.075*sPad,width+.06,1.28*sPad,"67362A")
+    return {rig=rig, petScale=petScale, seatZ=z, seatY=back+.17*sPad, width=width, joints={}}
 end
 
 function Pose.release(state)
@@ -118,13 +128,17 @@ function Pose.sample(state,char,root,session,t,now)
             end
         end
     end
-    local advance = strike*1.06-wind*.32
+    local petScale = state.petScale or 1
+    local advance = (strike*1.06-wind*.32)*math.min(1.5, petScale)
     local lean = wind*.14-strike*.11
     local rig = state.rig
     state.speed, state.strike, state.wind = speed, strike, wind
     state.offset = cf(0,rig.baseHipHeight-height+wind*.13+strike*.07,-state.seatZ-advance)*rot(lean,0,0)
     local bob = ModelFactory.SampleFlightLift(rig, t, speed)
     local seat = (state.offset * cf(0,state.seatY+bob,state.seatZ)).Position
+    local wideRatio = math.clamp((state.width - 2.2) / 3.5, 0, 1)
+    local extraLift = wideRatio * .28
+    state.seatPos = seat + Vector3.new(0, extraLift, 0)
     local r6 = hum.RigType==Enum.HumanoidRigType.R6
     local function set(name,value)
         local j = joints[name]
@@ -138,7 +152,7 @@ function Pose.sample(state,char,root,session,t,now)
     if not joint then return end
     local base = joint:IsA("Motor6D") and joint.C0 or joint.Attachment0 and joint.Attachment0.CFrame
     if not base then return end
-    local lift = r6 and 1 or .14
+    local lift = (r6 and 1 or .14) + extraLift
     -- Keep the rider on the same heading even with camera-relative controls.
     local aim = state.aim and root.CFrame.Rotation:Inverse()*state.aim or CFrame.identity
     if session then
@@ -147,11 +161,14 @@ function Pose.sample(state,char,root,session,t,now)
     set("Root",aim*cf(0,seat.Y+lift-base.Y,seat.Z+.08)*rot(lean-.05,0,0))
     set("Waist",rot(-.09-.21*strike+.09*wind,0,0))
     set("Neck",rot(.1+.14*strike,0,0))
+    local spread = math.clamp(state.width*.47-.50, .08, .52)
+    local hipPitch = (r6 and .88 or 1.22) + wideRatio*(r6 and .32 or .24)
+    local hipRoll = .54 + wideRatio*.34
+    local kneePitch = -1.34 + wideRatio*.42
     for _,side in {"Left","Right"} do
         local sign = side=="Left" and -1 or 1
-        local spread = math.max(.08,state.width*.47-.50)
-        set(side.."Hip",cf(sign*spread,0,0)*rot(r6 and .88 or 1.22,0,sign*.54))
-        set(side.."Knee",rot(-1.34,0,0))
+        set(side.."Hip",cf(sign*spread,0,0)*rot(hipPitch,0,sign*hipRoll))
+        set(side.."Knee",rot(kneePitch,0,0))
         set(side.."Ankle",rot(.13,0,0))
         set(side.."Shoulder",rot(.47+strike*.23,sign*.15,sign*.07))
         set(side.."Elbow",rot(.60,0,0))

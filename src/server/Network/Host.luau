@@ -10,6 +10,7 @@ local Game = require(Core.Services.Phase1)
 local Pets = require(Core.Services.Pets)
 local Guard = require(script.Parent.Guard)
 local Admin = require(Core.Services.Admin)
+local NestStore = require(Core.Data.NestStore)
 local TutorialService = require(Core.Services.Tutorial.TutorialService)
 
 local Host = {}
@@ -29,7 +30,7 @@ local function readMap()
         local eCF = ent and (ent:IsA("Model") and ent:GetBoundingBox() or (ent:IsA("BasePart") and ent.CFrame))
         local dir = outward or Vector3.zAxis
         local basePos = eCF and Vector3.new(eCF.Position.X, 4, eCF.Position.Z) or Vector3.new(pen.NestSite:GetPivot().Position.X, 4, pen.NestSite:GetPivot().Position.Z)
-        local spawnPos = basePos + dir * 12
+        local spawnPos = eCF and basePos - dir * 8 or basePos
         local spawnCF = CFrame.lookAt(spawnPos, spawnPos + dir)
         pens[i] = { Target=target, Outward=outward, SpawnCFrame=spawnCF, Id = pen.Name, Position = pen.NestSite:GetPivot().Position, Bounds = bounds, Size = size }
     end
@@ -38,7 +39,19 @@ local function readMap()
         centers[i] = workspace.RunwayValley.Stages:FindFirstChild(string.format("Stage_%02d", i)):GetBoundingBox().Position
         gates[i] = workspace.RunwayValley.BossGates:FindFirstChild(string.format("Gate_%02d", i)):GetAttribute("GateZ")
     end
-    return pens, centers, gates
+    local sites = {}
+    local map = workspace:FindFirstChild("Map")
+    local decor = map and map:FindFirstChild("ForestDecor")
+    local folder = decor and decor:FindFirstChild("EggSpawnSites")
+    if folder then
+        for _, site in folder:GetChildren() do
+            local slot, pos = site:GetAttribute("SlotIndex"), site:GetAttribute("CenterPos")
+            if type(slot) == "number" and slot%1 == 0 and slot >= 1 and slot <= 6 and typeof(pos) == "Vector3" then
+                sites[slot] = pos
+            end
+        end
+    end
+    return pens, centers, gates, sites
 end
 
 local function create(folder, className, name)
@@ -51,9 +64,9 @@ end
 
 function Host.start()
     assert(not Shared:FindFirstChild(Names.FolderName), "Shared.Remotes is already in use")
-    local pens, centers, gates = readMap()
+    local pens, centers, gates, sites = readMap()
     local rng = Random.new()
-    local world = Game.new(pens, centers, function(limit) return rng:NextInteger(1,limit) end)
+    local world = Game.new(pens, centers, function(limit) return rng:NextInteger(1,limit) end, nil, sites)
     local guard, connections, clients = Guard.new(), {}, {}
     local folder = Instance.new("Folder")
     folder.Name = Names.FolderName
@@ -125,33 +138,94 @@ function Host.start()
         return pos
     end
 
+    -- Never use production data in Studio, even with Studio API access enabled.
+    local db = not RunService:IsStudio() and game:GetService("DataStoreService"):GetDataStore("EggRiders_Nest_v1")
+    local closing, pending = false, 0
+    local function saveNest(c, release)
+        if not c.store or c.releasing then return end
+        if release then c.releasing = true end
+        pending += 1
+        task.spawn(function()
+            while c.saving do task.wait() end
+            c.saving = true
+            local saved = false
+            for attempt=1,3 do
+                if NestStore.save(c.store, c.nest, clock(), release) then saved=true break end
+                if attempt<3 then task.wait(attempt) end
+            end
+            if not saved then warn("Nest save failed", c.player.UserId) end
+            c.saving = false
+            pending -= 1
+        end)
+    end
+    if db then
+        game:BindToClose(function()
+            closing = true
+            for _, c in clients do saveNest(c,true) end
+            while pending>0 do task.wait() end
+        end)
+    end
+
     local function attach(player)
         if connections[player] then return end
+        local loading = false
         local function ready()
             if player.Parent ~= Players or clients[player.UserId] then return end
             if player.Presence ~= Enum.PlayerPresence.Connected then return end
+            if loading or closing then return end
+            loading = true
+            local handle
+            if db then
+                pending += 1
+                local token = game:GetService("HttpService"):GenerateGUID(false)
+                for attempt=1,4 do
+                    handle = NestStore.open(db, player.UserId, token, clock())
+                    if handle or closing or player.Parent ~= Players then break end
+                    if attempt<4 then task.wait(attempt) end
+                end
+                pending -= 1
+                if not handle then
+                    if player.Parent==Players then player:Kick("Could not safely load your nest. Please rejoin.") end
+                    return
+                end
+                if closing or player.Parent~=Players or not connections[player] then
+                    saveNest({store=handle, nest=handle.initial, player=player},true)
+                    return
+                end
+            end
             local p = world:join(player.UserId, clock())
-            if not p then player:Kick("All seven pens are occupied.") return end
+            if not p then
+                if handle then saveNest({store=handle, nest=handle.initial, player=player},true) end
+                player:Kick("All seven pens are occupied.")
+                return
+            end
+            if handle then
+                p.Nest.Capacity, p.Nest.Eggs = handle.initial.Capacity, handle.initial.Eggs
+                world.updateNest(p.Nest)
+                world.prices(p)
+            end
             TutorialService.initPlayer(player.UserId, false)
-            local c = {player = player, queryAt = 0}
+            local c = {player = player, queryAt = 0, store=handle, nest=p.Nest, saveAt=clock()+40}
             clients[player.UserId] = c
-            local slot = world.timers[player.UserId].slot
-            local spawnCF = pens[slot] and pens[slot].SpawnCFrame
-            local function placeAtPaddock(char)
-                if not spawnCF or not char then return end
-                task.spawn(function()
-                    local root = char:WaitForChild("HumanoidRootPart", 5)
-                    if not root or not root:IsA("BasePart") or char.Parent == nil or clients[player.UserId] ~= c then return end
-                    task.wait()
-                    if not root.Parent or clients[player.UserId] ~= c then return end
-                    root.AssemblyLinearVelocity = Vector3.zero
-                    root.AssemblyAngularVelocity = Vector3.zero
-                    root.CFrame = spawnCF
-                    c.last, c.at, c.budget = spawnCF.Position, clock(), 24
+            local spawn = pens[world.timers[player.UserId].slot].SpawnCFrame
+            local function atHome(char)
+                task.defer(function()
+                    local root = char:WaitForChild("HumanoidRootPart", 10)
+                    if not root or player.Character ~= char or clients[player.UserId] ~= c then return end
+                    if not char.Parent then
+                        local deadline = clock() + 5
+                        repeat task.wait() until char.Parent or player.Character ~= char or clock() >= deadline
+                    end
+                    if clients[player.UserId] ~= c or player.Character ~= char or not root:IsDescendantOf(workspace) then return end
+                    local hum = char:FindFirstChildOfClass("Humanoid")
+                    if hum and hum.Health <= 0 then return end
+                    root.CFrame = spawn
+                    root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+                    c.last, c.at, c.budget = spawn.Position, clock(), 12
                 end)
             end
-            c.added = player.CharacterAdded:Connect(placeAtPaddock)
-            if player.Character then placeAtPaddock(player.Character) end
+            c.added = player.CharacterAdded:Connect(atHome)
+            if player.Character then atHome(player.Character) end
             c.removing = player.CharacterRemoving:Connect(function()
                 world:resetRider(player.UserId, c.last, clock())
                 c.hum = nil
@@ -167,6 +241,7 @@ function Host.start()
         if c then
             if c.added then c.added:Disconnect() end
             c.removing:Disconnect()
+            saveNest(c, true)
             world:leave(id, c.last, clock())
             TutorialService.removePlayer(id)
             clients[id] = nil
@@ -175,7 +250,7 @@ function Host.start()
         connections[player] = nil
         guard:forget(id)
     end)
-    for _, player in Players:GetPlayers() do attach(player) end
+    for _, player in Players:GetPlayers() do task.spawn(attach,player) end
 
     query.OnServerInvoke = function(player, ...)
         local c, now = clients[player.UserId], clock()
@@ -189,6 +264,7 @@ function Host.start()
     for _, action in Names.Events.ClientToServer do
         local event = create(folder, "RemoteEvent", action)
         event.OnServerEvent:Connect(function(player, request, ...)
+            if closing then return end
             local id, now = player.UserId, clock()
             local c = clients[id]
             local coinsEarned, foodEarned
@@ -221,6 +297,9 @@ function Host.start()
                         code, coinsEarned, foodEarned = world:command(id, action, now, position, ...)
                     end
                     if code == "OK" then
+                        if action=="PlaceEgg" or action=="HatchEgg" or action=="UpgradeHouse" or action=="AdminCommand" then
+                            c.saveAt = math.min(c.saveAt, now+5)
+                        end
                         local session = world.players[id].Training
                         if (action == "TrainPet" or action == "TrainManual") and session then
                             local root = player.Character.HumanoidRootPart
@@ -251,6 +330,10 @@ function Host.start()
         world:advance(now)
         local spots = {}
         for id, c in clients do
+            if c.store and now>=c.saveAt and not c.saving then
+                c.saveAt = now+40
+                saveNest(c,false)
+            end
             local pos = track(c, now)
             spots[id] = pos
             world:stepTraining(id, now, pos, "auto")

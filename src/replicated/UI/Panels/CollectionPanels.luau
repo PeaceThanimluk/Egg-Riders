@@ -1,5 +1,6 @@
 -- Inventory reads the nest slots. The index uses the server's collection, not the current bag.
 local D=require(script.Parent.Parent:WaitForChild("Stud"):WaitForChild("Draw"))
+local Models=require(script.Parent.Parent:WaitForChild("Models"):WaitForChild("ModelFactory"))
 local box,tile,txt,button,icon=D.box,D.tile,D.text,D.button,D.icon
 local CharmDrop=require(script.Parent.Parent:WaitForChild("FX"):WaitForChild("CharmDrop"))
 local P={}
@@ -59,7 +60,7 @@ function P.key(modal,p)
         for _,c in p.Charms or {} do table.insert(keys,c.Count..":"..c.Worn) end
         table.insert(keys,p.CarriedEggId or "")
         table.insert(keys,tostring(p.Nest.Capacity))
-        for _,e in p.Nest.Eggs or {} do table.insert(keys,e.Id..tostring(e.Ready)) end
+        for _,e in p.Nest.Eggs or {} do table.insert(keys,e.Id..":"..tostring(e.EggType or "")..":"..tostring(e.WeightKg or 1)..":"..tostring(e.Ready)) end
     end
     return table.concat(keys,"/")
 end
@@ -137,7 +138,7 @@ function P.tick(body,p)
         local slot=body:FindFirstChild("Egg"..item.Slot)
         if slot and slot:FindFirstChild("TimeLeft") then
             local seconds=math.max(0,math.ceil(item.HatchAt-workspace:GetServerTimeNow()))
-            slot.TimeLeft.Text=item.Ready and "Ready!" or string.format("%02d:%02d",math.floor(seconds/60),seconds%60)
+            slot.TimeLeft.Text=(item.Ready or seconds<=0) and "Ready!" or string.format("%02d:%02d",math.floor(seconds/60),seconds%60)
         end
     end
 end
@@ -205,8 +206,11 @@ function P.inventory(body,p,hatch,goHome,rerender,equip)
         local card=tile(body,"Egg"..i,13+(i-1)*142,45,133,189,e and "1678C1" or i<=cap and "435D81" or "252C43",3)
         txt(card,"Slot","Slot "..i,7,4,119,22,"FFFFFF")
         if e then
-            icon(card,e.Stage==2 and "Egg2" or "Egg",23,24,86,true)
-            txt(card,"Stage",names[e.Stage].." • "..(e.WeightKg or 1).." kg",3,104,127,19,"FFF284")
+            local eggKey=e.Stage==2 and "Egg2" or (e.EggType and ("Egg:"..e.EggType) or "Egg")
+            local meta=e.EggType and Models.EGG_META[e.EggType]
+            local eggName=meta and meta.label or (names[e.Stage] or "Egg")
+            icon(card,eggKey,23,24,86,true)
+            txt(card,"Stage",eggName.." • "..(e.WeightKg or 1).." kg",3,104,127,19,"FFF284")
             txt(card,"TimeLeft","",6,122,121,19)
             if e.Ready then
                 button(card,"Hatch","Hatch!",7,144,119,36,"green",function() hatch(e) end)
