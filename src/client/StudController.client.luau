@@ -319,6 +319,7 @@ local options=tile(menu,"Settings",0,89,170,46,"red",3,function() open("Settings
 icon(options,"gear",3,-1,43) txt(options,"Label","Settings",49,6,111,27)
 
 local sideBar=group("SideBar",82,174,1,.5,-14,0)
+sideBar.Position=UDim2.new(1,-14,.4,0)
 local sideBarLayout=Instance.new("UIListLayout",sideBar)
 sideBarLayout.FillDirection=Enum.FillDirection.Vertical
 sideBarLayout.HorizontalAlignment=Enum.HorizontalAlignment.Center
