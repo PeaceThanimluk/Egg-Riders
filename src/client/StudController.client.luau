@@ -307,16 +307,143 @@ local cashStroke=Instance.new("UIStroke",cash)
 cashStroke.Color=Color3.new(0,0,0)
 cashStroke.Thickness=3.4
 cashStroke.LineJoinMode=Enum.LineJoinMode.Round
-local menu=group("Menu",173,136,0,.5,14,0)
-local menuList={{"Home","house","green"},{"Index","trophy","purple"}}
-for i,m in menuList do
-    local name=m[1]
-    local f=tile(menu,name,(i-1)%2*90,math.floor((i-1)/2)*89,80,80,m[3],3,function() open(name) end)
-    icon(f,m[2],11,0,58,true)
-    txt(f,"Caption",name,2,50,76,23)
+local menu=group("Menu",176,112,0,.5,14,0)
+menu.Position=UDim2.new(0,14,.4,0)
+local menuLayout=Instance.new("UIListLayout",menu)
+menuLayout.FillDirection=Enum.FillDirection.Vertical
+menuLayout.HorizontalAlignment=Enum.HorizontalAlignment.Left
+menuLayout.VerticalAlignment=Enum.VerticalAlignment.Center
+menuLayout.SortOrder=Enum.SortOrder.LayoutOrder
+menuLayout.Padding=UDim.new(0,10)
+
+local function buildStudMenuBtn(name: string, order: number, labelText: string, gradSeq: ColorSequence, rimColor: Color3, onActivated: (() -> ())?)
+    local btn=Instance.new("TextButton")
+    btn.Name=name
+    btn.LayoutOrder=order
+    btn.Size=U(174,50)
+    btn.BackgroundColor3=Color3.new(1,1,1)
+    btn.BorderSizePixel=0
+    btn.Text=""
+    btn.AutoButtonColor=false
+    btn.ZIndex=3
+    btn.Parent=menu
+    Instance.new("UICorner",btn).CornerRadius=UDim.new(0,8)
+
+    local outerStroke=Instance.new("UIStroke",btn)
+    outerStroke.Color=rimColor
+    outerStroke.Thickness=3.5
+    outerStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+
+    -- Inner clipped face holding gradient, subtle stud grid, and inner highlight rim
+    local face=Instance.new("Frame",btn)
+    face.Name="Face"
+    face.Size=UDim2.fromScale(1,1)
+    face.BackgroundColor3=Color3.new(1,1,1)
+    face.BorderSizePixel=0
+    face.ClipsDescendants=true
+    face.ZIndex=3
+    Instance.new("UICorner",face).CornerRadius=UDim.new(0,8)
+    local grad=Instance.new("UIGradient",face)
+    grad.Rotation=90
+    grad.Color=gradSeq
+
+    -- Crisp bright inner border rim matching the reference buttons
+    local innerRim=Instance.new("Frame",face)
+    innerRim.Name="InnerRim"
+    innerRim.Size=UDim2.new(1,-4,1,-4)
+    innerRim.Position=U(2,2)
+    innerRim.BackgroundTransparency=1
+    innerRim.BorderSizePixel=0
+    innerRim.ZIndex=5
+    Instance.new("UICorner",innerRim).CornerRadius=UDim.new(0,6)
+    local innerStroke=Instance.new("UIStroke",innerRim)
+    innerStroke.Color=Color3.new(1,1,1)
+    innerStroke.Transparency=0.45
+    innerStroke.Thickness=2
+    innerStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+
+    local lbl=Instance.new("TextLabel",btn)
+    lbl.Name="Label"
+    lbl.Position=U(50,5)
+    lbl.Size=U(114,38)
+    lbl.BackgroundTransparency=1
+    lbl.Font=Enum.Font.FredokaOne
+    lbl.Text=labelText
+    lbl.TextColor3=Color3.new(1,1,1)
+    lbl.TextXAlignment=Enum.TextXAlignment.Left
+    lbl.TextScaled=true
+    lbl.ZIndex=7
+    local lblStroke=Instance.new("UIStroke",lbl)
+    lblStroke.Color=rimColor
+    lblStroke.Thickness=3.5
+    lblStroke.LineJoinMode=Enum.LineJoinMode.Round
+
+    local btnScale=Instance.new("UIScale",btn)
+    btn.MouseEnter:Connect(function() btnScale.Scale=1.035 end)
+    btn.MouseLeave:Connect(function() btnScale.Scale=1 end)
+    btn.MouseButton1Down:Connect(function() btnScale.Scale=0.96 end)
+    btn.MouseButton1Up:Connect(function() btnScale.Scale=1 end)
+    if onActivated then
+        btn.Activated:Connect(function() btnScale.Scale=1 onActivated() end)
+    end
+    return btn
 end
-local options=tile(menu,"Settings",0,89,170,46,"red",3,function() open("Settings") end)
-icon(options,"gear",3,-1,43) txt(options,"Label","Settings",49,6,111,27)
+
+-- Shop button (top, bright green; UI frame & button only)
+local SHOP_RIM=Color3.fromRGB(10,56,12)
+local shopBtn=buildStudMenuBtn("Shop",1,"Shop",ColorSequence.new({
+    ColorSequenceKeypoint.new(0,Color3.fromRGB(112,255,82)),
+    ColorSequenceKeypoint.new(0.45,Color3.fromRGB(42,222,36)),
+    ColorSequenceKeypoint.new(1,Color3.fromRGB(16,174,20)),
+}),SHOP_RIM,nil)
+local shopIcon=icon(shopBtn,"shop",5,4,42)
+if shopIcon then shopIcon.ZIndex=7 end
+
+-- Index button (below Shop, sky-blue stud plate matching reference image)
+local INDEX_RIM=Color3.fromRGB(10,38,72)
+local indexBtn=buildStudMenuBtn("Index",2,"Index",ColorSequence.new({
+    ColorSequenceKeypoint.new(0,Color3.fromRGB(115,228,255)),
+    ColorSequenceKeypoint.new(0.45,Color3.fromRGB(34,176,255)),
+    ColorSequenceKeypoint.new(1,Color3.fromRGB(14,124,240)),
+}),INDEX_RIM,function() open("Index") end)
+local bookHolder=box(indexBtn,"BookIcon",11,9,32,32,7)
+do
+    local cover=Instance.new("Frame",bookHolder)
+    cover.Name="Cover"
+    cover.Size=U(24,28)
+    cover.Position=U(4,2)
+    cover.BackgroundColor3=Color3.new(1,1,1)
+    cover.BorderSizePixel=0
+    cover.ZIndex=7
+    Instance.new("UICorner",cover).CornerRadius=UDim.new(0,4)
+    local cg=Instance.new("UIGradient",cover) cg.Rotation=90 cg.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(205,222,238))
+    local cs=Instance.new("UIStroke",cover)
+    cs.Color=INDEX_RIM
+    cs.Thickness=2.4
+    local spine=Instance.new("Frame",cover)
+    spine.Name="Spine"
+    spine.Size=U(5,28)
+    spine.Position=U(0,0)
+    spine.BackgroundColor3=Color3.fromRGB(190,214,236)
+    spine.BorderSizePixel=0
+    spine.ZIndex=8
+    Instance.new("UICorner",spine).CornerRadius=UDim.new(0,3)
+    local line1=Instance.new("Frame",cover)
+    line1.Size=U(12,3) line1.Position=U(8,7)
+    line1.BackgroundColor3=Color3.fromRGB(58,86,118)
+    line1.BorderSizePixel=0 line1.ZIndex=8
+    Instance.new("UICorner",line1).CornerRadius=UDim.new(1,0)
+    local line2=Instance.new("Frame",cover)
+    line2.Size=U(12,3) line2.Position=U(8,13)
+    line2.BackgroundColor3=Color3.fromRGB(58,86,118)
+    line2.BorderSizePixel=0 line2.ZIndex=8
+    Instance.new("UICorner",line2).CornerRadius=UDim.new(1,0)
+    local line3=Instance.new("Frame",cover)
+    line3.Size=U(9,3) line3.Position=U(8,19)
+    line3.BackgroundColor3=Color3.fromRGB(58,86,118)
+    line3.BorderSizePixel=0 line3.ZIndex=8
+    Instance.new("UICorner",line3).CornerRadius=UDim.new(1,0)
+end
 
 local sideBar=group("SideBar",82,174,1,.5,-14,0)
 sideBar.Position=UDim2.new(1,-14,.4,0)
@@ -676,11 +803,6 @@ local function modalKey()
     if modal=="Settings" then return "Settings" end
     local p=snap.Player local pet=petById(selected) or active()
     if modal=="Index" or modal=="Inventory" then return panels.key(modal,p) end
-    if modal=="Home" then
-        local first=(p.Nest.Eggs or {})[1]
-        return table.concat({modal,p.Nest.Capacity or 1,p.Nest.DummyLevel or 1,#(p.Nest.Eggs or {}),
-            tostring(first and first.Ready),p.CarriedEggId or "",tostring(select(2,income())),tostring(homeGuide)},"/")
-    end
     return table.concat({modal or "",tostring(selected),#p.Pets,p.Food,p.Nest.Status,
         p.MountedPetId or "",tostring(p.CarriedEggId),tostring(pet and pet.InPen),
         pet and pet.XP or 0,pet and pet.HP or 0,pet and pet.Training or 0,
@@ -703,8 +825,7 @@ render=function()
     local data=snap.Player local nest=data.Nest
     local pet=petById(selected) or active()
     local sum,count=income()
-    local home=dist(nest.Position)<=14
-    heading.Text=({Pets="My pets",Inventory="Inventory",Index="Index",Settings="Settings",Home="My paddock",Hatch="New companion!"})[modal]
+    heading.Text=({Pets="My pets",Inventory="Inventory",Index="Index",Settings="Settings",Hatch="New companion!"})[modal]
     local function row(name,value,y)
         txt(body,"Label",name,241,y,158,26,"ice",true)
         txt(body,"Value",value,400,y,162,26)
@@ -718,25 +839,6 @@ render=function()
         panels.index(body,data,render,claimIndex)
     elseif modal=="Inventory" then
         panels.inventory(body,data,hatch,goHome,render,net.EquipCharm)
-    elseif modal=="Home" then
-        local cap,level=nest.Capacity or 1,nest.DummyLevel or 1
-        heading.Text="Home   •   "..data.PenId:gsub("_"," ")
-        local function upgrade(x,id,symbol,label,desc,price,callback,c)
-            local panel=tile(body,id,x,9,267,182,"dark",3)
-            icon(panel,symbol,7,4,65,true)
-            txt(panel,"Level",label,76,15,179,34,c,true)
-            txt(panel,"Effect",desc,6,71,254,30,"white")
-            button(panel,"Upgrade",price and ("Upgrade   •   "..theme.FormatNumber(price)) or "MAX LEVEL",12,111,243,55,price and "green" or "navy",function()
-                if price then callback() end
-            end)
-        end
-        upgrade(15,"House","house","House  Lv. "..cap,"Egg slots   "..cap..(data.HouseCost and "  →  "..(cap+1) or ""),data.HouseCost,function() net.UpgradeHouse(cap) end,"ice")
-        upgrade(301,"Dummy","sneaker","Dummy  Lv. "..level,(data.DummyGain or 5)..(data.NextGain and "  →  "..data.NextGain or "").." XP / hit",data.DummyCost,function() net.UpgradeDummy(level) end,"FFCC51")
-        txt(body,"Balance","",15,201,215,25,"FFF177",true)
-        txt(body,"Income",count.." / 4 in pen   •   +"..sum.." coins / sec",226,201,339,25,"8FFFD0")
-        button(body,"Pets","Manage pen",15,238,178,53,"teal",function() open("Pets") end)
-        button(body,"Inventory","Inventory  "..#(nest.Eggs or {}).." / "..cap,203,238,176,53,"gold",function() panels.openTab("Eggs") open("Inventory") end)
-        button(body,"Guide",homeGuide and "Hide marker" or "Find my pen",389,238,180,53,"blue",function() if homeGuide then homeGuide=false close() else goHome() end end)
     elseif modal=="Pets" then
         for _,c in animalsList:GetChildren() do
             if not c:IsA("UIListLayout") then c:Destroy() end
@@ -840,7 +942,7 @@ render=function()
         end
     else
         local key="chest" local color="green"
-        if modal~="Home" and pet then key="Pet:"..pet.Species color=petColors[pet.Rarity] or "purple" end
+        if pet then key="Pet:"..pet.Species color=petColors[pet.Rarity] or "purple" end
         local slot=tile(body,"Artwork",20,24,199,206,color,3)
         icon(slot,key,12,11,175,true,pet and pet.Mutation)
         if modal=="Hatch" and pet then
@@ -989,9 +1091,9 @@ layout=function()
     local top=narrow and 74 or 6
     if w<535 then groups[bossBar.group].Scale=math.min(s,(w-24)/470) end
     bossBar.group.Position=UDim2.new(.5,0,0,top)
-    local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/136))
+    local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/104))
     groups[menu].Scale=menuScale
-    menu.Position=UDim2.new(0,12,0,math.max(110*s+68*menuScale+7, h*(touch and .43 or .5)))
+    menu.Position=UDim2.new(0,14,.4,0)
     hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
     tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
