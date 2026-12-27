@@ -940,7 +940,7 @@ function cases.stageTwoGate()
     assert(cmd(1,22,"PickUpEgg","stage02_1") == "OK" and w.stages[1].eggs[1].Status == "Available")
     assert(w:deposit(1,23,w.players[1].Nest.Position,"stage02_1") == "OK")
     assert(w.players[1].Nest.Eggs[1].Stage == 2 and w.players[1].Nest.Eggs[1].WeightKg >= 10)
-    assert(w.stages[2].boss.RespawnAt == 21+BossData.RespawnSeconds and not w.stages[1].boss.RespawnAt)
+    assert(w.stages[2].boss.RespawnAt == 21+BossData.RespawnSeconds and w.stages[1].boss.RespawnAt == 15+Config.IdleEggSeconds+BossData.RespawnSeconds)
     w:advance(23+Config.HatchSeconds)
     assert(cmd(1,23+Config.HatchSeconds,"HatchEgg","stage02_1") == "OK")
     local pet = w.players[1].Pets[2]

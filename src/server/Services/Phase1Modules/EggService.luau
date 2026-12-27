@@ -73,6 +73,7 @@ end
 function EggService.openField(world, st, now)
     if st.index == 1 then
         st.closeAt = now + Config.IdleEggSeconds
+        st.boss.RespawnAt = st.closeAt + BossData.RespawnSeconds
         refillForest(world, st, now)
     else
         st.boss.RespawnAt = now + BossData.RespawnSeconds
