@@ -9,6 +9,8 @@ local ui=RS:WaitForChild("Modules"):WaitForChild("UI")
 local D=require(ui:WaitForChild("Stud"):WaitForChild("Draw"))
 local panels=require(ui.Stud:WaitForChild("CollectionPanels"))
 local forge=require(ui.Stud:WaitForChild("ForgePanel"))
+local equipPanel=require(ui.Stud:WaitForChild("EquipPanel"))
+local bossPanel=require(ui.Stud:WaitForChild("BossPanel"))
 local gearCatalog=require(RS:WaitForChild("Shared"):WaitForChild("GearCatalog"))
 local hatchShow=require(ui.Stud:WaitForChild("HatchShow"))
 local net=require(ui:WaitForChild("NetworkAdapter"))
@@ -73,10 +75,11 @@ local function bossDistance(b)
 end
 -- The boss this player cares about right now, and that stage's egg.
 local function eggOf(stage)
-    for _,e in snap.Eggs do if e.Stage==stage then return e end end
+    for _,e in snap.Eggs do if e.Stage==stage and e.Boss~=false and e.Id:find("_"..snap.Bosses[stage].Round.."$") then return e end end
 end
 local function focus()
     local p=snap.Player
+    if p.Arena then return p.Arena.Boss end
     if p.CarriedEggId then
         for _,e in snap.Eggs do if e.Id==p.CarriedEggId then return snap.Bosses[e.Stage],e end end
     end
@@ -154,10 +157,10 @@ local rate=txt(wallet,"Rate","+0/s",127,11,56,21,"FFF681")
 local pouch=tile(resources,"Food",0,56,137,40,"gold",2)
 icon(pouch,"meat",2,-3,42)
 local food=txt(pouch,"Count","0 Food",46,5,84,25)
-local luckTile=tile(resources,"Luck",143,56,126,40,"purple",2,function() forge.openTab("Charms") open("Craft") end)
+local luckTile=tile(resources,"Luck",143,56,126,40,"purple",2,function() equipPanel.openTab("Rider","Charm") open("Equip") end)
 icon(luckTile,"crystal",1,-3,42)
 local luckText=txt(luckTile,"Percent","Luck +0%",42,8,79,21,"FFF681")
-local menu=group("Menu",173,226,0,.5,14,0)
+local menu=group("Menu",173,278,0,.5,14,0)
 local menuList={{"Pets","paw","blue"},{"Inventory","eggIcon","gold"},{"Home","house","green"},{"Index","trophy","purple"}}
 for i,m in menuList do
     local name=m[1]
@@ -165,15 +168,24 @@ for i,m in menuList do
     icon(f,m[2],11,0,58,true)
     txt(f,"Caption",name,2,50,76,23)
 end
-local craftTile=tile(menu,"Craft",0,178,116,46,"dark",3,function() open("Craft") end)
+local craftTile=tile(menu,"Craft",0,178,80,46,"dark",3,function() open("Craft") end)
+local equipTile=tile(menu,"Equip",90,178,80,46,"teal",3,function() open("Equip") end)
+local bossTile=tile(menu,"Boss",0,230,116,46,"red",3,function() open("Boss") end)
 do
     local gearModels=require(ui:WaitForChild("GearModels"))
-    gearModels.view(craftTile,gearModels.piece("GolemHelmet"),3,0,40)
-    txt(craftTile,"Label","Craft",44,6,68,27)
+    gearModels.view(craftTile,gearModels.material("GolemCore"),1,2,34,nil,2.6)
+    txt(craftTile,"Label","Craft",32,9,46,21)
+    gearModels.view(equipTile,gearModels.piece("GolemHelmet"),1,1,35)
+    txt(equipTile,"Label","Equip",33,9,45,21)
+    local models=require(ui:WaitForChild("ModelFactory"))
+    local rig=models.BuildAnimalRig("BossIcon","ForestGolem")
+    models.AnimateRig(rig,CFrame.new(),0,0,0)
+    gearModels.view(bossTile,rig.model,3,0,41,nil,1.8)
+    txt(bossTile,"Label","Boss",46,6,66,27)
 end
 -- How many pieces can be crafted right now.
-local craftBadge=txt(craftTile,"Ready","",92,-9,28,24,"FFF16D")
-local options=tile(menu,"Settings",122,178,48,46,"red",3,function() open("Settings") end)
+local craftBadge=txt(craftTile,"Ready","",60,-10,26,23,"FFF16D")
+local options=tile(menu,"Settings",122,230,48,46,"navy",3,function() open("Settings") end)
 icon(options,"gear",3,-1,41)
 local status=group("Objective",356,81,.5,0,0,5)
 local title=txt(status,"Title","Loading...",0,0,356,29,"FFF075")
@@ -253,6 +265,16 @@ local mount,mountText=button(acts,"Ride","Ride",0,126,162,54,"green",toggleMount
 local attack,attackText=button(acts,"Attack","Attack",0,63,162,54,"red",doAttack)
 local egg,eggText=button(acts,"Egg","Pick up",0,0,162,54,"gold",doEgg)
 local hold,holdText=button(acts,"Hold","Hold",0,63,162,54,"blue",doHold)
+-- Guard against boss hits. The server owns the timing, this only keeps the button from being spammed.
+local guardRule={Hold=1.1,Cooldown=1.2}
+local guardReady=0
+local function doBlock()
+    local p=snap.Player
+    if p.Training or p.CarriedEggId or os.clock()<guardReady then return end
+    guardReady=os.clock()+guardRule.Hold+guardRule.Cooldown
+    net.Block()
+end
+local guard,guardText=button(acts,"Guard","Block",-96,63,88,54,"teal",doBlock)
 local shade=box(root,"Shade",0,0,0,0,10,"TextButton")
 shade.Size=UDim2.fromScale(1,1) shade.BackgroundColor3=Color3.new() shade.BackgroundTransparency=.45 shade.Visible=false
 local win=tile(root,"Window",0,0,586,377,"navy",11)
@@ -500,6 +522,14 @@ stopGroup.Visible=false
 local readyGroup=group("ReadyEgg",170,52,.5,1,0,-110)
 local readyButton,readyText=button(readyGroup,"Hatch","Hatch!",0,0,170,52,"gold",hatch)
 readyGroup.Visible=false
+-- Private arena: leave at any time, fight again after a win.
+local arenaGroup=group("ArenaBar",352,52,.5,1,0,-110)
+local arenaLeave=button(arenaGroup,"Leave","Leave arena",0,0,170,52,"navy",function() net.LeaveArena() end)
+local arenaAgain=button(arenaGroup,"Again","Fight again!",182,0,170,52,"gold",function()
+    local a=snap.Player.Arena
+    if a then net.EnterArena(a.Stage,a.Level) end
+end)
+arenaGroup.Visible=false
 world.SetNotifyCallback(notify)
 -- Standing in the training circle: mount a pet if needed, then train. Returning false waits for a step out and back in.
 world.SetTrainZoneCallback(function()
@@ -540,7 +570,9 @@ local function modalKey()
     if modal=="Settings" then return "Settings" end
     local p=snap.Player local pet=petById(selected) or active()
     if modal=="Index" or modal=="Inventory" then return panels.key(modal,p) end
-    if modal=="Craft" then return forge.key(p,pet and pet.Id) end
+    if modal=="Craft" then return forge.key(p,pet and pet.Species) end
+    if modal=="Equip" then return equipPanel.key(p,pet and pet.Id) end
+    if modal=="Boss" then return bossPanel.key(p,snap.Bosses) end
     if modal=="Home" then
         local first=(p.Nest.Eggs or {})[1]
         return table.concat({modal,p.Nest.Capacity or 1,p.Nest.DummyLevel or 1,#(p.Nest.Eggs or {}),
@@ -569,7 +601,7 @@ render=function()
     local pet=petById(selected) or active()
     local sum,count=income()
     local home=dist(nest.Position)<=14
-    heading.Text=({Pets="My pets",Inventory="Inventory",Index="Index",Settings="Settings",Home="My paddock",Craft="Craft",Hatch="New companion!"})[modal]
+    heading.Text=({Pets="My pets",Inventory="Inventory",Index="Index",Settings="Settings",Home="My paddock",Craft="Craft",Equip="Equip",Boss="Boss fights",Hatch="New companion!"})[modal]
     local function row(name,value,y)
         txt(body,"Label",name,241,y,158,26,"ice",true)
         txt(body,"Value",value,400,y,162,26)
@@ -584,8 +616,14 @@ render=function()
     elseif modal=="Inventory" then
         panels.inventory(body,data,hatch,goHome)
     elseif modal=="Craft" then
-        local head=player.Character and player.Character:FindFirstChild("Head")
-        forge.render(body,data,pet and pet.Id,render,net,head and head:IsA("BasePart") and head.Color or nil)
+        forge.render(body,data,pet and pet.Species,render,net,function(page) equipPanel.openTab(page) open("Equip") end)
+    elseif modal=="Equip" then
+        equipPanel.render(body,data,pet and pet.Id,render,net,function() open("Craft") end)
+    elseif modal=="Boss" then
+        bossPanel.render(body,data,snap.Bosses,render,function(stage,level)
+            close()
+            net.EnterArena(stage,level)
+        end)
     elseif modal=="Home" then
         local cap,level=nest.Capacity or 1,nest.DummyLevel or 1
         heading.Text="Home   •   "..data.PenId:gsub("_"," ")
@@ -744,7 +782,7 @@ end
 open=function(name)
     if revealing then return end
     if not modal and name~="Hatch" then local pet=active() selected=pet and pet.Id end
-    if name=="Craft" and modal~="Craft" then forge.opened() end
+    if name=="Equip" and modal~="Equip" then equipPanel.opened() end
     modal=name shade.Visible=true; local isPets=(name=="Pets"); settingsPanel.window.Visible=name=="Settings"; win.Visible=not isPets and name~="Settings"; animalsWin.Visible=isPets; hud.Visible=false; renderHotbar()
     layout()
     render()
@@ -779,6 +817,14 @@ local function live()
         if (item.Status=="Available" or item.Status=="Dropped") and dist(item.Position)<=9 then loose=true end
     end
     egg.Visible=not carrying and rider and loose
+    local arena=p.Arena
+    local danger=b.Status=="Alive" and bossDist<=50 and not p.Training and not carrying
+    guard.Visible=danger
+    local wait=guardReady-os.clock()
+    guardText.Text=wait>guardRule.Cooldown and "Blocking" or wait>0 and string.format("%.1f",wait) or "Block"..hintKey("Q")
+    arenaGroup.Visible=arena~=nil and not p.Training
+    arenaAgain.Visible=arena~=nil and arena.Boss.Status~="Alive"
+    arenaLeave.Position=U(arenaAgain.Visible and 0 or 91,0)
     hold.Visible=not holding and not carrying and not attack.Visible and not egg.Visible and picked~=nil and not picked.InPen and (not rider or inPen)
     holdText.Text="Hold"..hintKey("G")
     eggText.Text="Pick up"..hintKey("E")
@@ -788,9 +834,10 @@ local function live()
     local eggs=nest.Eggs or {}
     local ready=0
     for _,item in eggs do if item.Ready then ready+=1 end end
-    readyGroup.Visible=ready>0 and not revealing and not carrying and not homeGuide
+    readyGroup.Visible=not arena and ready>0 and not revealing and not carrying and not homeGuide
     local above=p.Training and 70*groups[stopGroup].Scale or 103*groups[companion].Scale
     readyGroup.Position=UDim2.new(.5,0,1,-math.floor(above)-9)
+    arenaGroup.Position=readyGroup.Position
     readyText.Text="HATCH!  ("..ready..")"
     if ready>0 then timer="READY" end
     local training=p.Training
@@ -806,13 +853,18 @@ local function live()
         progress(picked.XP,picked.NextXP,picked.XP.." / "..picked.NextXP.." XP")
         hint.Text="AUTO ATTACK     •     NEXT  LV. "..(picked.Level+1).."     •     +"..training.Gain.." XP / HIT   •   DUMMY "..(nest.DummyLevel or 1)
         hint.Position=U(0,60)
-    elseif b.Status=="Alive" then
+    elseif arena then
+        local won=b.Status~="Alive"
+        title.Text=won and "VICTORY!" or "ARENA   •   "..arena.Level:upper()
+        life(b.HP,b.MaxHP,b.HP.." / "..b.MaxHP.." HP")
+        hint.Text=won and "Fight again, or leave and check the world boss" or not rider and "Ride your pet to attack!" or "Block right before a hit for a PERFECT BLOCK"
+    elseif b.Status=="Alive" and not carrying then
         title.Text=string.format("STAGE %02d   •   ",b.Stage)..distance(bossDist)
         life(b.HP,b.MaxHP,b.HP.." / "..b.MaxHP.." HP")
         hint.Text=ready>0 and "Egg ready!  Tap HATCH" or timer and "Hatching in "..timer or holding and (inPen and "Click the ground to place your pet" or "Carry your pet to your pen") or bossDist<40 and string.format("Damage %.1f%%   /   Food + gate %d%%",dealt,b.FoodThresholdPercent) or p.StagesCleared>0 and p.StagesCleared<#snap.Bosses and "Gate open!  Stage 02 is behind the first arena" or "Reach the arena to fight the boss"
     else
         title.Text=carrying and (inPen and "PRESS E AT THE ARROW" or "RETURN TO YOUR NEST") or rival and "CHASE THE CARRIER" or e and "CLAIM THE EGG" or "BOSS DEFEATED"
-        life(0,1,b.RespawnAt and "Respawn  "..theme.FormatTime(b.RespawnAt-now) or carrying and distance(homeDist) or target and distance(dist(target.Position)) or e and e.Position and distance(dist(e.Position)) or "Egg in transit")
+        life(0,1,carrying and distance(homeDist) or b.RespawnAt and "Boss back in  "..theme.FormatTime(b.RespawnAt-now) or target and distance(dist(target.Position)) or e and e.Position and distance(dist(e.Position)) or "Egg in transit")
         hint.Text=ready>0 and "Egg ready!  Tap HATCH" or timer and "Hatching in "..timer or string.format("Your damage  %.1f%%",dealt)
     end
     local dummyPos=(nest and nest.DummyPosition) or world.GetLocalDummyPosition()
@@ -833,12 +885,14 @@ local function live()
     if modal then
         if lastKey~=modalKey() then render() end
         if modal=="Inventory" then panels.tick(body,p) end
+        if modal=="Boss" then bossPanel.tick(body,snap.Bosses) end
         local balance=body:FindFirstChild("Balance")
         if balance then balance.Text=theme.FormatNumber(p.Coins).." coins" end
         local counter=body:FindFirstChild("Timer")
         if counter then counter.Text=timer or distance(homeDist) end
     end
 end
+local lastBossStatus={}
 local syncAdmin=adminPanel.start(root,active,notify)
 refresh=function(nextSnap)
     if nextSnap.Revision<snap.Revision then return end
@@ -850,10 +904,17 @@ refresh=function(nextSnap)
         local cleared=nextSnap.Player.StagesCleared
         notify(cleared<#nextSnap.Bosses and string.format("STAGE %02d CLEARED!  The gate is opening",cleared) or string.format("STAGE %02d CLEARED!",cleared))
     end
+    for i,b in nextSnap.Bosses do
+        local old=lastBossStatus[i]
+        if old=="Defeated" and b.Status=="Alive" and nextSnap.Player.StagesCleared>=i-1 then
+            notify(string.format("The Stage %02d world boss is back!",i))
+        end
+        lastBossStatus[i]=b.Status
+    end
     luckText.Text="Luck +"..(nextSnap.Player.Luck or 0).."%"
     local charm=nextSnap.Player.LastCharm
     if charm and before.Charms and charm.Id~=(before.LastCharm and before.LastCharm.Id or 0) then
-        task.delay(4.2,function() notify(charm.Rarity.." charm!  Wear it in Craft for +"..charm.Luck.."% luck") end)
+        task.delay(4.2,function() notify(charm.Rarity.." charm!  Wear it in Equip for +"..charm.Luck.."% luck") end)
     end
     local loot=nextSnap.Player.LastLoot
     if loot and before.Materials and loot.Id~=(before.LastLoot and before.LastLoot.Id or 0) then
@@ -912,9 +973,9 @@ layout=function()
     local top=narrow and 74 or 6
     if w<535 and not narrow then groups[status].Scale=math.min(s,(w-160)/356) end
     status.Position=UDim2.new(.5,w<535 and not narrow and 66 or 0,0,top)
-    local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/226))
+    local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/278))
     groups[menu].Scale=menuScale
-    menu.Position=UDim2.new(0,12,0,math.max(110*s+113*menuScale+7, h*(touch and .43 or .5)))
+    menu.Position=UDim2.new(0,12,0,math.max(110*s+139*menuScale+7, h*(touch and .43 or .5)))
     local floating=touch or narrow
     if touch then groups[acts].Scale=math.max(.74,s) end
     acts.Position=UDim2.new(1,-12,floating and .5 or 1,floating and math.floor(57*s)-((touch and h<380) and 30 or 0) or -15)
@@ -956,6 +1017,7 @@ UIS.InputBegan:Connect(function(input,processed)
     elseif code==Enum.KeyCode.F and attack.Visible then doAttack()
     elseif code==Enum.KeyCode.E and egg.Visible then doEgg()
     elseif code==Enum.KeyCode.G and hold.Visible then doHold()
+    elseif code==Enum.KeyCode.Q and guard.Visible then doBlock()
     elseif code.Value>=Enum.KeyCode.One.Value and code.Value<=Enum.KeyCode.Nine.Value then
         local idx=(code.Value-Enum.KeyCode.One.Value)+1
         local targetPet=carriedPetsCache[idx]
@@ -1012,6 +1074,9 @@ local RESULT_MESSAGES: { [string]: string } = {
 	NOT_IN_PEN = "Walk into your own pen to place this pet",
 	NOT_HOLDING = "You are not holding a pet",
 	NO_CHARM = "You do not own that charm yet",
+	STUNNED = "You are stunned!",
+	IN_ARENA = "Finish or leave this arena first",
+	NOT_IN_ARENA = "You are not in an arena",
 	NO_MATERIALS = "Not enough boss parts. Beat the boss again!",
 	ALREADY_OWNED = "You already have this piece",
 	GEAR_LIMIT = "You have enough copies of this piece",
@@ -1031,6 +1096,8 @@ local success={
     CraftGear="Crafted!",
     WearGear="Outfit changed",
     DressPet="Pet gear changed",
+    EnterArena="Fight!",
+    LeaveArena="Back to the world",
     AttackCarrier="Egg dropped!",
 }
 net.On("ActionResult",function(res)
@@ -1042,6 +1109,8 @@ net.On("ActionResult",function(res)
     end
     if not res.Ok then
         if res.Action=="StrikeDummy" and res.Code=="COOLDOWN" then return end
+        if res.Code=="BLOCKING" then return end
+        if res.Action=="Block" then guardReady=os.clock()+.3 end
         if res.Action=="HatchEgg" then pendingHatch=nil end
         if res.Action=="TrainManual" or res.Action=="TrainPet" then world.CancelPendingFirstStrike() end
         if res.Code~="UNCHANGED" then notify(RESULT_MESSAGES[res.Code] or res.Code,true) end

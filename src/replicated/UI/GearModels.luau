@@ -199,6 +199,16 @@ function Gear.frames(character)
     return frames
 end
 
+-- Hair, hats and glasses would poke through a helmet.
+local UNDER_HELMET = { "HairAttachment", "HatAttachment", "FaceFrontAttachment", "FaceCenterAttachment" }
+function Gear.underHelmet(part)
+    if part.Name ~= "Handle" or not part.Parent or not part.Parent:IsA("Accessory") then return false end
+    for _, name in UNDER_HELMET do
+        if part:FindFirstChild(name) then return true end
+    end
+    return false
+end
+
 -- A standing block figure for menus, feet at Y = 0.
 function Gear.mannequinFrames()
     local frames = {

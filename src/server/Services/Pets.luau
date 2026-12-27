@@ -50,7 +50,14 @@ local species = {
 local pools = {
     { {5,55},{6,55},{7,28},{8,28},{9,12},{10,12},{11,4},{12,4},{13,1},{14,1} },
     { {2,70}, {3,25}, {4,5} },
+    -- Plain nest eggs of stage 1: the same animals, but the good ones are rarer than in the boss egg.
+    -- Out of 400: Common 30% each, Uncommon 14%, Rare 4.5%, Epic 1.25%, Legendary 0.25%.
+    Nest1 = { {5,120},{6,120},{7,56},{8,56},{9,18},{10,18},{11,5},{12,5},{13,1},{14,1} },
 }
+function Pets.nestPool(stage)
+    local key = "Nest" .. stage
+    return pools[key] and key or stage
+end
 local totals = {}
 for stage, pool in pools do
     local sum = 0
@@ -133,9 +140,10 @@ function Pets.claim(player, key)
     return "OK",coins,food
 end
 
-function Pets.add(player, roll, mutationRoll, stage, luck, weightKg)
+-- pool: which odds the ticket was drawn from, the boss egg of that stage by default.
+function Pets.add(player, roll, mutationRoll, stage, luck, weightKg, pool)
     local index, speciesOdds = 1, nil
-    if roll then index, speciesOdds = pick(stage or 1, roll, luck) end
+    if roll then index, speciesOdds = pick(pool or stage or 1, roll, luck) end
     local mutation, odds = variant(roll and mutationRoll, luck)
     local s = species[index]
     serials[player] = (serials[player] or 0) + 1
@@ -179,7 +187,7 @@ local mutationTicket = { Rainbow = 1, Diamond = 2, Gold = 102, Silver = 4102 }
 function Pets.grant(player, name, mutation)
     for index, s in species do
         if s[1] == name then
-            for stage, pool in pools do
+            for stage, pool in ipairs(pools) do
                 local before = 0
                 for _, row in pool do
                     if row[1] == index then return Pets.add(player, before + 1, mutationTicket[mutation] or 1000000, stage) end

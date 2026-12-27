@@ -66,7 +66,7 @@ function commands.egg(ctx, _, n)
     for slot = 1, nest.Capacity do
         if not used[slot] then
             ctx.t.adminEggs = (ctx.t.adminEggs or 0) + 1
-            table.insert(nest.Eggs, { Id = "admin_" .. ctx.t.adminEggs, Slot = slot, Stage = n, WeightKg = ctx.world:rollWeight(), HatchAt = ctx.now })
+            table.insert(nest.Eggs, { Id = "admin_" .. ctx.t.adminEggs, Slot = slot, Stage = n, Boss = true, WeightKg = ctx.world:rollWeight(), HatchAt = ctx.now })
             ctx.world.updateNest(nest)
             return
         end
@@ -99,8 +99,10 @@ function commands.dummy(ctx, _, n)
     ctx.world.prices(ctx.p)
 end
 function commands.stage(ctx, _, n) ctx.p.StagesCleared = math.clamp(n, 0, #ctx.world.stages) end
+-- Inside a private arena this hits the arena boss instead.
 function commands.bosshp(ctx, _, n)
-    local st = ctx.world.stages[n]
+    local arena = ctx.world.arenas[ctx.id]
+    local st = arena and arena.index == n and arena or ctx.world.stages[n]
     if not st then return "BAD_REQUEST" end
     if st.boss.Status ~= "Alive" then return "BOSS_INACTIVE" end
     st.boss.HP = 1
@@ -108,10 +110,11 @@ end
 function commands.bossrespawn(ctx, _, n)
     local st = ctx.world.stages[n]
     if not st then return "BAD_REQUEST" end
-    ctx.world:finishEgg(st, ctx.now)
+    if st.egg then ctx.world:finishEgg(st.egg.Id) end
     ctx.world:spawnBoss(st)
 end
 function commands.tp(ctx, arg)
+    ctx.world:leaveArena(ctx.id)
     local world, up, flat = ctx.world, Vector3.new(0, 4, 0), Vector3.new(1, 0, 1)
     if arg == "lobby" then return ctx.teleport(up + Vector3.new(0, 0, 14), up) end
     if arg == "home" then

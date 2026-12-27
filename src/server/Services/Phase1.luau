@@ -11,26 +11,53 @@ local function near(a, b, radius)
     return a ~= nil and b ~= nil and (a - b).Magnitude <= radius
 end
 
--- centers: one arena position per stage (a single Vector3 is a one-stage world).
-function Game.new(pens, centers, roll, weightDraw)
+-- centers: one boss position per stage (a single Vector3 is a one-stage world).
+-- options.nests[stage] = positions of the plain egg nests, options.arenas[slot] = private arena centres,
+-- options.rules = replacements for single Config entries (tests use a fixed tuning).
+function Game.new(pens, centers, roll, weightDraw, options)
     if typeof(centers) == "Vector3" then centers = {centers} end
+    options = options or {}
     local self = setmetatable({
         pens = pens, roll = roll, weightDraw = weightDraw, revision = 0, stages = {},
         players = {}, slots = {}, timers = {},
+        rules = setmetatable(options.rules or {}, { __index = Config }),
+        -- Every live egg: eggs[id] = { egg = wire record, st = its boss, nest = its nest, expiry = deadline }.
+        eggs = {}, nests = {}, arenas = {}, arenaSpots = options.arenas or {},
     }, Game)
     for i, center in centers do
-        local st = { index = i, center = center, tuning = Config.Stages[i], round = 0, credits = {} }
+        local st = {
+            index = i, center = center, cage = center + Vector3.new(0, 0, -9), power = 1,
+            tuning = self.rules.Stages[i], round = 0, credits = {},
+        }
         self.stages[i] = st
         self:spawnBoss(st)
+    end
+    for stage, spots in options.nests or {} do
+        for i, spot in spots do
+            local nest = { stage = stage, index = i, position = spot, serial = 0 }
+            table.insert(self.nests, nest)
+            self:layEgg(nest)
+        end
     end
     return self
 end
 
-function Game:eggStage(eggId)
-    for _, st in self.stages do
-        if st.egg and st.egg.Id == eggId then return st end
-    end
-    return nil
+-- A plain egg in a nest beside the arena. Anyone may take it, no boss fight needed.
+function Game:layEgg(nest)
+    nest.serial += 1
+    nest.readyAt = nil
+    local egg = {
+        WeightKg = self:rollWeight(), Boss = false, Stage = nest.stage, Status = "Available",
+        Id = string.format("nest%02d_%d_%d", nest.stage, nest.index, nest.serial),
+        Position = nest.position + Vector3.new(0, 1, 0),
+    }
+    self.eggs[egg.Id] = { egg = egg, nest = nest }
+    self:markChanged()
+end
+
+-- A private arena only concerns its owner.
+function Game:bossChanged(st)
+    self:markChanged(st.owner)
 end
 
 -- Keep the wire revision global. A player's coins, XP and HP are private.
@@ -53,25 +80,28 @@ function Game:rollWeight()
 end
 
 function Game:spawnBoss(st)
+    -- An egg still lying in the cage goes with the old boss. One that is on its way home stays.
+    if st.egg and st.egg.Status == "Available" then self:finishEgg(st.egg.Id) end
     st.round += 1
     st.credits = {}
     st.pursuit, st.replan = nil, 0
     st.skillReady, st.nextSkill, st.skillLanded = nil, nil, false
-    st.eggExpiry = nil
     st.strike, st.nextStrike, st.restUntil = nil, 0, 0
-    local start = st.center + Vector3.new(0, 0, 6)
+    local start = st.center + Vector3.new(0, 0, st.owner and -8 or 6)
     st.boss = {
         -- Position is the arena centre (cage, guides). Path is where the body walks, see Shared.BossPath.
         Path = { From = start, To = start, StartAt = 0, EndAt = 0 },
-        Stage = st.index, Round = st.round, Position = st.center, HP = st.tuning.HP,
-        MaxHP = st.tuning.HP, Status = "Alive", CageOpen = false,
+        Stage = st.index, Round = st.round, Position = st.center, HP = st.maxHP or st.tuning.HP,
+        MaxHP = st.maxHP or st.tuning.HP, Status = "Alive", CageOpen = false,
         FoodThresholdPercent = Config.FoodPercent,
     }
+    if st.owner then self:bossChanged(st) return end -- no egg in a private arena
     st.egg = {
-        WeightKg = self:rollWeight(),
+        WeightKg = self:rollWeight(), Boss = true,
         Id = string.format("stage%02d_%d", st.index, st.round), Stage = st.index, Status = "Locked",
         Position = st.center + Vector3.new(0, 1, -9),
     }
+    self.eggs[st.egg.Id] = { egg = st.egg, st = st }
     for _, p in self.players do
         p.BossDamage[st.index], p.BossDamagePercent[st.index] = 0, 0
     end
@@ -88,7 +118,7 @@ function Game:haltBoss(st, now, seconds)
     if st.boss.Path.EndAt > now then
         local at = self:bossAt(st, now)
         st.boss.Path = { From = at, To = at, StartAt = now, EndAt = now }
-        self:markChanged()
+        self:bossChanged(st)
     end
 end
 
@@ -103,6 +133,28 @@ function Game:hurtPet(p, pet, amount, now)
     self:markChanged()
 end
 
+-- One boss blow on one rider, mounted or on foot. A raised guard softens or cancels it.
+function Game:strikeRider(id, amount, now, stun)
+    local p, t = self.players[id], self.timers[id]
+    if p.BlockUntil and now <= p.BlockUntil then
+        local block = self.rules.Block
+        local perfect = now - t.blockAt <= block.Perfect
+        t.blockedAt, t.blockPerfect = now, perfect
+        amount = perfect and 0 or math.ceil(amount * (1 - block.Cut))
+        stun = nil
+        if perfect then t.attack, t.blockReady = now, now end
+        self:markChanged()
+    end
+    if stun then p.StunUntil = now + stun end
+    if amount <= 0 then return end
+    local pet = Pets.find(p, p.MountedPetId)
+    if pet then
+        self:hurtPet(p, pet, amount, now)
+    elseif self.hitOnFoot then
+        self.hitOnFoot(id, amount)
+    end
+end
+
 -- Does the flat segment a-b stay at least `radius` away from c?
 local function clear(a, b, c, radius)
     local flat = Vector3.new(1, 0, 1)
@@ -114,14 +166,12 @@ end
 -- Reuse the replicated Path for pursuit. No local player can drag the
 -- rendered body away from the point checked by AttackBoss.
 local flat = Vector3.new(1,0,1)
-local chase = Config.ForestChase
 
-local function chasePoint(at, home, target)
+local function chasePoint(chase, at, home, cage, target)
     local toward = (target-at)*flat
     if toward.Magnitude <= chase.Stop + .4 then return at end
     local offset = (target-home)*flat - toward.Unit*chase.Stop
     local goal = home + (offset.Magnitude > chase.Limit and offset.Unit*chase.Limit or offset)
-    local cage = home + Vector3.new(0,0,-9)
     local radial = goal-cage
     local clearance = Config.CageKeepOut
     if radial.Magnitude < clearance+.25 then
@@ -137,6 +187,7 @@ local function chasePoint(at, home, target)
 end
 
 local function pursue(world,st,now,spots,at)
+    local chase=world.rules.ForestChase
     local previous=st.pursuit
     if previous and now < st.replan and spots[previous] then return true end
     local target,score
@@ -159,20 +210,20 @@ local function pursue(world,st,now,spots,at)
     end
     st.pursuit,st.replan=target,now+chase.Replan
     st.restUntil=now
-    local goal=chasePoint(at,st.center,spots[target])
+    local goal=chasePoint(chase,at,st.center,st.cage,spots[target])
     local distance=(goal-at).Magnitude
     if distance<.4 then
         world:haltBoss(st,now,0)
     elseif st.boss.Path.EndAt<=now or (st.boss.Path.To-goal).Magnitude>.5 then
         st.boss.Path={From=at,To=goal,StartAt=now,EndAt=now+distance/chase.Speed}
-        world:markChanged()
+        world:bossChanged(st)
     end
     return true
 end
 
 -- The server locks the warning circle once. Use fresh, validated positions at impact.
 local function stepGolem(world, st, now, spots, at)
-    local boss, cfg = st.boss, Config.Golem
+    local boss, cfg, chase = st.boss, world.rules.Golem, world.rules.ForestChase
     local cast = boss.Skill
     if cast then
         if now < cast.HitAt then return true end
@@ -184,13 +235,7 @@ local function stepGolem(world, st, now, spots, at)
                 local delta = pos - cast.Center
                 if p and not p.Training and not p.CarriedEggId and math.abs(delta.Y) <= cfg.Height
                     and (delta * flat).Magnitude <= cast.Radius then
-                    if rule.Stun then p.StunUntil = now + rule.Stun end
-                    local pet = Pets.find(p, p.MountedPetId)
-                    if pet then
-                        world:hurtPet(p, pet, rule.Damage, now)
-                    elseif world.hitOnFoot then
-                        world.hitOnFoot(id, rule.Damage)
-                    end
+                    world:strikeRider(id, math.ceil(rule.Damage * st.power), now, rule.Stun)
                 end
             end
             st.skillReady = now + cfg.Rest
@@ -242,7 +287,7 @@ end
 -- One boss for one server tick. spots[userId] is a validated character position.
 function Game:stepBoss(st, now, spots)
     local boss = st.boss
-    if boss.Status ~= "Alive" then return end
+    if boss.Status ~= "Alive" or now < (st.wakeAt or 0) then return end
     local at = self:bossAt(st, now)
     local strike = st.strike
     if strike then
@@ -252,7 +297,7 @@ function Game:stepBoss(st, now, spots)
         local p = self.players[strike.id]
         local pet = p and Pets.find(p, p.MountedPetId)
         if pet and not p.Training and near(spots[strike.id], at, Config.BossStrikeReach) then
-            self:hurtPet(p, pet, st.tuning.Hit, now)
+            self:strikeRider(strike.id, math.ceil(st.tuning.Hit * st.power), now)
         elseif st.index == 1 and not st.nextSkill then
             -- A dodged opening punch breaks contact. Re-arm the first slam on re-entry.
             st.skillReady = nil
@@ -275,23 +320,23 @@ function Game:stepBoss(st, now, spots)
             st.strike = { id = target, hitAt = now + Config.BossWindup }
             st.nextStrike = now + st.tuning.StrikeDelay
             boss.StrikeAt, boss.StrikeUserId = now, target
-            self:haltBoss(st, now, 2.2)
-            self:markChanged()
+            self:haltBoss(st, now, self.rules.StrikeHalt or 1.7)
+            self:bossChanged(st)
             return
         end
     end
-    if st.index==1 and (not boss.StrikeAt or now-boss.StrikeAt>=1)
+    if (not boss.StrikeAt or now-boss.StrikeAt>=1)
         and pursue(self,st,now,spots,at) then return end
     if boss.Path.EndAt > now or now < st.restUntil then return end
-    local cage = st.center + Vector3.new(0, 0, -9)
+    local cage = st.cage
     for _ = 1, 12 do
         local angle, radius = math.rad(self.roll(360)), Config.BossRoam * math.sqrt(self.roll(100) / 100)
         local to = st.center + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
         local length = (to - at).Magnitude
         if length >= 6 and clear(at, to, cage, Config.CageKeepOut) then
-            boss.Path = { From = at, To = to, StartAt = now, EndAt = now + length / Config.BossPace }
+            boss.Path = { From = at, To = to, StartAt = now, EndAt = now + length / self.rules.BossPace }
             st.restUntil = boss.Path.EndAt + .6 + self.roll(100) / 50
-            self:markChanged()
+            self:bossChanged(st)
             return
         end
     end
@@ -326,20 +371,20 @@ function Game:insidePen(id,pos)
 end
 
 function Game:deposit(id,now,pos,eggId)
-    local p, st = self.players[id], self:eggStage(eggId)
-    local egg = st and st.egg
+    local p, entry = self.players[id], self.eggs[eggId]
+    local egg = entry and entry.egg
     if not p or not egg or egg.CarrierUserId ~= id or p.CarriedEggId ~= eggId then
         return "NOT_CARRIER"
     end
-    if now >= st.eggExpiry then self:advance(now) return "EGG_UNAVAILABLE" end
+    if now >= entry.expiry then self:advance(now) return "EGG_UNAVAILABLE" end
     if not self:insidePen(id,pos) then return "TOO_FAR" end
     local nest, used = p.Nest, {}
     for _,item in nest.Eggs do used[item.Slot] = true end
     for i=1,nest.Capacity do
         if not used[i] then
-            table.insert(nest.Eggs,{Id=egg.Id,WeightKg=egg.WeightKg,Slot=i,Stage=st.index,HatchAt=now+Config.HatchSeconds})
+            table.insert(nest.Eggs,{Id=egg.Id,WeightKg=egg.WeightKg,Slot=i,Stage=egg.Stage,Boss=egg.Boss,HatchAt=now+Config.HatchSeconds})
             updateNest(nest)
-            self:finishEgg(st, now)
+            self:finishEgg(egg.Id)
             self:markChanged()
             return "OK"
         end
@@ -375,19 +420,19 @@ end
 
 function Game:drop(id, position, now)
     local p = self.players[id]
-    local st = p and p.CarriedEggId and self:eggStage(p.CarriedEggId)
-    local egg = st and st.egg
+    local entry = p and self.eggs[p.CarriedEggId or ""]
+    local egg = entry and entry.egg
     if not egg or egg.CarrierUserId ~= id then return end
     -- PlayerRemoving and CharacterRemoving can run before the next update.
-    if st.eggExpiry and now >= st.eggExpiry then
-        self:finishEgg(st, st.eggExpiry)
+    if now >= entry.expiry then
+        self:finishEgg(egg.Id)
         self:markChanged()
         return
     end
     p.CarriedEggId, egg.CarrierUserId = nil, nil
     egg.Status, egg.PickupAt = "Dropped", now + Config.DropDelay
-    egg.Position = position or st.center
-    st.eggExpiry = now + Config.IdleEggSeconds
+    egg.Position = position or self.stages[egg.Stage].center
+    entry.expiry = now + self.rules.IdleEggSeconds
     self:markChanged()
 end
 
@@ -409,6 +454,7 @@ end
 
 function Game:leave(id, position, now)
     if not self.players[id] then return end
+    self:leaveArena(id)
     self:resetRider(id, position, now)
     self.slots[self.timers[id].slot] = nil
     self.timers[id], self.players[id] = nil, nil
@@ -416,11 +462,61 @@ function Game:leave(id, position, now)
     self:markChanged()
 end
 
+-- Private arenas: one boss for one player, same rules as the world, scaled by difficulty.
+function Game:enterArena(id, stage, levelName, now)
+    local p, t = self.players[id], self.timers[id]
+    local world, level = self.stages[stage], self.rules.Levels[levelName]
+    if not world or not level then return "BAD_REQUEST" end
+    if p.StagesCleared < stage - 1 then return "STAGE_LOCKED" end
+    if p.CarriedEggId then return "CARRYING" end
+    local old = self.arenas[id]
+    if old and old.boss.Status == "Alive" then return "IN_ARENA" end
+    local center = self.arenaSpots[t.slot] or Vector3.new(1300, 0, (t.slot - 1) * 220)
+    t.arenaRound = (t.arenaRound or 0) + 1
+    local st = {
+        owner = id, index = stage, center = center, cage = center + Vector3.new(0, 0, -10000),
+        tuning = world.tuning, maxHP = math.ceil(world.tuning.HP * level.HP), power = level.Power,
+        loot = level.Loot, dealt = 0, round = t.arenaRound - 1, credits = {},
+    }
+    self:spawnBoss(st)
+    -- A moment to look around before it moves.
+    st.wakeAt = now + 2
+    self.arenas[id] = st
+    p.Training, p.HeldPetId, p.StunUntil, p.BlockUntil = nil, nil, nil, nil
+    p.Arena = { Stage = stage, Level = levelName, Center = center, Boss = st.boss }
+    self:markChanged()
+    return "OK"
+end
+
+function Game:leaveArena(id)
+    if not self.arenas[id] then return end
+    self.arenas[id] = nil
+    local p = self.players[id]
+    p.Arena, p.StunUntil = nil, nil
+    self:markChanged()
+end
+
+function Game:winArena(st, now)
+    st.boss.Skill = nil
+    st.boss.Status = "Defeated"
+    local owner = self.players[st.owner]
+    owner.Food += math.floor(st.tuning.Food * st.loot + .5)
+    Charms.drop(owner, st.index, self.roll, st.loot)
+    Gear.drop(owner, st.index, self.roll, st.loot)
+    for petId, amount in st.credits[st.owner] do
+        local pet = Pets.find(owner, petId)
+        if pet then Pets.improve(pet, math.floor(st.tuning.XP * st.loot * amount / st.dealt), false) end
+    end
+end
+
 function Game:reward(st, now)
     st.boss.Skill = nil -- cancel pending hits and client warnings on defeat
     st.boss.Status, st.boss.CageOpen = "Defeated", true
-    st.egg.Status = "Available"
-    st.eggExpiry = now + Config.IdleEggSeconds
+    st.boss.RespawnAt = now + self.rules.RespawnSeconds
+    if st.egg then
+        st.egg.Status = "Available"
+        self.eggs[st.egg.Id].expiry = now + self.rules.IdleEggSeconds
+    end
     for id, byPet in st.credits do
         local owner = self.players[id]
         if owner then
@@ -446,26 +542,33 @@ function Game:hitBoss(st, p, pet, now)
     local boss = st.boss
     local damage = math.min(boss.HP, pet.Damage)
     boss.HP -= damage
-    p.BossDamage[st.index] += damage
-    p.BossDamagePercent[st.index] = p.BossDamage[st.index] * 100 / boss.MaxHP
+    if st.owner then
+        st.dealt += damage
+    else
+        p.BossDamage[st.index] += damage
+        p.BossDamagePercent[st.index] = p.BossDamage[st.index] * 100 / boss.MaxHP
+    end
     local ledger = st.credits[p.UserId] or {}
     st.credits[p.UserId] = ledger
     ledger[pet.Id] = (ledger[pet.Id] or 0) + damage
     -- The boss answers on its own clock in stepBoss, not once per hit.
-    self:haltBoss(st, now, 2.5)
+    self:haltBoss(st, now, self.rules.HitHalt or 1.6)
     if boss.HP == 0 then
         st.strike = nil
-        self:reward(st, now)
+        if st.owner then self:winArena(st, now) else self:reward(st, now) end
     end
 end
 
-function Game:finishEgg(st, now)
-    if st.egg and st.egg.CarrierUserId then
-        self.players[st.egg.CarrierUserId].CarriedEggId = nil
+function Game:finishEgg(eggId)
+    local entry = self.eggs[eggId]
+    if not entry then return end
+    self.eggs[eggId] = nil
+    local carrier = self.players[entry.egg.CarrierUserId or 0]
+    if carrier then carrier.CarriedEggId = nil end
+    local st = entry.st
+    if st and st.egg == entry.egg then
+        st.egg, st.boss.CageOpen = nil, false
     end
-    st.egg, st.eggExpiry = nil, nil
-    st.boss.CageOpen = false
-    st.boss.RespawnAt = now + Config.RespawnSeconds
 end
 
 local function pay(p, timer, now)
@@ -489,12 +592,16 @@ local function place(p, timer, pet, placed, now, drop)
 end
 
 function Game:advance(now)
-    for _, st in self.stages do
-        if st.eggExpiry and now >= st.eggExpiry then
-            -- Count respawn from the deadline, even when an update arrives late.
-            self:finishEgg(st, st.eggExpiry)
+    for eggId, entry in self.eggs do
+        if entry.expiry and now >= entry.expiry then
+            self:finishEgg(eggId)
             self:markChanged()
         end
+    end
+    for _, nest in self.nests do
+        if nest.readyAt and now >= nest.readyAt then self:layEgg(nest) end
+    end
+    for _, st in self.stages do
         if st.boss.RespawnAt and now >= st.boss.RespawnAt then
             self:spawnBoss(st)
         end
@@ -560,7 +667,8 @@ function Game:command(id, action, now, positions, a, b, c)
     if not pos then return "NO_CHARACTER" end
     if now < (p.StunUntil or 0) and (action == "AttackBoss" or action == "AttackCarrier"
         or action == "PickUpEgg" or action == "MountPet" or action == "TrainPet"
-        or action == "TrainManual" or action == "StrikeDummy") then return "STUNNED" end
+        or action == "TrainManual" or action == "StrikeDummy" or action == "Block"
+        or action == "EnterArena" or action == "LeaveArena") then return "STUNNED" end
     local mount = Pets.find(p, p.MountedPetId)
     if p.Training and (action == "AttackBoss" or action == "PickUpEgg" or action == "AttackCarrier") then
         return "TRAINING_ACTIVE"
@@ -597,7 +705,8 @@ function Game:command(id, action, now, positions, a, b, c)
                 if now<item.HatchAt then return "INCUBATING" end
                 table.remove(nest.Eggs,index)
                 updateNest(nest)
-                Pets.add(p,self.roll(Pets.ticketCount(item.Stage,p.Luck)),self.roll(1000000),item.Stage,p.Luck,item.WeightKg)
+                local pool = item.Boss == false and Pets.nestPool(item.Stage) or item.Stage
+                Pets.add(p,self.roll(Pets.ticketCount(pool,p.Luck)),self.roll(1000000),item.Stage,p.Luck,item.WeightKg,pool)
                 Gear.refresh(p)
                 self:markChanged()
                 return "OK"
@@ -608,6 +717,18 @@ function Game:command(id, action, now, positions, a, b, c)
         local code = Charms.wear(p, a)
         if code == "OK" then self:markChanged(id) end
         return code
+    elseif action == "Block" then
+        if p.Training then return "TRAINING_ACTIVE" end
+        if p.CarriedEggId then return "CARRYING" end
+        if now < (t.blockReady or 0) then return "COOLDOWN" end
+        local block = self.rules.Block
+        t.blockAt, p.BlockUntil = now, now + block.Hold
+        t.blockReady = p.BlockUntil + block.Cooldown
+    elseif action == "EnterArena" then
+        return self:enterArena(id, a, b, now)
+    elseif action == "LeaveArena" then
+        if not self.arenas[id] then return "NOT_IN_ARENA" end
+        self:leaveArena(id)
     elseif action == "CraftGear" or action == "WearGear" or action == "DressPet" then
         local code
         if action == "CraftGear" then code = Gear.craft(p, a)
@@ -639,9 +760,10 @@ function Game:command(id, action, now, positions, a, b, c)
         p.MountedPetId = nil
     elseif action == "AttackBoss" then
         if not mount then return "NOT_MOUNTED" end
-        local st = self.stages[a]
-        if not st then return "BAD_TARGET" end
+        local st = self.arenas[id] or self.stages[a]
+        if not st or st.index ~= a then return "BAD_TARGET" end
         if p.StagesCleared < a - 1 then return "STAGE_LOCKED" end
+        if now < (p.BlockUntil or 0) and not (t.blockPerfect and t.blockedAt >= t.blockAt) then return "BLOCKING" end
         if b ~= st.round or st.boss.Status ~= "Alive" then return "BOSS_INACTIVE" end
         local body = self:bossAt(st, now)
         if not near(pos, body, Config.BossRange) then return "TOO_FAR" end
@@ -651,8 +773,8 @@ function Game:command(id, action, now, positions, a, b, c)
         self:hitBoss(st, p, mount, now)
     elseif action == "PickUpEgg" then
         if not mount then return "NOT_MOUNTED" end
-        local st = self:eggStage(a)
-        local egg = st and st.egg
+        local entry = self.eggs[a]
+        local egg = entry and entry.egg
         if not egg or (egg.Status ~= "Available" and egg.Status ~= "Dropped") then
             return "EGG_UNAVAILABLE"
         end
@@ -661,11 +783,15 @@ function Game:command(id, action, now, positions, a, b, c)
         if #p.Nest.Eggs >= p.Nest.Capacity then return "NEST_BUSY" end
         egg.Status, egg.CarrierUserId, egg.Position, egg.PickupAt = "Carried", id, nil, nil
         p.CarriedEggId = egg.Id
-        st.eggExpiry = now + Config.CarrySeconds
+        entry.expiry = now + Config.CarrySeconds
+        if entry.nest then
+            entry.nest.readyAt = now + self.rules.NestEggSeconds
+            entry.nest = nil
+        end
     elseif action == "AttackCarrier" then
         if not mount then return "NOT_MOUNTED" end
-        local st = self:eggStage(b)
-        if a == id or not st or st.egg.CarrierUserId ~= a then return "BAD_TARGET" end
+        local entry = self.eggs[b]
+        if a == id or not entry or entry.egg.CarrierUserId ~= a then return "BAD_TARGET" end
         local target = positions(a)
         if not near(pos, target, Config.PvPRange) then return "TOO_FAR" end
         if now < t.attack then return "COOLDOWN" end
@@ -775,16 +901,16 @@ function Game:snapshot(id, now)
             HeldSpecies = held and held.Species, HeldMutation = held and held.Mutation,
             Training = owner.Training, MountMutation = pet and pet.Mutation, PenMutations = mutations,
             Gear = owner.Gear.Worn, PenHelms = helms, PenSaddles = saddles,
+            BlockUntil = owner.BlockUntil, BlockedAt = timer.blockedAt, BlockPerfect = timer.blockPerfect,
             MountHelm = pet and pet.Helm, MountSaddle = pet and pet.Saddle,
             HeldHelm = held and held.Helm, HeldSaddle = held and held.Saddle,
         })
     end
     table.sort(riders, function(a,b) return a.PenId < b.PenId end)
     local bosses, eggs = {}, {}
-    for i, st in self.stages do
-        bosses[i] = st.boss
-        if st.egg then table.insert(eggs, st.egg) end
-    end
+    for i, st in self.stages do bosses[i] = st.boss end
+    for _, entry in self.eggs do table.insert(eggs, entry.egg) end
+    table.sort(eggs, function(a, b) return a.Id < b.Id end)
     return {
         Revision = self.revision, ServerTime = now, Player = self.players[id],
         Riders = riders, Bosses = bosses, Eggs = eggs,

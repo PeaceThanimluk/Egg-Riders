@@ -14,13 +14,14 @@ Catalog.Materials = {
 }
 
 -- What one kill gives each player who dealt enough damage. Keyed by boss stage.
--- Chance is a percentage, Min..Max the amount when it drops.
+-- Chance is a percentage, Min..Max the amount when it drops. These are the world boss drops,
+-- private arenas give a share of them (Phase1Config.Levels).
 Catalog.Drops = {
     [1] = {
-        { Key = "GolemShard", Chance = 100, Min = 3, Max = 5 },
-        { Key = "GolemMoss", Chance = 100, Min = 1, Max = 3 },
-        { Key = "GolemRune", Chance = 65, Min = 1, Max = 2 },
-        { Key = "GolemCore", Chance = 20, Min = 1, Max = 1 },
+        { Key = "GolemShard", Chance = 100, Min = 7, Max = 11 },
+        { Key = "GolemMoss", Chance = 100, Min = 3, Max = 6 },
+        { Key = "GolemRune", Chance = 90, Min = 1, Max = 3 },
+        { Key = "GolemCore", Chance = 45, Min = 1, Max = 1 },
     },
 }
 

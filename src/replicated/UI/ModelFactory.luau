@@ -431,7 +431,7 @@ local function animateGolemRig(rig: any, rootCF: CFrame, t: number, moveSpeed: n
 	local s = rig.scale or 1
 
 	-- Heavy rhythmic bipedal walk cycle
-	local freq = isMoving and 5.6 or 1.8
+	local freq = isMoving and 7.2 or 1.8 -- keep in step with the footsteps in WorldVisuals
 	local phase = t * freq
 	local walkSin = math.sin(phase)
 	local walkCos = math.cos(phase)
@@ -705,6 +705,7 @@ end
 ----------------------------------------------------------------------
 ModelFactory.EGG_META = {
 	MeadowEgg = { label = "Meadow Egg", color = Color3.fromRGB(124, 224, 92), stage = 1, legendary = false },
+	GolemEgg = { label = "Boss Egg", color = Color3.fromRGB(255, 206, 74), stage = 1, legendary = false },
 	FrostwoodEgg = { label = "Frostwood Egg", color = Color3.fromRGB(116, 232, 255), stage = 1, legendary = false },
 	DragonEgg = { label = "Dragon Egg", color = Color3.fromRGB(68, 226, 124), stage = 1, legendary = true },
 	PhoenixEgg = { label = "Phoenix Egg", color = Color3.fromRGB(255, 168, 48), stage = 1, legendary = true },
@@ -830,6 +831,34 @@ function ModelFactory.BuildVoxelEgg(name: string, scale: number?, stage: number?
 		eggPart("GoldBud", Vector3.new(0.38, 0.38, 0.38), CFrame.new(0, 2.66, 0) * ang(0, 45, 0), gold, Enum.Material.Neon, false)
 		lightColor = Color3.fromRGB(168, 255, 134)
 		sparkA, sparkB = Color3.fromRGB(255, 236, 128), Color3.fromRGB(134, 244, 124)
+
+	elseif resolvedType == "GolemEgg" then
+		-- The caged egg of the Forest Golem: sandstone plates, moss, cyan runes and a gold band.
+		local dark = Color3.fromRGB(146, 120, 84)
+		local sand = Color3.fromRGB(214, 190, 142)
+		local light = Color3.fromRGB(236, 218, 178)
+		local moss = Color3.fromRGB(143, 214, 42)
+		local mossDark = Color3.fromRGB(105, 174, 32)
+		local gold = Color3.fromRGB(255, 200, 62)
+		local cyan = Color3.fromRGB(34, 234, 242)
+		buildSlices({ dark, dark, sand, sand, light, sand, sand, light, mossDark })
+		eggPart("GoldBandA", Vector3.new(3.28, 0.30, 2.46), CFrame.new(0, -0.62, 0), gold, Enum.Material.Metal, false)
+		eggPart("GoldBandB", Vector3.new(2.46, 0.30, 3.28), CFrame.new(0, -0.62, 0), gold, Enum.Material.Metal, false)
+		for i = 0, 3 do
+			local face = ang(0, i * 90, 0)
+			eggPart("GemPlate_" .. i, Vector3.new(1.06, 1.06, 0.2), face * CFrame.new(0, 0.12, -1.55) * ang(0, 0, 45), light, Enum.Material.SmoothPlastic, false)
+			eggPart("Gem_" .. i, Vector3.new(0.66, 0.66, 0.24), face * CFrame.new(0, 0.12, -1.6) * ang(0, 0, 45), cyan, Enum.Material.Neon, false)
+			local corner = ang(0, i * 90 + 45, 0)
+			eggPart("Stone_" .. i, Vector3.new(0.7, 0.62, 0.3), corner * CFrame.new(0, -0.1 + (i % 2) * 0.7, -1.5) * ang(-8, 0, 12), i % 2 == 0 and dark or light, Enum.Material.SmoothPlastic, false)
+			eggPart("MossPatch_" .. i, Vector3.new(0.9, 0.5 + (i % 2) * 0.3, 0.34), corner * CFrame.new(0.1, 1.02, -1.12) * ang(-26, 0, 0), i % 2 == 0 and moss or mossDark)
+		end
+		eggPart("MossTopA", Vector3.new(1.3, 0.34, 1.1), CFrame.new(-0.1, 2.0, 0.05), moss)
+		eggPart("MossTopB", Vector3.new(0.7, 0.4, 0.66), CFrame.new(0.2, 2.24, -0.1), mossDark)
+		eggPart("MossTopC", Vector3.new(0.4, 0.34, 0.4), CFrame.new(-0.06, 2.5, 0.06), moss)
+		lightColor = cyan
+		lightBright = 1.7
+		sparkA, sparkB = Color3.fromRGB(180, 252, 255), gold
+		sparkRate = 14
 
 	elseif resolvedType == "FrostwoodEgg" then
 		-- Egg #2: Frostwood Egg (Deep Pine Slate -> Frost Blue -> Snow White + Jagged Cyan Crystals!)

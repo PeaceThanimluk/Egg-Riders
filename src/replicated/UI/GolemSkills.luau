@@ -153,7 +153,7 @@ function Skills.step(parent, rig, cast, now, root, stunUntil)
             a.mark.StudsOffsetWorldSpace = V(0,14+.45*pulse,0)
         end
         if warn then
-            local message = rock and (release > 0 and "!!  BOULDER  /  MOVE!" or "!!  DODGE NOW!") or "GROUND SLAM  /  GET OUT!"
+            local message = rock and (release > 0 and "!!  BOULDER  /  MOVE!" or "!!  DODGE OR BLOCK!") or "GROUND SLAM  /  RUN OR BLOCK!"
             alert(string.format("%s    %.1fs",message,remaining),rock and gold or red,pulse)
             local beat = math.floor(progress*4)
             if beat ~= a.tick then

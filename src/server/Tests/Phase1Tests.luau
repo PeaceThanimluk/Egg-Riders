@@ -5,12 +5,29 @@ local Guard = require(core.Network.Guard)
 local Config = require(core.Data.Phase1Config)
 local V = Vector3.new
 
-local function setup(weightDraw)
+-- Mechanics are tested on a fixed tuning, so balancing the game never breaks them.
+local function fixture()
+    return { rules = {
+        Stages = {
+            { HP = 300, Hit = 10, StrikeDelay = 1.7, XP = 40, Food = 1 },
+            { HP = 1200, Hit = 22, StrikeDelay = 1.5, XP = 120, Food = 3 },
+        },
+        RespawnSeconds = 12, IdleEggSeconds = 90, StrikeHalt = 2.2, HitHalt = 2.5, BossPace = 5,
+        ForestChase = { Enter = 48, Leave = 56, Limit = 30, Speed = 10.5, Stop = 8, Replan = 0.3 },
+        Golem = {
+            FirstDelay = 1.5, Rest = 2.5, Recovery = 0.9, Height = 14,
+            Slam = { Windup = 3, Flight = 0, Radius = 18, Damage = 20, Stun = 1.25 },
+            Boulder = { Windup = 1.6, Flight = 0.85, Radius = 8, Damage = 16 },
+        },
+    } }
+end
+
+local function setup(weightDraw, options)
     local pens, positions = {}, {}
     for i = 1,7 do
         pens[i] = { Id = string.format("Pen_%02d",i), Position = V(i*40,0,120) }
     end
-    local w = Game.new(pens, V(0,0,0), function(limit) return limit end, weightDraw or function() return .8 end)
+    local w = Game.new(pens, V(0,0,0), function(limit) return limit end, weightDraw or function() return .8 end, options or fixture())
     local function at(id) return positions[id] end
     local function cmd(id, time, action, ...)
         return w:command(id, action, time, at, ...)
@@ -410,9 +427,9 @@ function cases.disconnectAndExpire()
     w:leave(1,pos[1],17)
     assert(w.stages[1].egg.Status == "Dropped" and not w.stages[1].egg.CarrierUserId)
     assert(cmd(2,18,"PickUpEgg",w.stages[1].egg.Id) == "OK")
+    local id = w.players[2].CarriedEggId
     w:advance(18+Config.CarrySeconds)
-    assert(not w.players[2].CarriedEggId and not w.stages[1].egg)
-    w:advance(18+Config.CarrySeconds+Config.RespawnSeconds)
+    assert(not w.players[2].CarriedEggId and not w.eggs[id])
     assert(w.stages[1].boss.Round == 2)
 end
 function cases.progressAndIncome()
@@ -475,10 +492,9 @@ function cases.leaveOnCarryDeadline()
         else
             w:advance(deadline + 1)
         end
-        assert(not w.stages[1].egg and not w.stages[1].boss.CageOpen, mode)
-        assert(w.stages[1].boss.RespawnAt == deadline + Config.RespawnSeconds, mode)
+        assert(not w.eggs[eggId] and not w.stages[1].boss.CageOpen, mode)
         assert(cmd(2,deadline+2,"PickUpEgg",eggId) == "EGG_UNAVAILABLE")
-        w:advance(deadline + Config.RespawnSeconds)
+        w:advance(deadline + 2)
         assert(w.stages[1].boss.Round == 2 and w.stages[1].egg.Id ~= eggId)
     end
 end
@@ -491,8 +507,7 @@ function cases.dropJustBeforeDeadline()
     w:resetRider(1,pos[1],stamp)
     w:leave(1,pos[1],stamp+0.01)
     w:advance(stamp+0.02)
-    assert(w.stages[1].egg.Status == "Dropped" and w.stages[1].egg.Id == eggId)
-    assert(w.stages[1].eggExpiry == stamp + Config.IdleEggSeconds)
+    assert(w.eggs[eggId].egg.Status == "Dropped" and w.eggs[eggId].expiry == stamp + 90)
     assert(cmd(2,stamp+Config.DropDelay,"PickUpEgg",eggId) == "OK")
 end
 
@@ -675,7 +690,7 @@ end
 
 function cases.bossWalksAndStrikes()
     local seed=Random.new(7)
-    local w=Game.new({{Id="Pen_01",Position=V(500,0,0)}},V(0,0,0),function(limit) return seed:NextInteger(1,limit) end)
+    local w=Game.new({{Id="Pen_01",Position=V(500,0,0)}},V(0,0,0),function(limit) return seed:NextInteger(1,limit) end,nil,fixture())
     local st=w.stages[1]
     local moved=0
     local last=w:bossAt(st,0)
@@ -699,7 +714,7 @@ function cases.bossWalksAndStrikes()
     assert(p.Pets[1].HP==100)
     w:stepBoss(st,132,{near()})
     w:stepBoss(st,132.6,{near()})
-    assert(p.Pets[1].HP==100-Config.Stages[1].Hit)
+    assert(p.Pets[1].HP==90)
 end
 
 function cases.charmsAndLuck()
@@ -727,7 +742,7 @@ end
 function cases.adminTools()
     local Admin=require(core.Services.Admin)
     local dev=2417311913
-    local w=Game.new({{Id="Pen_01",Position=V(0,0,120)},{Id="Pen_02",Position=V(40,0,120)}},{V(0,0,0),V(0,0,-160)},function(limit) return limit end)
+    local w=Game.new({{Id="Pen_01",Position=V(0,0,120)},{Id="Pen_02",Position=V(40,0,120)}},{V(0,0,0),V(0,0,-160)},function(limit) return limit end,nil,fixture())
     local p,guest=w:join(dev,0),w:join(5,0)
     local moved
     local function run(who,...) return Admin.run(w,who,10,function(spot) moved=spot return "OK" end,...) end
@@ -763,7 +778,7 @@ end
 function cases.stageTwoGate()
     local pens = {}
     for i = 1,7 do pens[i] = { Id = string.format("Pen_%02d",i), Position = V(i*40,0,120) } end
-    local w = Game.new(pens, {V(0,0,0), V(0,0,-160)}, function(limit) return limit end)
+    local w = Game.new(pens, {V(0,0,0), V(0,0,-160)}, function(limit) return limit end, nil, fixture())
     local pos = {}
     local function cmd(id, time, action, ...) return w:command(id, action, time, function(k) return pos[k] end, ...) end
     for id = 1,2 do
@@ -785,7 +800,7 @@ function cases.stageTwoGate()
     assert(cmd(1,22,"PickUpEgg","stage02_1") == "OK" and w.stages[1].egg.Status == "Available")
     assert(w:deposit(1,23,w.players[1].Nest.Position,"stage02_1") == "OK")
     assert(w.players[1].Nest.Eggs[1].Stage == 2)
-    assert(w.stages[2].boss.RespawnAt == 23+Config.RespawnSeconds and not w.stages[1].boss.RespawnAt)
+    assert(w.stages[2].boss.RespawnAt == 33 and w.stages[1].boss.RespawnAt == 27)
     w:advance(23+Config.HatchSeconds)
     assert(cmd(1,23+Config.HatchSeconds,"HatchEgg","stage02_1") == "OK")
     local pet = w.players[1].Pets[2]
@@ -821,14 +836,14 @@ end
 function cases.bossPartsDrop()
     local w = won() -- these dice always land on their highest number
     local p, other = w.players[1], w.players[2]
-    assert(p.Materials.GolemShard==5 and p.Materials.GolemMoss==3)
+    assert(p.Materials.GolemShard==11 and p.Materials.GolemMoss==6)
     assert(p.Materials.GolemRune==0 and p.Materials.GolemCore==0)
     assert(p.LastLoot.Id==1 and p.LastLoot.Stage==1 and #p.LastLoot.Items==2)
     -- No damage, no parts.
     assert(other.Materials.GolemShard==0 and not other.LastLoot)
     local Gear=require(core.Services.Gear)
     Gear.drop(p,1,function() return 1 end)
-    assert(p.Materials.GolemShard==8 and p.Materials.GolemRune==1 and p.Materials.GolemCore==1 and p.LastLoot.Id==2)
+    assert(p.Materials.GolemShard==18 and p.Materials.GolemRune==1 and p.Materials.GolemCore==1 and p.LastLoot.Id==2)
     Gear.drop(p,2,function() return 1 end)
     assert(p.LastLoot.Id==2)
 end
@@ -906,6 +921,130 @@ function cases.hatchGetsSetBonus()
     assert(cmd(1,17,"PlaceEgg",id)=="OK")
     w:advance(33)
     assert(cmd(1,33,"HatchEgg",id)=="OK" and p.Pets[2].MaxHP==210 and p.Pets[2].HP==210)
+end
+
+-- From here on the real game tuning is used.
+function cases.worldBossTuning()
+    local Bosses = require(game.ReplicatedStorage.Shared.BossCatalog)
+    local w = setup(nil, {})
+    assert(w.stages[1].boss.HP == 900 and w.stages[1].boss.MaxHP == 900)
+    local last = 0
+    for _, name in Bosses.LevelOrder do
+        local level = Bosses.Levels[name]
+        assert(level.HP > last and level.Loot < 1)
+        last = level.HP
+    end
+    assert(Bosses.Levels.Hard.HP == 1 and Bosses.Levels.Hard.Power == 1)
+end
+
+function cases.respawnRunsFromDeath()
+    local w,pos,cmd = setup(nil, {})
+    w.players[1].Pets[1].Damage = 999
+    assert(cmd(1,10,"AttackBoss",1,1) == "OK")
+    local boss, id = w.stages[1].boss, w.stages[1].egg.Id
+    assert(boss.RespawnAt == 10+Config.RespawnSeconds)
+    pos[1] = w.stages[1].egg.Position
+    assert(cmd(1,11,"PickUpEgg",id) == "OK")
+    -- Somebody still carrying the old egg does not hold up the next fight, or lose the egg.
+    w:advance(10+Config.RespawnSeconds)
+    assert(w.stages[1].boss.Round == 2 and w.stages[1].egg.Id ~= id and w.players[1].CarriedEggId == id)
+    pos[1] = w.players[1].Nest.Position
+    assert(cmd(1,101,"PlaceEgg",id) == "OK" and w.stages[1].egg.Status == "Locked")
+end
+
+function cases.plainNestEggs()
+    local options = fixture()
+    options.nests = { { V(5,0,0), V(20,0,0) } }
+    options.rules.NestEggSeconds = 45
+    local w,pos,cmd = setup(nil, options)
+    local id = "nest01_1_1"
+    assert(#w:snapshot(1,0).Eggs == 3 and w.stages[1].egg.Boss and w.stages[1].egg.Status == "Locked")
+    -- The boss is alive: its own egg is locked, the nests are not.
+    assert(cmd(1,1,"PickUpEgg",w.stages[1].egg.Id) == "EGG_UNAVAILABLE" and cmd(1,1,"PickUpEgg",id) == "OK")
+    assert(cmd(2,1,"PickUpEgg",id) == "EGG_UNAVAILABLE" and w.players[1].CarriedEggId == id)
+    w:advance(45)
+    assert(not w.eggs["nest01_1_2"])
+    w:advance(46)
+    assert(w.eggs["nest01_1_2"] and w.players[1].CarriedEggId == id)
+    pos[1] = w.players[1].Nest.Position
+    assert(cmd(1,47,"PlaceEgg",id) == "OK" and w.players[1].Nest.Eggs[1].Boss == false)
+    w:advance(70)
+    assert(cmd(1,70,"HatchEgg",id) == "OK")
+    -- Same animals, rarer: the last ticket is a Phoenix at 1 in 400 instead of 1 in 200.
+    local pet = w.players[1].Pets[2]
+    assert(pet.Species == "Phoenix" and pet.SpeciesOdds == 400 and pet.OriginStage == 1)
+    assert(Pets.ticketCount("Nest1",0) == 400 and Pets.nestPool(2) == 2)
+end
+
+function cases.blocking()
+    local w,pos,cmd = setup()
+    local p, t = w.players[1], w.timers[1]
+    local pet = p.Pets[1]
+    w:strikeRider(1,20,0,1)
+    assert(pet.HP == 80 and p.StunUntil == 1)
+    assert(cmd(1,.5,"Block") == "STUNNED" and cmd(1,2,"Block") == "OK")
+    assert(cmd(1,2.1,"Block") == "COOLDOWN" and cmd(1,2.1,"AttackBoss",1,1) == "BLOCKING")
+    -- Late in the guard: a quarter gets through, no stun.
+    w:strikeRider(1,20,2.9,1)
+    assert(pet.HP == 75 and p.StunUntil == 1 and t.blockedAt == 2.9 and not t.blockPerfect)
+    w:strikeRider(1,20,3.5,1)
+    assert(pet.HP == 55 and p.StunUntil == 4.5)
+    -- Right before the hit: nothing gets through and the pet answers at once.
+    assert(cmd(1,6,"Block") == "OK")
+    w:strikeRider(1,20,6.2,1)
+    assert(pet.HP == 55 and t.blockPerfect and cmd(1,6.3,"AttackBoss",1,1) == "OK")
+    assert(cmd(1,6.4,"Block") == "OK" and w:snapshot(2,6.4).Riders[1].BlockUntil == p.BlockUntil)
+end
+
+function cases.privateArena()
+    local w,pos,cmd = setup(nil, {})
+    local p = w.players[1]
+    local pet = p.Pets[1]
+    assert(cmd(1,1,"EnterArena",2,"Easy") == "BAD_REQUEST" and cmd(1,1,"EnterArena",1,"Insane") == "BAD_REQUEST")
+    local two = Game.new({{Id="A",Position=V(0,0,120)}},{V(0,0,0),V(0,0,-160)},function(limit) return limit end)
+    two:join(1,0)
+    assert(two:enterArena(1,2,"Easy",0) == "STAGE_LOCKED")
+    two.players[1].StagesCleared = 1
+    assert(two:enterArena(1,2,"Easy",0) == "OK" and two.arenas[1].boss.HP == 1080)
+    assert(cmd(1,1,"LeaveArena") == "NOT_IN_ARENA" and cmd(1,1,"EnterArena",1,"Easy") == "OK")
+    local st = w.arenas[1]
+    assert(p.Arena.Boss == st.boss and st.boss.HP == 270 and p.MountedPetId and not w.players[2].Arena)
+    assert(cmd(1,2,"EnterArena",1,"Hard") == "IN_ARENA")
+    pos[1] = w:bossAt(st,2)
+    assert(cmd(1,2,"AttackBoss",1,st.round) == "OK" and st.boss.HP == 250 and w.stages[1].boss.HP == 900)
+    assert(p.BossDamage[1] == 0 and not st.egg)
+    -- The boss only ever sees its own player, and hits half as hard on Easy.
+    w:strikeRider(1,math.ceil(st.tuning.Hit*st.power),2)
+    assert(pet.HP == 90)
+    pet.Damage = 999
+    assert(cmd(1,3,"AttackBoss",1,st.round) == "OK" and st.boss.Status == "Defeated")
+    -- A win pays a share, opens no gate, and leaves the world boss alone.
+    assert(p.StagesCleared == 0 and p.Materials.GolemShard == 3 and p.Materials.GolemMoss == 2 and p.LastLoot.Arena)
+    assert(w.stages[1].boss.Status == "Alive" and p.Food == 1)
+    assert(cmd(1,4,"EnterArena",1,"Hard") == "OK" and w.arenas[1].boss.HP == 900 and w.arenas[1].round == 2)
+    assert(cmd(1,5,"LeaveArena") == "OK" and not p.Arena and not w.arenas[1])
+    -- Two players never share an arena, and leaving the game closes it.
+    assert(cmd(1,6,"EnterArena",1,"Normal") == "OK" and cmd(2,6,"EnterArena",1,"Normal") == "OK")
+    assert((w.arenas[1].center - w.arenas[2].center).Magnitude > 150)
+    w:leave(1,nil,7)
+    assert(not w.arenas[1] and w.arenas[2])
+end
+
+function cases.arenaBossFights()
+    local w,pos,cmd = setup(nil, {})
+    assert(cmd(1,0,"EnterArena",1,"Easy") == "OK")
+    local st = w.arenas[1]
+    pos[1] = st.center + V(0,0,14)
+    local slams, hurt = 0, false
+    for i = 1,200 do
+        local now = i*.1
+        w:stepBoss(st,now,{[1]=pos[1]})
+        if now < 2 then assert(st.boss.Path.EndAt == 0 and not st.boss.Skill) end
+        if st.boss.Skill and st.boss.Skill.StartAt == now then slams += 1 end
+        if w.players[1].Pets[1].HP < 100 then hurt = true end
+        assert((w:bossAt(st,now)-st.center).Magnitude < 40)
+    end
+    assert(slams >= 3 and hurt)
 end
 
 return function()

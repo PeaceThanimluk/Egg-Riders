@@ -5,7 +5,6 @@ local Catalog = require(game:GetService("ReplicatedStorage"):WaitForChild("Share
 local Gear = require(script.Parent:WaitForChild("GearModels"))
 local Outfit = {}
 local wanted, dressed = {}, {}
-local UNDER_HELMET = { "HairAttachment", "HatAttachment", "FaceFrontAttachment", "FaceCenterAttachment" }
 
 local function undress(userId)
     local entry = dressed[userId]
@@ -13,7 +12,10 @@ local function undress(userId)
     dressed[userId] = nil
     entry.model:Destroy()
     for handle, transparency in entry.hidden do
-        if handle.Parent then handle.Transparency = transparency end
+        if handle.Parent then
+            handle.Transparency = transparency
+            handle:SetAttribute("GearHidden", nil)
+        end
     end
 end
 
@@ -22,14 +24,10 @@ local function hideHair(entry)
     if not entry.helmet then return end
     for _, accessory in entry.character:GetChildren() do
         local handle = accessory:IsA("Accessory") and accessory:FindFirstChild("Handle")
-        if handle and handle:IsA("BasePart") and entry.hidden[handle] == nil then
-            for _, name in UNDER_HELMET do
-                if handle:FindFirstChild(name) then
-                    entry.hidden[handle] = handle.Transparency
-                    handle.Transparency = 1
-                    break
-                end
-            end
+        if handle and handle:IsA("BasePart") and entry.hidden[handle] == nil and Gear.underHelmet(handle) then
+            entry.hidden[handle] = handle.Transparency
+            handle:SetAttribute("GearHidden", handle.Transparency)
+            handle.Transparency = 1
         end
     end
 end

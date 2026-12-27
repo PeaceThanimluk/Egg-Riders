@@ -29,6 +29,8 @@ local BossDebris = require(script.Parent:WaitForChild("BossDebris"))
 local LootDrop = require(script.Parent:WaitForChild("LootDrop"))
 local GearModels = require(script.Parent:WaitForChild("GearModels"))
 local RiderOutfit = require(script.Parent:WaitForChild("RiderOutfit"))
+local ArenaScene = require(script.Parent:WaitForChild("ArenaScene"))
+local BlockFX = require(script.Parent:WaitForChild("BlockFX"))
 local GolemSkills = require(script.Parent:WaitForChild("GolemSkills"))
 local WorldVisuals = {}
 
@@ -103,7 +105,7 @@ type StageVisual = {
 	hp: number?, recoil: number, alive: boolean, shown: boolean?, pos: Vector3,
 	body: Vector3, yaw: number, dying: any?, strikeSeen: number?,
 	stepIdx: number?,
-	nest: Model,
+	nest: Model, stage: number, round: number?,
 }
 type FieldEggVisual = {
 	id: string, stage: number, eggType: string?,
@@ -113,13 +115,30 @@ type FieldEggVisual = {
 local stageVisuals: { [number]: StageVisual } = {}
 local fieldEggs: { [string]: FieldEggVisual } = {}
 
-local function ensureStage(stage: number): StageVisual
-	local found = stageVisuals[stage]
+-- World bosses use their stage as key. The boss of the private arena is a separate model with key 10 + stage.
+local ARENA = 10
+local function bossViews(snapshot: any): { [number]: any }
+	local views: { [number]: any } = {}
+	for stage, boss in ipairs(snapshot.Bosses) do views[stage] = boss end
+	local arena = snapshot.Player and snapshot.Player.Arena
+	if arena then views[ARENA + arena.Stage] = arena.Boss end
+	return views
+end
+-- The golem's caged egg looks like the golem, plain nest eggs like the meadow.
+local function eggTypeOf(egg: any): string?
+	if egg.EggType then return egg.EggType end
+	if egg.Stage ~= 1 then return nil end
+	return if egg.Boss == false then "MeadowEgg" else "GolemEgg"
+end
+
+local function ensureStage(key: number): StageVisual
+	local found = stageVisuals[key]
 	if found then
 		return found
 	end
+	local stage = key > ARENA and key - ARENA or key
 	local look = BOSS_LOOK[stage] or BOSS_LOOK[1]
-	local rig = ModelFactory.BuildAnimalRig(string.format("Stage%02dBossVisual", stage), look.species)
+	local rig = ModelFactory.BuildAnimalRig(string.format("Stage%02dBossVisual", key), look.species)
 	rig.model.Parent = container
 	local billboard, label = makeBillboard(rig.root, look.tag, "Boss", look.color)
 	local nest = FieldNest.build(stage)
@@ -128,9 +147,9 @@ local function ensureStage(stage: number): StageVisual
 		hp = nil, recoil = 0, alive = true, shown = nil, pos = Vector3.zero,
 		body = Vector3.zero, yaw = math.pi, dying = nil, strikeSeen = nil,
 		stepIdx = nil,
-		nest = nest,
+		nest = nest, stage = stage, round = nil,
 	}
-	stageVisuals[stage] = entry
+	stageVisuals[key] = entry
 	return entry
 end
 
@@ -170,7 +189,7 @@ local fainted: { any } = {}
 local faintSeen: { [number]: number } = {}
 local charmSeen: number? = nil
 local lootSeen: number? = nil
-local lastMount: { id: string, hp: number }? = nil
+local lastMount: { id: string, hp: number, max: number }? = nil
 local function rootOf(userId: number?): BasePart?
 	local plr = userId and Players:GetPlayerByUserId(userId)
 	local root = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
@@ -795,9 +814,22 @@ function WorldVisuals.Sync(snapshot: any)
 	lastSession = session and session.Started
 
 	-- Boss & field nest for every stage
-	for stage, boss in ipairs(snapshot.Bosses) do
-		local entry = ensureStage(stage)
+	ArenaScene.sync(owner and owner.Arena, container)
+	local views = bossViews(snapshot)
+	for key, entry in stageVisuals do
+		if key > ARENA and not views[key] and entry.shown then
+			entry.shown, entry.alive, entry.dying, entry.hp = false, false, nil, nil
+			setModelVisible(entry.rig.model, false)
+			entry.billboard.Enabled = false
+		end
+	end
+	for key, boss in views do
+		local entry = ensureStage(key)
+		local stage = entry.stage
 		entry.pos = boss.Position
+		if entry.round ~= boss.Round then
+			entry.round, entry.hp = boss.Round, nil
+		end
 		local alive = boss.Status == "Alive"
 		local before = entry.hp
 		if synced and before and boss.HP < before then
@@ -827,29 +859,14 @@ function WorldVisuals.Sync(snapshot: any)
 				setModelVisible(entry.rig.model, false)
 			end
 		end
-		entry.label.Text = stage == 1
-			and string.format("Forest Golem  %d/%d", boss.HP, boss.MaxHP)
-			or string.format("Stage %02d Boss  %d/%d", boss.Stage, boss.HP, boss.MaxHP)
+		entry.label.Text = string.format("%s  %d/%d", stage == 1 and "Forest Golem" or "Frost Wolf", boss.HP, boss.MaxHP)
 
-		-- Stage 01 uses the 6 permanent woven nests in Workspace.Map.ForestDecor.EggSpawnSites;
-		-- only show legacy single FieldNest for Stage 02+ (or Stage 01 fallback if server still spawns at boss.Position - 9Z)
-		local useLegacyNest = (stage ~= 1)
+		-- Every world boss guards its own egg in this nest. The plain eggs of stage 1 lie in the six
+		-- woven nests of Workspace.Map.ForestDecor.EggSpawnSites.
 		local site = boss.Position + Vector3.new(0, 0, -9)
-		if stage == 1 then
-			for _, e in ipairs(snapshot.Eggs or {}) do
-				if e.Stage == 1 and e.Position and ((e.Position - site) * Vector3.new(1, 0, 1)).Magnitude < 3.5 then
-					useLegacyNest = true
-					break
-				end
-			end
-		end
-		if useLegacyNest then
-			if not entry.nest.Parent or entry.nest:GetPivot().Position ~= site then
-				entry.nest:PivotTo(CFrame.new(site))
-				entry.nest.Parent = container
-			end
-		elseif entry.nest.Parent then
-			entry.nest.Parent = nil
+		if key < ARENA and (not entry.nest.Parent or entry.nest:GetPivot().Position ~= site) then
+			entry.nest:PivotTo(CFrame.new(site))
+			entry.nest.Parent = container
 		end
 	end
 	Gates.sync(owner and owner.StagesCleared or 0, #snapshot.Bosses, synced)
@@ -863,19 +880,19 @@ function WorldVisuals.Sync(snapshot: any)
 	if prior and synced then
 		for _, pet in ipairs(owner.Pets) do
 			local root = rootOf(owner.UserId)
-			if pet.Id == prior.id and pet.HP < prior.hp and root then
+			if pet.Id == prior.id and pet.HP < prior.hp and pet.MaxHP == prior.max and root then
 				FX.number(root.Position + Vector3.new(0, 3.4, 0), "-" .. (prior.hp - pet.HP), Color3.fromRGB(255, 70, 70), 1.3, 1)
 				FX.hurt(1)
 				FX.shake(0.9, 0.3)
 			end
 		end
 	end
-	lastMount = mounted and { id = mounted.Id, hp = mounted.HP } or nil
+	lastMount = mounted and { id = mounted.Id, hp = mounted.HP, max = mounted.MaxHP } or nil
 
 	-- A new lucky charm drops where the boss fell.
 	local charm = owner.LastCharm
 	if charm and synced and charm.Id ~= charmSeen then
-		local from = stageVisuals[charm.Stage]
+		local from = stageVisuals[charm.Stage + (charm.Arena and ARENA or 0)]
 		if from then
 			task.delay(1.6, CharmDrop.play, from.body + Vector3.new(0, 5, 0), charm, container)
 		end
@@ -884,7 +901,7 @@ function WorldVisuals.Sync(snapshot: any)
 	-- Its parts pop out as soon as the body has fallen apart.
 	local loot = owner.LastLoot
 	if loot and synced and loot.Id ~= lootSeen then
-		local from = stageVisuals[loot.Stage]
+		local from = stageVisuals[loot.Stage + (loot.Arena and ARENA or 0)]
 		if from then
 			task.delay(BossDebris.SHUDDER, LootDrop.play, from.body, loot, container)
 		end
@@ -897,6 +914,7 @@ function WorldVisuals.Sync(snapshot: any)
 		syncPenPets(snapshot.Riders)
 		syncHeldPets(snapshot.Riders)
 		RiderOutfit.sync(snapshot.Riders)
+		BlockFX.sync(snapshot.Riders, container, synced)
 		local occupied: { [string]: boolean } = {}
 		for _, rider in ipairs(snapshot.Riders) do
 			occupied[rider.PenId] = true
@@ -968,7 +986,7 @@ function WorldVisuals.Sync(snapshot: any)
 						entry = nil :: any
 					end
 					if not entry then
-						local eggType = item.EggType or (item.Stage == 1 and "MeadowEgg" or nil)
+						local eggType = eggTypeOf(item)
 						local m, core = ModelFactory.BuildVoxelEgg("NestEgg_" .. key, 0.86, item.Stage, eggType)
 						local weight = item.WeightKg or 1
 						local _, bounds = m:GetBoundingBox()
@@ -1112,10 +1130,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	-- 1. Bosses: stroll, chase player in Forest zone, wind up & slam attack, crumble when beaten
 	local myRoot = rootOf(Players.LocalPlayer.UserId)
-	for stage, entry in stageVisuals do
-		local boss = latestSnapshot.Bosses[stage]
+	local views = bossViews(latestSnapshot)
+	local arena = latestSnapshot.Player.Arena
+	-- One golem at a time can threaten this player: the arena's, or else the world's.
+	local golemKey = arena and ARENA + arena.Stage or 1
+	if golemKey ~= 1 and golemKey ~= ARENA + 1 then
+		GolemSkills.step(container, nil, nil, now, myRoot, latestSnapshot.Player.StunUntil)
+	end
+	for key, entry in stageVisuals do
+		local boss, stage = views[key], entry.stage
 		local skillAim, skillWind, skillStrike
-		if stage == 1 then
+		if key == golemKey and stage == 1 then
 			local cast = boss and entry.alive and boss.Skill or nil
 			skillAim, skillWind, skillStrike = GolemSkills.step(container, entry.rig, cast,
 				now, myRoot, latestSnapshot.Player.StunUntil)
@@ -1156,7 +1181,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 			-- Patrol, pursuit and slams use one server path for every viewer.
 			if stage == 1 and entry.alive and walking and myRoot and (myRoot.Position - at).Magnitude <= 56 then
-				local stepIdx = math.floor(t * 5.6 / math.pi)
+				local stepIdx = math.floor(t * 7.2 / math.pi)
 				if entry.stepIdx ~= stepIdx then
 					entry.stepIdx = stepIdx
 					Sfx.at(at, "thud", 0.46, 0.26)
@@ -1180,7 +1205,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 					* CFrame.Angles(0, entry.yaw, 0) * CFrame.Angles(slump * 0.16, shudder, shudder)
 				ModelFactory.AnimateRig(entry.rig, bossCF, t, walking and entry.alive and 9.5 or 0, dying and slump or entry.recoil, strike, wind)
 			end
-			if stage == 1 and boss.Skill then GolemSkills.afterPose(boss.Skill, now, entry.rig) end
+			if key == golemKey and stage == 1 and boss.Skill then GolemSkills.afterPose(boss.Skill, now, entry.rig) end
 			if dying and not BossDebris.step(dying, dt, at.Y, entry.look.dust, container) then
 				entry.dying = nil
 				setModelVisible(entry.rig.model, false)
@@ -1191,6 +1216,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 
 	RiderOutfit.step()
+	BlockFX.step(now)
 
 	-- 1b. Fainted pets keel over, then float away as a little ghost
 	for i = #fainted, 1, -1 do
@@ -1219,7 +1245,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local id = tostring(egg.Id or ("stage_" .. tostring(egg.Stage)))
 		seenFieldEggs[id] = true
 		local stage = egg.Stage or 1
-		local wantEggType = egg.EggType or (stage == 1 and "MeadowEgg" or nil)
+		local wantEggType = eggTypeOf(egg)
 		local ownerId = if egg.Status == "Carried" then egg.CarrierUserId else nil
 		local destination = layers.eggs(ownerId)
 
@@ -1258,7 +1284,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		elseif egg.Position then
 			fe.billboard.Enabled = true
 			local title = if egg.Status == "Dropped" then ("DROPPED " .. eggTitle) else eggTitle
-			fe.label.Text = title .. "  •  " .. fe.weight .. " kg"
+			fe.label.Text = if egg.Status == "Locked" then title .. "  •  BEAT THE BOSS" else title .. "  •  " .. fe.weight .. " kg"
 			if egg.Status == "Dropped" then
 				at = CFrame.new(egg.Position + Vector3.new(0, 2.3 * fe.factor + math.sin(t * 3) * 0.28, 0)) * CFrame.Angles(0, t * 1.1, 0)
 			else

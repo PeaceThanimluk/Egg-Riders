@@ -86,21 +86,24 @@ function Gear.dress(player, petId, id, on)
     return "OK"
 end
 
--- roll(limit) is the world's own dice.
-function Gear.drop(player, stage, roll)
+-- roll(limit) is the world's own dice. loot (0..1) thins the drops out in private arenas:
+-- smaller amounts, and a lower chance for everything that is not guaranteed.
+function Gear.drop(player, stage, roll, loot)
     local rows = Catalog.Drops[stage]
     if not rows then return end
     local items = {}
     for _, row in rows do
-        if roll(100) <= row.Chance then
+        local chance = row.Chance >= 100 and 100 or row.Chance * (loot or 1)
+        if roll(100) <= chance then
             local count = row.Min
             if row.Max > row.Min then count += roll(row.Max - row.Min + 1) - 1 end
+            count = math.max(1, math.floor(count * (loot or 1) + .5))
             player.Materials[row.Key] += count
             table.insert(items, { Key = row.Key, Count = count })
         end
     end
     if #items > 0 then
-        player.LastLoot = { Id = (player.LastLoot and player.LastLoot.Id or 0) + 1, Stage = stage, Items = items }
+        player.LastLoot = { Id = (player.LastLoot and player.LastLoot.Id or 0) + 1, Stage = stage, Arena = loot ~= nil, Items = items }
     end
 end
 

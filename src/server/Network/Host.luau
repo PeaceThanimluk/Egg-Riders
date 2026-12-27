@@ -9,6 +9,7 @@ local Game = require(Core.Services.Phase1)
 local Pets = require(Core.Services.Pets)
 local Guard = require(script.Parent.Guard)
 local Admin = require(Core.Services.Admin)
+local ArenaMap = require(Core.Services.ArenaMap)
 
 local Host = {}
 local function clock()
@@ -30,7 +31,22 @@ local function readMap()
         centers[i] = workspace.RunwayValley.Stages:FindFirstChild(string.format("Stage_%02d", i)):GetBoundingBox().Position
         gates[i] = workspace.RunwayValley.BossGates:FindFirstChild(string.format("Gate_%02d", i)):GetAttribute("GateZ")
     end
-    return pens, centers, gates
+    -- The woven nests around the first boss, in SlotIndex order. No folder, no plain eggs.
+    local nests = {}
+    local map = workspace:FindFirstChild("Map")
+    local decor = map and map:FindFirstChild("ForestDecor")
+    local sites = decor and decor:FindFirstChild("EggSpawnSites")
+    if sites then
+        local list = sites:GetChildren()
+        table.sort(list, function(a, b) return (a:GetAttribute("SlotIndex") or 0) < (b:GetAttribute("SlotIndex") or 0) end)
+        nests[1] = {}
+        for _, site in list do
+            local spot = site:GetAttribute("CenterPos")
+            if typeof(spot) ~= "Vector3" and site:IsA("PVInstance") then spot = site:GetPivot().Position * Vector3.new(1, 0, 1) end
+            if typeof(spot) == "Vector3" then table.insert(nests[1], spot) end
+        end
+    end
+    return pens, centers, gates, nests
 end
 
 local function create(folder, className, name)
@@ -43,9 +59,10 @@ end
 
 function Host.start()
     assert(not Shared:FindFirstChild(Names.FolderName), "Shared.Remotes is already in use")
-    local pens, centers, gates = readMap()
+    local pens, centers, gates, nests = readMap()
     local rng = Random.new()
-    local world = Game.new(pens, centers, function(limit) return rng:NextInteger(1,limit) end)
+    local world = Game.new(pens, centers, function(limit) return rng:NextInteger(1,limit) end, nil,
+        { nests = nests, arenas = ArenaMap.build(Config.MaxPlayers) })
     local guard, connections, clients = Guard.new(), {}, {}
     world.hitOnFoot = function(id, amount)
         local c = clients[id]
@@ -73,11 +90,13 @@ function Host.start()
         local p = world.players[id]
         if not p then return nil end
         if not hum or not root or hum.Health <= 0 or char.Parent == nil then
+            world:leaveArena(id)
             world:resetRider(id, client.last, now)
             client.hum = nil
             return nil
         end
         if hum ~= client.hum then
+            world:leaveArena(id)
             world:resetRider(id, client.last, now)
             client.hum, client.walk, client.at = hum, hum.WalkSpeed, now
             client.last, client.budget = root.Position, 12
@@ -130,6 +149,11 @@ function Host.start()
         local distance = ((pos - client.last) * Vector3.new(1,0,1)).Magnitude
         local allowance = client.budget + dt * (speed * 1.25 + 2)
         if distance > allowance then
+            if now < (client.grace or 0) then
+                -- An old position sent before our own teleport arrived. Not the player's fault.
+                root.CFrame = CFrame.new(client.last) * root.CFrame.Rotation
+                return client.last
+            end
             world:resetRider(id, client.last, now)
             client.budget = math.min(allowance, 24)
             if client.last then root.CFrame = CFrame.new(client.last) * root.CFrame.Rotation end
@@ -138,6 +162,18 @@ function Host.start()
         client.budget = math.min(12, allowance - distance)
         client.last = pos
         return pos
+    end
+
+    -- The server moved this character itself, so the travel check starts over from there.
+    local function teleport(client, now, spot, look)
+        local char = client.player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not root then return "NO_CHARACTER" end
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.CFrame = CFrame.lookAt(spot, look)
+        client.last, client.at, client.budget = spot, now, 24
+        client.grace = now + 1.5
+        return "OK"
     end
 
     local function attach(player)
@@ -150,6 +186,7 @@ function Host.start()
             local c = {player = player, queryAt = 0}
             clients[player.UserId] = c
             c.removing = player.CharacterRemoving:Connect(function()
+                world:leaveArena(player.UserId)
                 world:resetRider(player.UserId, c.last, clock())
                 c.hum = nil
             end)
@@ -202,16 +239,21 @@ function Host.start()
                     end
                     if action == "AdminCommand" then
                         code = Admin.run(world, id, now, function(spot, look)
-                            local root = track(c, now) and player.Character:FindFirstChild("HumanoidRootPart")
-                            if not root then return "NO_CHARACTER" end
-                            root.AssemblyLinearVelocity = Vector3.zero
-                            root.CFrame = CFrame.lookAt(spot, look)
-                            c.last, c.at, c.budget = spot, now, 24
-                            return "OK"
+                            return track(c, now) and teleport(c, now, spot, look) or "NO_CHARACTER"
                         end, ...)
                         if code == "OK" then print("[Admin]", player.Name, ...) end
                     else
+                        local away = world.arenas[id] ~= nil
                         code, coinsEarned, foodEarned = world:command(id, action, now, position, ...)
+                        if code == "OK" and action == "EnterArena" then
+                            -- Come back to the same place afterwards.
+                            if not away then c.home = c.last end
+                            local center = world.arenas[id].center
+                            teleport(c, now, center + ArenaMap.Entry, center + Vector3.new(0, ArenaMap.Entry.Y, 0))
+                        elseif code == "OK" and action == "LeaveArena" then
+                            local spot = c.home or Vector3.new(0, 4, 14)
+                            teleport(c, now, spot + Vector3.new(0, 1, 0), spot + Vector3.new(0, 1, -10))
+                        end
                     end
                     if code == "OK" then
                         local session = world.players[id].Training
@@ -249,6 +291,7 @@ function Host.start()
             world:stepTraining(id, now, pos, "auto")
         end
         for _, stage in world.stages do world:stepBoss(stage, now, spots) end
+        for id, arena in world.arenas do world:stepBoss(arena, now, { [id] = spots[id] }) end
         if sent == world.revision then return end
         -- The same flush may contain a public change and several private ones.
         local previous = sent

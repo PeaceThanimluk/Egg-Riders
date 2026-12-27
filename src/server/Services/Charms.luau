@@ -30,15 +30,16 @@ function Charms.wear(player, tier)
     return "OK"
 end
 
--- roll(limit) is the world's own dice.
-function Charms.drop(player, stage, roll)
+-- roll(limit) is the world's own dice. loot (0..1) lowers the chance in private arenas.
+function Charms.drop(player, stage, roll, loot)
     local info = drops[stage]
-    if not info or roll(100) > info.Chance then return end
+    if not info or roll(100) > info.Chance * (loot or 1) then return end
     local ticket = roll(100)
     for _, row in info.Pool do
         ticket -= row[2]
         if ticket <= 0 then
             Charms.give(player, row[1], stage)
+            player.LastCharm.Arena = loot ~= nil
             return
         end
     end

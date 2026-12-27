@@ -243,6 +243,18 @@ function NetworkAdapter.EquipCharm(tier: number)
 	if ev then ev:FireServer(nextRequestId(), tier) end
 end
 
+function NetworkAdapter.Block()
+	local ev = getC2SEvent("Block")
+	if ev then ev:FireServer(nextRequestId()) end
+end
+function NetworkAdapter.EnterArena(stage: number, level: string)
+	local ev = getC2SEvent("EnterArena")
+	if ev then ev:FireServer(nextRequestId(), stage, level) end
+end
+function NetworkAdapter.LeaveArena()
+	local ev = getC2SEvent("LeaveArena")
+	if ev then ev:FireServer(nextRequestId()) end
+end
 function NetworkAdapter.CraftGear(pieceId: string)
 	local ev = getC2SEvent("CraftGear")
 	if ev then ev:FireServer(nextRequestId(), pieceId) end

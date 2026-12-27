@@ -1,5 +1,5 @@
 --!strict
--- v0.12.0 | ReplicatedStorage/Shared/Remotes (created by the server)
+-- v0.13.0 | ReplicatedStorage/Shared/Remotes (created by the server)
 -- All times are seconds on Workspace:GetServerTimeNow(), distances in studs.
 -- IDs are opaque. No Player, position, amount, damage or result supplied by clients.
 -- Free Stage 01 Forest egg, per species before the independent mutation roll:
@@ -40,10 +40,12 @@ export type PlayerData = {
     SamplesGranted: boolean?, IsAdmin: boolean?,
     Training: TrainingData?, Pets: {PetData}, MountedPetId: string?, HeldPetId: string?, CarriedEggId: string?,
     Charms: {{Rarity: string, Luck: number, Count: number, Worn: number}}, Luck: number, -- percent, from the one worn charm (Worn = 1)
-    LastCharm: {Id: number, Rarity: string, Luck: number, Stage: number}?, -- newest drop, Id grows by one
+    LastCharm: {Id: number, Rarity: string, Luck: number, Stage: number, Arena: boolean?}?, -- newest drop, Id grows by one
     Materials: {[string]: number}, -- boss parts by GearCatalog key
     Gear: {Owned: {[string]: number}, Worn: {[string]: string}}, -- piece id -> copies, rider slot -> piece id
-    LastLoot: {Id: number, Stage: number, Items: {{Key: string, Count: number}}}?, -- newest boss parts, Id grows by one
+    LastLoot: {Id: number, Stage: number, Arena: boolean, Items: {{Key: string, Count: number}}}?, -- newest boss parts, Id grows by one
+    BlockUntil: number?, -- server clock, guard is up until then
+    Arena: {Stage: number, Level: string, Center: Vector3, Boss: BossData}?, -- private fight, nil outside
     StunUntil: number?, -- server clock, ignored after this deadline
     StagesCleared: number, -- bosses beaten so far, opens the gate behind each one
     BossDamage: {number}, BossDamagePercent: {number}, Nest: NestData, -- damage indexed by stage
@@ -59,6 +61,7 @@ export type BossData = {
 }
 export type EggData = {
     WeightKg: number, -- field, dropped and carried eggs
+    Boss: boolean, -- true: caged until its boss is beaten, better odds. false: plain egg from a nest, free to take
     Id: string, Stage: number, Status: "Locked" | "Available" | "Carried" | "Dropped",
     Position: Vector3?, CarrierUserId: number?, PickupAt: number?,
 }
@@ -66,6 +69,7 @@ export type Rider = {
     BiteAt: number?, BiteTarget: Vector3?, PenIncome: {number}?, FaintAt: number?, -- mounted pet ran out of HP
     HeldSpecies: string?, HeldMutation: string?, PenPetIds: {string}?, PenDrops: {any}?,
     Gear: {[string]: string}?, PenHelms: {string}?, PenSaddles: {string}?, -- "" = none, aligned with PenPetIds
+    BlockUntil: number?, BlockedAt: number?, BlockPerfect: boolean?, -- BlockedAt: last boss hit taken on the guard
     MountHelm: string?, MountSaddle: string?, HeldHelm: string?, HeldSaddle: string?,
     UserId: number, PenId: string, Training: TrainingData?, MountMutation: string?, PenMutations: {string}?, MountSpecies: string?, PenSpecies: {string}, Nest: NestData,
 }
@@ -95,6 +99,9 @@ local C2S = table.freeze({
     CraftGear = "CraftGear", -- (requestId: string, pieceId: string) spend boss parts, a new rider piece fills an empty slot
     WearGear = "WearGear", -- (requestId: string, pieceId: string, on: boolean) rider piece on or off
     DressPet = "DressPet", -- (requestId: string, petId: string, pieceId: string, on: boolean) helm or saddle of one own pet
+    Block = "Block", -- (requestId: string) raise the guard for about a second
+    EnterArena = "EnterArena", -- (requestId: string, stage: number, level: "Easy" | "Normal" | "Hard") again after a win for a rematch
+    LeaveArena = "LeaveArena", -- (requestId: string) back to where the player came from
     HoldPet = "HoldPet",         -- (requestId: string, petId: string) lift own pet; a penned pet needs the owner in the pen
     PlaceHeld = "PlaceHeld",     -- (requestId: string, x10: number, z10: number) put the held pet down at that point of own pen
     StowPet = "StowPet",         -- (requestId: string) held pet back to the bag
@@ -107,7 +114,7 @@ local S2C = table.freeze({
     ActionResult = "ActionResult", -- (result: Result) caller only, codes in MAP_PLAN.md
 })
 local NetworkNames = {
-    Version = "0.12.0",
+    Version = "0.13.0",
     FolderName = "Remotes", -- sibling of NetworkNames
     Events = table.freeze({ ClientToServer = C2S, ServerToClient = S2C }),
     Functions = table.freeze({
