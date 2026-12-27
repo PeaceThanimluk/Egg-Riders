@@ -22,9 +22,9 @@ local HOLD_RESET_INFO = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDi
 local SHOW_START_SCALE = 0.85
 local HIDE_END_SCALE = 0.90
 
-local CARD_HEIGHT = 56
-local CARD_MIN_WIDTH = 152
-local CARD_MAX_WIDTH = 280
+local CARD_HEIGHT = 64
+local CARD_MIN_WIDTH = 166
+local CARD_MAX_WIDTH = 296
 local BILLBOARD_PAD_X = 24
 local BILLBOARD_PAD_Y = 20
 
@@ -205,17 +205,17 @@ local function updateEntryContent(entry: PromptEntry, inputType: Enum.ProximityP
 	entry.actionLabel.Visible = true
 
 	if hasObject then
-		entry.objectLabel.Position = UDim2.fromOffset(54, 6)
-		entry.objectLabel.Size = UDim2.new(1, -64, 0, 17)
-		entry.actionLabel.Position = UDim2.fromOffset(54, 22)
-		entry.actionLabel.Size = UDim2.new(1, -64, 0, 24)
+		entry.objectLabel.Position = UDim2.fromOffset(70, 9)
+		entry.objectLabel.Size = UDim2.new(1, -76, 0, 18)
+		entry.actionLabel.Position = UDim2.fromOffset(70, 27)
+		entry.actionLabel.Size = UDim2.new(1, -76, 0, 26)
 	else
-		entry.actionLabel.Position = UDim2.fromOffset(54, 0)
-		entry.actionLabel.Size = UDim2.new(1, -64, 1, -4)
+		entry.actionLabel.Position = UDim2.fromOffset(70, 0)
+		entry.actionLabel.Size = UDim2.new(1, -76, 1, -4)
 	end
 
 	local longest = math.max(#entry.actionLabel.Text, if hasObject then math.floor(#objectText * 0.8) else 0)
-	local cardWidth = math.clamp(68 + longest * 11, CARD_MIN_WIDTH, CARD_MAX_WIDTH)
+	local cardWidth = math.clamp(84 + longest * 11, CARD_MIN_WIDTH, CARD_MAX_WIDTH)
 	entry.canvas.Size = UDim2.fromOffset(cardWidth, CARD_HEIGHT)
 	entry.billboard.Size = UDim2.fromOffset(cardWidth + BILLBOARD_PAD_X, CARD_HEIGHT + BILLBOARD_PAD_Y)
 
@@ -272,94 +272,90 @@ local function createEntry(prompt: ProximityPrompt, inputType: Enum.ProximityPro
 	bb.Size = UDim2.fromOffset(CARD_MIN_WIDTH + BILLBOARD_PAD_X, CARD_HEIGHT + BILLBOARD_PAD_Y)
 	bb.Parent = gui
 
-	-- CanvasGroup lets one tween fade background, borders, icon, and text uniformly
+	-- CanvasGroup lets one tween fade shadow circle, keycap, and text uniformly (no card box)
 	local canvas = Instance.new("CanvasGroup")
 	canvas.Name = "Card"
 	canvas.AnchorPoint = Vector2.new(0.5, 0.5)
 	canvas.Position = UDim2.fromScale(0.5, 0.5)
 	canvas.Size = UDim2.fromOffset(CARD_MIN_WIDTH, CARD_HEIGHT)
-	canvas.BackgroundColor3 = Color3.fromRGB(24, 31, 46)
-	canvas.BackgroundTransparency = 0.08
+	canvas.BackgroundTransparency = 1
 	canvas.GroupTransparency = 1
 	canvas.BorderSizePixel = 0
 	canvas.Parent = bb
-	Instance.new("UICorner", canvas).CornerRadius = UDim.new(0, 12)
-
-	local cardGrad = Instance.new("UIGradient", canvas)
-	cardGrad.Rotation = 90
-	cardGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(40, 52, 76)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 26, 40)),
-	})
-
-	local cardStroke = Instance.new("UIStroke", canvas)
-	cardStroke.Color = Color3.fromRGB(10, 12, 18)
-	cardStroke.Thickness = 3
-	cardStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
 	local uiScale = Instance.new("UIScale", canvas)
 	uiScale.Scale = SHOW_START_SCALE
 
-	-- Keycap / Touch indicator badge on the left
+	-- Soft circular translucent shadow behind the keycap matching reference image
+	local shadowCircle = Instance.new("Frame")
+	shadowCircle.Name = "KeyShadow"
+	shadowCircle.AnchorPoint = Vector2.new(0, 0.5)
+	shadowCircle.Position = UDim2.new(0, 4, 0.5, 0)
+	shadowCircle.Size = UDim2.fromOffset(56, 56)
+	shadowCircle.BackgroundColor3 = Color3.fromRGB(115, 122, 125)
+	shadowCircle.BackgroundTransparency = 0.52
+	shadowCircle.BorderSizePixel = 0
+	shadowCircle.ZIndex = 2
+	shadowCircle.Parent = canvas
+	Instance.new("UICorner", shadowCircle).CornerRadius = UDim.new(1, 0)
+
+	-- Keycap / Touch indicator centered inside the circular shadow
 	local keyBadge = Instance.new("Frame")
 	keyBadge.Name = "KeyBadge"
-	keyBadge.AnchorPoint = Vector2.new(0, 0.5)
-	keyBadge.Position = UDim2.new(0, 9, 0.5, -1)
-	keyBadge.Size = UDim2.fromOffset(36, 36)
-	keyBadge.BackgroundColor3 = Color3.fromRGB(36, 48, 72)
+	keyBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+	keyBadge.Position = UDim2.fromScale(0.5, 0.5)
+	keyBadge.Size = UDim2.fromOffset(34, 34)
+	keyBadge.BackgroundTransparency = 1
 	keyBadge.BorderSizePixel = 0
 	keyBadge.ZIndex = 3
-	keyBadge.Parent = canvas
-	Instance.new("UICorner", keyBadge).CornerRadius = UDim.new(0, 9)
+	keyBadge.Parent = shadowCircle
+	Instance.new("UICorner", keyBadge).CornerRadius = UDim.new(0, 8)
 
 	local badgeStroke = Instance.new("UIStroke", keyBadge)
-	badgeStroke.Color = Color3.fromRGB(235, 244, 255)
-	badgeStroke.Thickness = 2.4
+	badgeStroke.Color = Color3.new(1, 1, 1)
+	badgeStroke.Thickness = 3
 	badgeStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
 	local keyLabel = Instance.new("TextLabel")
 	keyLabel.Name = "KeyText"
 	keyLabel.Size = UDim2.fromScale(1, 1)
 	keyLabel.BackgroundTransparency = 1
-	keyLabel.Font = Enum.Font.FredokaOne
+	keyLabel.Font = Enum.Font.GothamBold
 	keyLabel.Text = "E"
 	keyLabel.TextColor3 = Color3.new(1, 1, 1)
 	keyLabel.TextScaled = true
 	keyLabel.ZIndex = 4
 	keyLabel.Parent = keyBadge
 	local keyPad = Instance.new("UIPadding", keyLabel)
-	keyPad.PaddingTop = UDim.new(0, 4)
-	keyPad.PaddingBottom = UDim.new(0, 4)
-	keyPad.PaddingLeft = UDim.new(0, 3)
-	keyPad.PaddingRight = UDim.new(0, 3)
-	local keyStroke = Instance.new("UIStroke", keyLabel)
-	keyStroke.Color = Color3.fromRGB(12, 16, 26)
-	keyStroke.Thickness = 2
+	keyPad.PaddingTop = UDim.new(0, 6)
+	keyPad.PaddingBottom = UDim.new(0, 6)
+	keyPad.PaddingLeft = UDim.new(0, 5)
+	keyPad.PaddingRight = UDim.new(0, 5)
 
 	local touchIcon = buildTouchIcon(keyBadge)
 
-	-- Object name (smaller top line)
+	-- Object name (smaller light-gray top line with black outline)
 	local objectLabel = Instance.new("TextLabel")
 	objectLabel.Name = "ObjectText"
-	objectLabel.Position = UDim2.fromOffset(54, 6)
-	objectLabel.Size = UDim2.new(1, -64, 0, 17)
+	objectLabel.Position = UDim2.fromOffset(70, 9)
+	objectLabel.Size = UDim2.new(1, -76, 0, 18)
 	objectLabel.BackgroundTransparency = 1
 	objectLabel.Font = Enum.Font.FredokaOne
 	objectLabel.Text = ""
-	objectLabel.TextColor3 = Color3.fromRGB(186, 212, 240)
+	objectLabel.TextColor3 = Color3.fromRGB(190, 195, 200)
 	objectLabel.TextXAlignment = Enum.TextXAlignment.Left
 	objectLabel.TextScaled = true
 	objectLabel.ZIndex = 4
 	objectLabel.Parent = canvas
 	local objStroke = Instance.new("UIStroke", objectLabel)
-	objStroke.Color = Color3.fromRGB(10, 14, 22)
+	objStroke.Color = Color3.new(0, 0, 0)
 	objStroke.Thickness = 1.8
 
-	-- Action text (bold main line)
+	-- Action text (bold white main line with black outline)
 	local actionLabel = Instance.new("TextLabel")
 	actionLabel.Name = "ActionText"
-	actionLabel.Position = UDim2.fromOffset(54, 22)
-	actionLabel.Size = UDim2.new(1, -64, 0, 24)
+	actionLabel.Position = UDim2.fromOffset(70, 27)
+	actionLabel.Size = UDim2.new(1, -76, 0, 26)
 	actionLabel.BackgroundTransparency = 1
 	actionLabel.Font = Enum.Font.FredokaOne
 	actionLabel.Text = ""
@@ -369,15 +365,15 @@ local function createEntry(prompt: ProximityPrompt, inputType: Enum.ProximityPro
 	actionLabel.ZIndex = 4
 	actionLabel.Parent = canvas
 	local actStroke = Instance.new("UIStroke", actionLabel)
-	actStroke.Color = Color3.fromRGB(10, 14, 22)
+	actStroke.Color = Color3.new(0, 0, 0)
 	actStroke.Thickness = 2.4
 
-	-- Hold progress bar along bottom of card (shown when HoldDuration > 0)
+	-- Hold progress bar under the text (shown when HoldDuration > 0)
 	local holdTrack = Instance.new("Frame")
 	holdTrack.Name = "HoldTrack"
-	holdTrack.AnchorPoint = Vector2.new(0.5, 1)
-	holdTrack.Position = UDim2.new(0.5, 0, 1, -4)
-	holdTrack.Size = UDim2.new(1, -16, 0, 5)
+	holdTrack.AnchorPoint = Vector2.new(0, 1)
+	holdTrack.Position = UDim2.new(0, 70, 1, -2)
+	holdTrack.Size = UDim2.new(1, -78, 0, 5)
 	holdTrack.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
 	holdTrack.BorderSizePixel = 0
 	holdTrack.ClipsDescendants = true
