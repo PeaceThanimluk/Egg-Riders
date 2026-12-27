@@ -691,26 +691,38 @@ renderHotbar=function(forceBounceId: string?)
         local slot=Instance.new("TextButton")
         slot.Name="Slot_"..i
         slot.Size=U(70,70)
-        slot.BackgroundColor3=Color3.fromRGB(22,58,22)
-        slot.BackgroundTransparency=0.22
+        slot.BackgroundColor3=Color3.fromRGB(24,26,30)
+        slot.BackgroundTransparency=0.42
         slot.AutoButtonColor=false
         slot.Text=""
         slot.LayoutOrder=i
         slot.ZIndex=15
         slot.Parent=hotbarGroup
 
-        local corner=Instance.new("UICorner") corner.CornerRadius=UDim.new(0,12) corner.Parent=slot
+        local corner=Instance.new("UICorner") corner.CornerRadius=UDim.new(0,8) corner.Parent=slot
         local stroke=Instance.new("UIStroke")
-        stroke.Color=(isMounted or isHeld) and Color3.fromRGB(255,214,56) or isSelected and Color3.fromRGB(115,245,125) or Color3.fromRGB(14,32,14)
-        stroke.Thickness=isSelected and 3 or 2.2
+        stroke.Color=(isMounted or isHeld) and Color3.fromRGB(255,214,56) or Color3.new(1,1,1)
+        stroke.Thickness=2.5
+        stroke.Transparency=(isMounted or isHeld) and 0 or 1
+        stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
         stroke.Parent=slot
 
         -- 3D Pet Portrait centered
         icon(slot,"Pet:"..v.Species,5,8,60,false,v.Mutation)
 
-        -- Top-left slot number (1, 2, 3...)
-        local num=txt(slot,"Num",tostring(i),5,2,20,20,"white",true)
+        -- Top-left crisp white slot number (1, 2, 3...) matching Roblox hotbar style
+        local num=Instance.new("TextLabel")
+        num.Name="Num"
+        num.Position=U(6,4)
+        num.Size=U(18,18)
+        num.BackgroundTransparency=1
+        num.Font=Enum.Font.GothamBold
+        num.Text=tostring(i)
+        num.TextColor3=Color3.new(1,1,1)
+        num.TextXAlignment=Enum.TextXAlignment.Left
+        num.TextScaled=true
         num.ZIndex=17
+        num.Parent=slot
 
         -- Top-right emerald "$X/s"
         local inc=txt(slot,"Inc","$"..v.IncomePerSecond.."/s",20,2,46,18,"62FF62")
