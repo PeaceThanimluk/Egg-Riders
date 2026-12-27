@@ -461,8 +461,6 @@ for i,m in sideBarList do
     icon(f,m[2],11,0,58,true)
     txt(f,"Caption",name,2,50,76,23)
 end
-local guide=txt(hud,"Direction","",0,0,300,25,"FFEC74")
-guide.AnchorPoint=A(.5,.5) guide.Position=UDim2.fromScale(.5,.72)
 local function ride(pet)
     if not pet then return end
     if snap.Player.MountedPetId==pet.Id then net.DismountPet()
@@ -1013,17 +1011,6 @@ local function live()
     local dummyDist=dummyPos and dist(dummyPos) or math.huge
     if homeGuide and homeDist<=14 then homeGuide=false end
     if dummyGuide and (dummyDist<=15 or p.Training) then dummyGuide=false end
-    guide.Visible=homeGuide or dummyGuide or carrying or (holding and not inPen)
-    if guide.Visible then
-        local cam=workspace.CurrentCamera
-        local targetPos=(dummyGuide and dummyPos) or nest.Position
-        local targetDist=(dummyGuide and dummyDist) or homeDist
-        local targetName=dummyGuide and "Your Dummy" or p.PenId:gsub("_"," ")
-        local point=cam.CFrame:PointToObjectSpace(targetPos)
-        local angle=math.atan2(point.X,-point.Z)
-        local dir=math.abs(angle)<.35 and "Ahead" or math.abs(angle)>2.7 and "Behind" or angle<0 and "Left" or "Right"
-        guide.Text=targetName.."  •  "..dir.."  •  "..distance(targetDist)
-    end
     if modal then
         if lastKey~=modalKey() then render() end
         if modal=="Inventory" then panels.tick(body,p) end
@@ -1102,8 +1089,6 @@ layout=function()
     end
     settingsPanel.scale.Scale=math.min((w-22)/590,(h-20)/536,1.2)
     winScale.Scale=math.min((w-24)/600,(h-36)/392,1.16)
-    guide.Position=UDim2.new(.5,0,1,-math.floor(115*s)-10)
-    guide.Size=U(math.min(300*s,w-24),26*s)
     toast.Size=U(math.min(w-28,490*s),30*s)
     local toastY=top+math.ceil(16*s)
     if modal then
