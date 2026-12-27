@@ -220,10 +220,12 @@ breezeEmitter.Parent = moteAnchor
 
 -- 2C. Ultra-Soft Slanted God-Ray Sunbeams
 for i, gr in ipairs({
-	{ pos = Vector3.new(0.5, 0, -172), w0 = 6,  w1 = 18, col = Color3.fromRGB(255, 244, 198) },
-	{ pos = Vector3.new(-54, 0, -258), w0 = 7,  w1 = 20, col = Color3.fromRGB(214, 255, 236) },
-	{ pos = Vector3.new(55, 0, -266),  w0 = 6,  w1 = 18, col = Color3.fromRGB(168, 255, 224) },
-	{ pos = Vector3.new(0.5, 0, -309), w0 = 10, w1 = 28, col = Color3.fromRGB(255, 242, 194) },
+	{ pos = Vector3.new(0.5, 0, -172),   w0 = 6,  w1 = 18, col = Color3.fromRGB(255, 244, 198) },
+	{ pos = Vector3.new(-56, 0, -304),   w0 = 7,  w1 = 20, col = Color3.fromRGB(214, 255, 236) },
+	{ pos = Vector3.new(55, 0, -308),    w0 = 6,  w1 = 18, col = Color3.fromRGB(168, 255, 224) },
+	{ pos = Vector3.new(0.5, 0, -430.5), w0 = 10, w1 = 28, col = Color3.fromRGB(255, 242, 194) },
+	{ pos = Vector3.new(-56, 0, -555),   w0 = 7,  w1 = 20, col = Color3.fromRGB(196, 255, 234) },
+	{ pos = Vector3.new(56, 0, -560),    w0 = 6,  w1 = 18, col = Color3.fromRGB(255, 238, 188) },
 }) do
 	local holder = Instance.new("Part")
 	holder.Name = "GodRay_" .. i
@@ -258,17 +260,19 @@ for i, gr in ipairs({
 	})
 end
 
--- 2D. Animated 3D Wing-Flapping Meadow Butterflies (8) & High-Altitude Soaring Birds (5)
+-- 2D. Animated 3D Wing-Flapping Meadow Butterflies (10) & High-Altitude Soaring Birds (6)
 local butterflies = {}
 for i, sp in ipairs({
 	{ center = Vector3.new(-14, 5.2, -162), rx = 12, rz = 9,  speed = 0.65, phase = 0.0, col = Color3.fromRGB(255, 218, 62) },
 	{ center = Vector3.new( 18, 4.8, -168), rx = 11, rz = 8,  speed = 0.72, phase = 2.1, col = Color3.fromRGB(108, 224, 255) },
-	{ center = Vector3.new(-54, 4.2, -256), rx = 10, rz = 10, speed = 0.78, phase = 1.2, col = Color3.fromRGB(255, 138, 198) },
-	{ center = Vector3.new(-48, 5.6, -264), rx = 8,  rz = 12, speed = 0.62, phase = 3.8, col = Color3.fromRGB(132, 255, 196) },
-	{ center = Vector3.new( 46, 5.4, -252), rx = 11, rz = 9,  speed = 0.68, phase = 4.5, col = Color3.fromRGB(255, 232, 96) },
+	{ center = Vector3.new(-54, 4.2, -302), rx = 10, rz = 10, speed = 0.78, phase = 1.2, col = Color3.fromRGB(255, 138, 198) },
+	{ center = Vector3.new(-48, 5.6, -310), rx = 8,  rz = 12, speed = 0.62, phase = 3.8, col = Color3.fromRGB(132, 255, 196) },
+	{ center = Vector3.new( 48, 5.4, -306), rx = 11, rz = 9,  speed = 0.68, phase = 4.5, col = Color3.fromRGB(255, 232, 96) },
 	{ center = Vector3.new(  0, 5.0,  -28), rx = 18, rz = 16, speed = 0.55, phase = 0.9, col = Color3.fromRGB(255, 168, 88) },
-	{ center = Vector3.new(-22, 5.2, -238), rx = 14, rz = 11, speed = 0.70, phase = 2.9, col = Color3.fromRGB(142, 236, 255) },
-	{ center = Vector3.new( 26, 4.9, -242), rx = 13, rz = 10, speed = 0.64, phase = 5.2, col = Color3.fromRGB(255, 148, 186) },
+	{ center = Vector3.new(-24, 5.2, -242), rx = 14, rz = 11, speed = 0.70, phase = 2.9, col = Color3.fromRGB(142, 236, 255) },
+	{ center = Vector3.new( 26, 4.9, -248), rx = 13, rz = 10, speed = 0.64, phase = 5.2, col = Color3.fromRGB(255, 148, 186) },
+	{ center = Vector3.new(-46, 5.4, -552), rx = 12, rz = 11, speed = 0.68, phase = 1.7, col = Color3.fromRGB(122, 255, 218) },
+	{ center = Vector3.new( 44, 5.1, -558), rx = 12, rz = 10, speed = 0.66, phase = 4.1, col = Color3.fromRGB(255, 214, 96) },
 }) do
 	local bm = Instance.new("Model")
 	bm.Name = "Butterfly_" .. i
@@ -293,11 +297,12 @@ end
 
 local birds = {}
 for i, sp in ipairs({
-	{ center = Vector3.new(-15, 68, -220), r = 68, speed = 0.22, phase = 0.0, alt = 6 },
-	{ center = Vector3.new( 15, 74, -270), r = 74, speed = 0.19, phase = 1.8, alt = 5 },
+	{ center = Vector3.new(-15, 68, -260), r = 68, speed = 0.22, phase = 0.0, alt = 6 },
+	{ center = Vector3.new( 15, 74, -410), r = 74, speed = 0.19, phase = 1.8, alt = 5 },
 	{ center = Vector3.new(  0, 62, -110), r = 64, speed = 0.24, phase = 3.2, alt = 4 },
-	{ center = Vector3.new(-25, 80, -320), r = 82, speed = 0.17, phase = 4.6, alt = 7 },
-	{ center = Vector3.new( 20, 66, -180), r = 56, speed = 0.26, phase = 5.4, alt = 5 },
+	{ center = Vector3.new(-25, 80, -560), r = 82, speed = 0.17, phase = 4.6, alt = 7 },
+	{ center = Vector3.new( 20, 66, -340), r = 56, speed = 0.26, phase = 5.4, alt = 5 },
+	{ center = Vector3.new( 10, 76, -630), r = 72, speed = 0.20, phase = 2.7, alt = 6 },
 }) do
 	local m = Instance.new("Model")
 	m.Name = "SkyBird_" .. i

@@ -11,15 +11,28 @@ local function near(a, b, radius)
     return a ~= nil and b ~= nil and (a - b).Magnitude <= radius
 end
 
-local forestOffsets = {
+local nestOffsets = {
     Vector3.new(-15,0,22), Vector3.new(15,0,22), Vector3.new(-27,0,0),
     Vector3.new(27,0,0), Vector3.new(-15,0,-22), Vector3.new(15,0,-22),
 }
+local function resolveStageSites(stageIndex, sites)
+    if type(sites) ~= "table" then return nil end
+    local perStage = sites[stageIndex]
+    if type(perStage) == "table" then return perStage end
+    if stageIndex == 1 then
+        for _, v in sites do
+            if typeof(v) == "Vector3" then return sites end
+        end
+    end
+    return nil
+end
+
 function EggService.initStage(st, sites)
     st.eggs, st.sites, st.expiry, st.refill, st.serial = {}, {}, {}, {}, 0
-    if st.index == 1 then
-        for i, offset in forestOffsets do
-            st.sites[i] = (sites and sites[i]) or st.center + offset
+    local authored = resolveStageSites(st.index, sites)
+    if st.index == 1 or st.index == 2 then
+        for i, offset in nestOffsets do
+            st.sites[i] = (authored and authored[i]) or st.center + offset
         end
     else
         st.sites[1] = st.center + Vector3.new(0,1,-9)
@@ -33,15 +46,17 @@ local function sizeEgg(egg)
 end
 
 -- Each site has one live egg at most, including while it is carried or stolen.
-local function refillForest(world, st, now)
+local function refillStage(world, st, now)
     if not st.closeAt or now >= st.closeAt then return end
     for slot, position in st.sites do
         if not st.eggs[slot] and now >= (st.refill[slot] or 0) then
             st.serial += 1
-            local kind = Pets.forestEgg(world.roll(100))
+            local isForest = (st.index == 1)
+            local kind = isForest and Pets.forestEgg(world.roll(100)) or nil
+            local prefix = isForest and "forest_" or string.format("stage%02d_", st.index)
             st.eggs[slot] = {
-                Id = "forest_" .. st.serial, Stage = 1, SlotIndex = slot,
-                Position = position, EggType = kind, EggOdds = Pets.eggOdds(kind),
+                Id = prefix .. st.serial, Stage = st.index, SlotIndex = slot,
+                Position = position, EggType = kind, EggOdds = kind and Pets.eggOdds(kind) or nil,
                 WeightKg = world:rollWeight(), Status = "Available",
             }
             sizeEgg(st.eggs[slot])
@@ -51,8 +66,8 @@ local function refillForest(world, st, now)
     end
 end
 
--- Forest keeps the original slot reserved through steals. Stage 2 retains its
--- independent carrier list so its boss timer can reset while an egg is in transit.
+-- Multi-nest arenas (Stage 1 Forest & Stage 2 Desert) keep each slot reserved through carries/steals
+-- and spawn all 6 nest eggs when their boss is defeated.
 function EggService.resetField(world, st)
     st.closeAt = nil
     table.clear(st.refill)
@@ -61,7 +76,7 @@ function EggService.resetField(world, st)
             st.eggs[slot], st.expiry[slot] = nil, nil
         end
     end
-    if st.index ~= 1 then
+    if st.index ~= 1 and st.index ~= 2 then
         st.eggs[1] = {
             Id = string.format("stage%02d_%d", st.index, st.round), Stage = st.index,
             Status = "Locked", WeightKg = world:rollWeight(), Position = st.sites[1],
@@ -71,9 +86,9 @@ function EggService.resetField(world, st)
 end
 
 function EggService.openField(world, st, now)
-    if st.index == 1 then
+    if st.index == 1 or st.index == 2 then
         st.closeAt = now + Config.IdleEggSeconds
-        refillForest(world, st, now)
+        refillStage(world, st, now)
     else
         st.boss.RespawnAt = now + BossData.RespawnSeconds
         st.eggs[1].Status = "Available"
@@ -166,7 +181,7 @@ function EggService.checkExpiry(world, st, now)
         st.closeAt = nil
         world:markChanged()
     elseif st.closeAt then
-        refillForest(world, st, now)
+        refillStage(world, st, now)
     end
 end
 

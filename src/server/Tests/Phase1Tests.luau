@@ -935,16 +935,24 @@ function cases.stageTwoGate()
     assert(cmd(1,20,"AttackBoss",2,1) == "OK" and w.stages[2].boss.HP == 1)
     assert(cmd(1,21,"AttackBoss",2,1) == "OK" and w.stages[2].boss.CageOpen and w.players[1].StagesCleared == 2)
     assert(w.players[1].Food == 4 and w.stages[1].eggs[1].Status == "Available")
+    for slot = 1, 6 do
+        assert(w.stages[2].eggs[slot] and w.stages[2].eggs[slot].Status == "Available" and w.stages[2].eggs[slot].SlotIndex == slot)
+    end
     assert(w.stages[2].eggs[1].BaseDiameter>0 and w.stages[2].eggs[1].ShellFraction>0)
     pos[1] = w.stages[2].eggs[1].Position
     assert(cmd(1,22,"PickUpEgg","stage02_1") == "OK" and w.stages[1].eggs[1].Status == "Available")
     assert(w:deposit(1,23,w.players[1].Nest.Position,"stage02_1") == "OK")
     assert(w.players[1].Nest.Eggs[1].Stage == 2 and w.players[1].Nest.Eggs[1].WeightKg >= 10)
-    assert(w.stages[2].boss.RespawnAt == 21+BossData.RespawnSeconds and not w.stages[1].boss.RespawnAt)
+    -- Stage 2 now follows the same 6-nest refill & close/respawn lifecycle as Stage 1
+    assert(not w.stages[2].boss.RespawnAt and w.stages[2].closeAt == 21 + Config.IdleEggSeconds)
+    w:advance(22 + Config.ForestRefillSeconds)
+    assert(w.stages[2].eggs[1] and w.stages[2].eggs[1].Id == "stage02_7" and w.stages[2].eggs[1].Status == "Available")
     w:advance(23+Config.HatchSeconds)
     assert(cmd(1,23+Config.HatchSeconds,"HatchEgg","stage02_1") == "OK")
     local pet = w.players[1].Pets[2]
     assert(pet.Species == "FrostFang" and pet.Odds == 20 and pet.OriginStage == 2)
+    w:advance(21 + Config.IdleEggSeconds)
+    assert(not w.stages[2].boss.CageOpen and w.stages[2].boss.RespawnAt == 21 + Config.IdleEggSeconds + BossData.RespawnSeconds)
 end
 
 function cases.holdAndPlace()
@@ -1096,23 +1104,28 @@ end
 
 function cases.stageTwoCarryAcrossRounds()
     local pen = {Id="Pen_01", Position=V(0,0,100)}
-    local w = Game.new({pen}, {V(0,0,0), V(0,0,-160)}, function(n) return n end, function() return .5 end)
+    local s2Sites = {[1]=V(-14.5,0,-138.5), [6]=V(15.5,0,-181.5)}
+    local w = Game.new({pen}, {V(0,0,0), V(0,0,-160)}, function(n) return n end, function() return .5 end, {[2]=s2Sites})
     local p = joinWithPet(w,1,0)
     local stage = w.stages[2]
+    assert(not next(stage.eggs))
+    w:reward(stage,1)
+    assert(stage.eggs[1].Position == s2Sites[1] and stage.eggs[6].Position == s2Sites[6])
     local egg = stage.eggs[1]
     local pos = egg.Position
     local function at() return pos end
     assert(w:command(1,"MountPet",0,at,"pet_1")=="OK")
-    w:reward(stage,1)
     assert(w:command(1,"PickUpEgg",2,at,egg.Id)=="OK")
-    w:advance(1+BossData.RespawnSeconds)
-    assert(stage.boss.Round==2 and stage.eggs[1].Id~=egg.Id and stage.eggs[1].Status=="Locked")
-    local snap=w:snapshot(1,14)
-    assert(#snap.Eggs==2 and p.CarriedEggId==egg.Id and not egg.EggType)
+    -- Carrying across arena close & boss respawn preserves the carried egg
+    w:advance(1 + Config.IdleEggSeconds + BossData.RespawnSeconds)
+    assert(stage.boss.Round==2 and p.CarriedEggId==egg.Id and not egg.EggType)
+    local snap=w:snapshot(1, 1 + Config.IdleEggSeconds + BossData.RespawnSeconds)
+    assert(#snap.Eggs==1 and snap.Eggs[1].Id==egg.Id and snap.Eggs[1].Status=="Carried")
     pos=pen.Position
-    assert(w:command(1,"PlaceEgg",15,at,egg.Id)=="OK")
-    assert(#w:snapshot(1,15).Eggs==1 and p.Nest.Eggs[1].WeightKg==25)
-    assert(w:command(1,"HatchEgg",30,at,egg.Id)=="OK")
+    local placeTime = 2 + Config.IdleEggSeconds + BossData.RespawnSeconds
+    assert(w:command(1,"PlaceEgg",placeTime,at,egg.Id)=="OK")
+    assert(#w:snapshot(1,placeTime).Eggs==0 and p.Nest.Eggs[1].WeightKg==25)
+    assert(w:command(1,"HatchEgg",placeTime + Config.HatchSeconds,at,egg.Id)=="OK")
     assert(p.Pets[2].Species=="FrostFang" and not p.Pets[2].EggType and p.Pets[2].Odds==20)
 end
 

@@ -141,8 +141,8 @@ type SiteBaseOrig = {
 local stageVisuals: { [number]: StageVisual } = {}
 local fieldEggs: { [string]: FieldEggVisual } = {}
 local forestSiteOrig: { [Instance]: SiteBaseOrig } = setmetatable({} :: any, { __mode = "k" })
-local fallbackSiteNests: { [number]: { model: Model, origBounds: Vector3, appliedFactor: number, pos: Vector3 } } = {}
-local cachedEggSitesFolder: Instance? = nil
+local fallbackSiteNests: { [string]: { model: Model, origBounds: Vector3, appliedFactor: number, pos: Vector3 } } = {}
+local cachedEggSitesFolders: { [number]: Instance } = {}
 
 local function eggDisplayInfo(stage: number, eggType: string?): (string, Color3)
 	local meta = eggType and ModelFactory.EGG_META[eggType]
@@ -150,19 +150,31 @@ local function eggDisplayInfo(stage: number, eggType: string?): (string, Color3)
 		return meta.label, meta.color
 	end
 	if stage == 2 then
-		return "Stage 02 Egg", Color3.fromRGB(168, 226, 255)
+		return "Desert Egg", Color3.fromRGB(255, 224, 108)
 	end
 	return "Egg", Color3.new(1, 1, 1)
 end
 
-local function getEggSpawnSitesFolder(): Instance?
-	if cachedEggSitesFolder and cachedEggSitesFolder.Parent then
-		return cachedEggSitesFolder
+local STAGE_DECOR_NAMES: { [number]: string } = {
+	[1] = "ForestDecor",
+	[2] = "DesertDecor",
+}
+
+local function getEggSpawnSitesFolder(stage: number): Instance?
+	local cached = cachedEggSitesFolders[stage]
+	if cached and cached.Parent then
+		return cached
+	end
+	local decorName = STAGE_DECOR_NAMES[stage]
+	if not decorName then
+		return nil
 	end
 	local map = Workspace:FindFirstChild("Map")
-	local decor = map and map:FindFirstChild("ForestDecor")
+	local decor = map and map:FindFirstChild(decorName)
 	local sites = decor and decor:FindFirstChild("EggSpawnSites")
-	cachedEggSitesFolder = sites
+	if sites then
+		cachedEggSitesFolders[stage] = sites
+	end
 	return sites
 end
 
@@ -173,24 +185,28 @@ local function resolveSiteTarget(child: Instance): Instance?
 	return child:FindFirstChildOfClass("Model") or child:FindFirstChildWhichIsA("BasePart")
 end
 
-local function getForestSiteBySlot(slotIndex: number): Instance?
-	local folder = getEggSpawnSitesFolder()
+local function getStageSiteBySlot(stage: number, slotIndex: number): (Instance?, number)
+	local folder = getEggSpawnSitesFolder(stage)
 	if not folder then
-		return nil
+		return nil, 0.45
 	end
 	local fallbackMatch: Instance? = nil
+	local fallbackSeatY = 0.45
 	for _, child in ipairs(folder:GetChildren()) do
+		local seatY = child:GetAttribute("SeatY")
+		local resolvedSeatY = if type(seatY) == "number" then seatY else 0.45
 		if child:GetAttribute("SlotIndex") == slotIndex then
-			return resolveSiteTarget(child)
+			return resolveSiteTarget(child), resolvedSeatY
 		end
 		if not fallbackMatch then
 			local num = tonumber(child.Name:match("(%d+)$"))
 			if num == slotIndex then
 				fallbackMatch = resolveSiteTarget(child)
+				fallbackSeatY = resolvedSeatY
 			end
 		end
 	end
-	return fallbackMatch
+	return fallbackMatch, fallbackSeatY
 end
 
 local function ensureSiteOrig(target: Instance): SiteBaseOrig?
@@ -284,10 +300,12 @@ local function raycastSolidOverhead(origin: Vector3, maxDist: number): RaycastRe
 end
 
 local function guardRingCenterTop(stage: number, fallback: Vector3): Vector3
-	if stage == 1 then
+	local decorName = STAGE_DECOR_NAMES[stage]
+	local encName = if stage == 1 then "ForestBossEnclosure" elseif stage == 2 then "DesertBossEnclosure" else nil
+	if decorName and encName then
 		local map = Workspace:FindFirstChild("Map")
-		local decor = map and map:FindFirstChild("ForestDecor")
-		local enc = decor and decor:FindFirstChild("ForestBossEnclosure")
+		local decor = map and map:FindFirstChild(decorName)
+		local enc = decor and decor:FindFirstChild(encName)
 		local ring = enc and enc:FindFirstChild("BossGuardRing")
 		if ring and ring:IsA("Model") then
 			local cf, sz = ring:GetBoundingBox()
@@ -1600,13 +1618,13 @@ function WorldVisuals.Sync(snapshot: any)
 			end
 		end
 
-		-- Stage 01 uses the 6 permanent woven nests in Workspace.Map.ForestDecor.EggSpawnSites (and per-SlotIndex fallbacks);
-		-- only show legacy single FieldNest for Stage 02+ (or Stage 01 fallback if an unslotted site egg spawns at boss.Position - 9Z)
-		local useLegacyNest = (stage ~= 1)
+		-- Stage 01 (Forest) & Stage 02 (Desert) use their 6 permanent authored nests in EggSpawnSites (and per-SlotIndex fallbacks);
+		-- only show legacy single FieldNest for stages without 6 authored nests (or if an unslotted site egg spawns at boss.Position - 9Z)
+		local useLegacyNest = (stage ~= 1 and stage ~= 2)
 		local site = boss.Position + Vector3.new(0, 0, -9)
-		if stage == 1 then
+		if stage == 1 or stage == 2 then
 			for _, e in ipairs(snapshot.Eggs or {}) do
-				if e.Stage == 1
+				if e.Stage == stage
 					and e.SlotIndex == nil
 					and (e.Status == "Available" or e.Status == "Locked")
 					and e.Position
@@ -2088,8 +2106,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 
 	-- Index eggs currently sitting on their spawn sites (Available / Locked only) & pick closest eligible pickup egg
-	local forestSiteEggs: { [number]: any } = {}
-	local stage2SiteEgg: any = nil
+	local slottedSiteEggs: { [number]: { [number]: any } } = { [1] = {}, [2] = {} }
+	local stage2LegacySiteEgg: any = nil
 	local closestInRangeId: string? = nil
 	local closestInRangeDist = math.huge
 	local closestAnyId: string? = nil
@@ -2097,10 +2115,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 	for _, egg in ipairs(latestSnapshot.Eggs) do
 		local eStage = egg.Stage or 1
 		if (egg.Status == "Available" or egg.Status == "Locked") and egg.Position ~= nil then
-			if eStage == 1 and egg.SlotIndex ~= nil then
-				forestSiteEggs[egg.SlotIndex] = egg
+			if (eStage == 1 or eStage == 2) and egg.SlotIndex ~= nil then
+				slottedSiteEggs[eStage][egg.SlotIndex] = egg
 			elseif eStage == 2 then
-				stage2SiteEgg = egg
+				stage2LegacySiteEgg = egg
 			end
 		end
 		if (egg.Status == "Available" or egg.Status == "Dropped")
@@ -2139,57 +2157,60 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 	local chosenPickupId = closestInRangeId or closestAnyId
 
-	-- Scale the 6 Forest authored EggSpawnSites (or fallback FieldNests if a map site is missing), never under a carrier
-	local siteInfoBySlot: { [number]: { bottomY: number, baseFactor: number } } = {}
-	local activeFallbackSlots: { [number]: boolean } = {}
-	for slotIndex = 1, 6 do
-		local siteEgg = forestSiteEggs[slotIndex]
-		local siteTarget = getForestSiteBySlot(slotIndex)
-		if siteTarget then
-			local orig = ensureSiteOrig(siteTarget)
-			if orig then
-				local factor = if siteEgg then EggWeight.baseScale(siteEgg.WeightKg or 1, orig.origBounds) else 1
-				local updated = applySiteBaseScale(siteTarget, factor)
-				if updated then
-					siteInfoBySlot[slotIndex] = { bottomY = updated.bottomY, baseFactor = updated.appliedFactor }
+	-- Scale the 6 authored EggSpawnSites for BOTH Stage 01 (Forest) & Stage 02 (Desert), never under a carrier
+	local siteInfoByStageSlot: { [number]: { [number]: { bottomY: number, baseFactor: number, seatY: number } } } = { [1] = {}, [2] = {} }
+	local activeFallbackKeys: { [string]: boolean } = {}
+	for stageIdx = 1, 2 do
+		for slotIndex = 1, 6 do
+			local siteEgg = slottedSiteEggs[stageIdx][slotIndex]
+			local siteTarget, seatY = getStageSiteBySlot(stageIdx, slotIndex)
+			if siteTarget then
+				local orig = ensureSiteOrig(siteTarget)
+				if orig then
+					local factor = if siteEgg then EggWeight.baseScale(siteEgg.WeightKg or 1, orig.origBounds) else 1
+					local updated = applySiteBaseScale(siteTarget, factor)
+					if updated then
+						siteInfoByStageSlot[stageIdx][slotIndex] = { bottomY = updated.bottomY, baseFactor = updated.appliedFactor, seatY = seatY }
+					end
 				end
+			elseif siteEgg and siteEgg.Position then
+				local fbKey = tostring(stageIdx) .. "_" .. tostring(slotIndex)
+				activeFallbackKeys[fbKey] = true
+				local fb = fallbackSiteNests[fbKey]
+				if not fb then
+					local m = FieldNest.build(stageIdx)
+					local _, ob = m:GetBoundingBox()
+					m.Parent = container
+					fb = { model = m, origBounds = ob, appliedFactor = 1, pos = Vector3.new(siteEgg.Position.X, 0, siteEgg.Position.Z) }
+					fallbackSiteNests[fbKey] = fb
+				end
+				local factor = EggWeight.baseScale(siteEgg.WeightKg or 1, fb.origBounds)
+				if factor <= 0 then factor = 1 end
+				local groundSite = Vector3.new(siteEgg.Position.X, 0, siteEgg.Position.Z)
+				if math.abs(fb.appliedFactor - factor) > 0.002 or (fb.pos - groundSite).Magnitude > 0.1 then
+					fb.appliedFactor = factor
+					fb.pos = groundSite
+					fb.model:ScaleTo(factor)
+					fb.model:PivotTo(CFrame.new(groundSite))
+				end
+				siteInfoByStageSlot[stageIdx][slotIndex] = { bottomY = 0, baseFactor = fb.appliedFactor, seatY = 0.45 }
 			end
-		elseif siteEgg and siteEgg.Position then
-			activeFallbackSlots[slotIndex] = true
-			local fb = fallbackSiteNests[slotIndex]
-			if not fb then
-				local m = FieldNest.build(1)
-				local _, ob = m:GetBoundingBox()
-				m.Parent = container
-				fb = { model = m, origBounds = ob, appliedFactor = 1, pos = Vector3.new(siteEgg.Position.X, 0, siteEgg.Position.Z) }
-				fallbackSiteNests[slotIndex] = fb
-			end
-			local factor = EggWeight.baseScale(siteEgg.WeightKg or 1, fb.origBounds)
-			if factor <= 0 then factor = 1 end
-			local groundSite = Vector3.new(siteEgg.Position.X, 0, siteEgg.Position.Z)
-			if math.abs(fb.appliedFactor - factor) > 0.002 or (fb.pos - groundSite).Magnitude > 0.1 then
-				fb.appliedFactor = factor
-				fb.pos = groundSite
-				fb.model:ScaleTo(factor)
-				fb.model:PivotTo(CFrame.new(groundSite))
-			end
-			siteInfoBySlot[slotIndex] = { bottomY = 0, baseFactor = fb.appliedFactor }
 		end
 	end
-	for slotIndex, fb in pairs(fallbackSiteNests) do
-		if not activeFallbackSlots[slotIndex] then
+	for fbKey, fb in pairs(fallbackSiteNests) do
+		if not activeFallbackKeys[fbKey] then
 			fb.model:Destroy()
-			fallbackSiteNests[slotIndex] = nil
+			fallbackSiteNests[fbKey] = nil
 		end
 	end
 
-	-- Scale Stage 02 FieldNest at its site only (never under carrier/dropped)
+	-- Scale legacy Stage 02 FieldNest only if an unslotted egg uses it
 	local s2Stage = stageVisuals[2]
 	if s2Stage and s2Stage.nest.Parent then
-		local s2Factor = if stage2SiteEgg then EggWeight.baseScale(stage2SiteEgg.WeightKg or 1, s2Stage.nestOrigBounds) else 1
+		local s2Factor = if stage2LegacySiteEgg then EggWeight.baseScale(stage2LegacySiteEgg.WeightKg or 1, s2Stage.nestOrigBounds) else 1
 		if s2Factor <= 0 then s2Factor = 1 end
-		local s2Site = if stage2SiteEgg and stage2SiteEgg.Position
-			then Vector3.new(stage2SiteEgg.Position.X, 0, stage2SiteEgg.Position.Z)
+		local s2Site = if stage2LegacySiteEgg and stage2LegacySiteEgg.Position
+			then Vector3.new(stage2LegacySiteEgg.Position.X, 0, stage2LegacySiteEgg.Position.Z)
 			else Vector3.new(s2Stage.pos.X, 0, s2Stage.pos.Z - 9)
 		if math.abs(s2Stage.nestAppliedScale - s2Factor) > 0.002 or (s2Stage.nest:GetPivot().Position - s2Site).Magnitude > 0.1 then
 			s2Stage.nestAppliedScale = s2Factor
@@ -2274,10 +2295,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 				at = CFrame.new(egg.Position.X, dropY + fe.bottomOffset * fe.factor + 0.35 + math.sin(t * 3) * 0.22, egg.Position.Z) * CFrame.Angles(0, t * 1.1, 0)
 			else
 				local raised = if egg.Status == "Available" then 0.35 + 0.14 * math.sin(t * 3) else 0
-				local siteInfo = if stage == 1 and egg.SlotIndex then siteInfoBySlot[egg.SlotIndex] else nil
+				local stageSitesInfo = siteInfoByStageSlot[stage]
+				local siteInfo = if stageSitesInfo and egg.SlotIndex then stageSitesInfo[egg.SlotIndex] else nil
 				local baseGroundY = if siteInfo then siteInfo.bottomY else 0
 				local baseFactor = if siteInfo then siteInfo.baseFactor elseif stage == 2 and s2Stage then s2Stage.nestAppliedScale else 1
-				local nestBedY = baseGroundY + 0.45 * baseFactor
+				local seatY = if siteInfo then siteInfo.seatY else 0.45
+				local nestBedY = baseGroundY + seatY * baseFactor
 				at = CFrame.new(egg.Position.X, nestBedY + fe.bottomOffset * fe.factor + raised, egg.Position.Z) * CFrame.Angles(0, t * 0.62, 0)
 			end
 		end

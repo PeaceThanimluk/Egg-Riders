@@ -86,7 +86,7 @@ function BossService.spawnBoss(world, st)
     st.strike, st.nextStrike, st.restUntil = nil, 0, 0
     st.skillCooldowns, st.lastAttack = {}, nil
     BossCombat.totalSkills(st.tuning)
-    local start = st.index == 1 and st.center or st.center + Vector3.new(0, 0, 6)
+    local start = (st.index == 1 or st.index == 2) and st.center or st.center + Vector3.new(0, 0, 6)
     st.boss = {
         -- Position is the arena centre (cage, guides). Path is where the body walks, see Shared.BossPath.
         Path = { From = start, To = start, StartAt = 0, EndAt = 0 },
@@ -137,7 +137,7 @@ function BossService.stepBoss(world, st, now, spots)
         local angle, radius = math.rad(world.roll(360)), BossData.Movement.Roam * math.sqrt(world.roll(100) / 100)
         local to = st.center + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
         local length = (to - at).Magnitude
-        if length >= 6 and (st.index == 1 or clear(at, to, cage, BossData.Movement.CageKeepOut)) then
+        if length >= 6 and (st.index == 1 or st.index == 2 or clear(at, to, cage, BossData.Movement.CageKeepOut)) then
             boss.Path = { From = at, To = to, StartAt = now, EndAt = now + length / BossData.Movement.Pace }
             st.restUntil = boss.Path.EndAt + .6 + world.roll(100) / 50
             world:markChanged()
