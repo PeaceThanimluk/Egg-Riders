@@ -277,7 +277,7 @@ local function buildPenPetBillboard(root: BasePart, rarity: string, species: str
 	bb.Adornee = root
 	bb.AlwaysOnTop = true
 	bb.StudsOffset = Vector3.new(0, 4.4, 0)
-	bb.Size = UDim2.fromScale(6.4, 3.3)
+	bb.Size = UDim2.fromScale(6.8, 3.8)
 	bb.MaxDistance = 55
 	bb.Parent = root
 
@@ -292,7 +292,7 @@ local function buildPenPetBillboard(root: BasePart, rarity: string, species: str
 	local rarityLabel = Instance.new("TextLabel")
 	rarityLabel.Name = "RarityLabel"
 	rarityLabel.LayoutOrder = 1
-	rarityLabel.Size = UDim2.new(1, 0, 0.33, 0)
+	rarityLabel.Size = UDim2.new(1, 0, 0.42, 0)
 	rarityLabel.BackgroundTransparency = 1
 	rarityLabel.Font = Enum.Font.FredokaOne
 	rarityLabel.Text = rarity
@@ -311,7 +311,7 @@ local function buildPenPetBillboard(root: BasePart, rarity: string, species: str
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Name = "PetNameLabel"
 	nameLabel.LayoutOrder = 2
-	nameLabel.Size = UDim2.new(1, 0, 0.33, 0)
+	nameLabel.Size = UDim2.new(1, 0, 0.29, 0)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.Font = Enum.Font.FredokaOne
 	nameLabel.Text = formatSpeciesName(species)
@@ -327,7 +327,7 @@ local function buildPenPetBillboard(root: BasePart, rarity: string, species: str
 	local incomeLabel = Instance.new("TextLabel")
 	incomeLabel.Name = "IncomeLabel"
 	incomeLabel.LayoutOrder = 3
-	incomeLabel.Size = UDim2.new(1, 0, 0.34, 0)
+	incomeLabel.Size = UDim2.new(1, 0, 0.29, 0)
 	incomeLabel.BackgroundTransparency = 1
 	incomeLabel.Font = Enum.Font.FredokaOne
 	incomeLabel.Text = "$" .. UITheme.FormatNumber(rate) .. "/s"
@@ -463,9 +463,9 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	pickUpBB.Name = "PickUpBillboard"
 	pickUpBB.Adornee = core
 	pickUpBB.AlwaysOnTop = true
-	pickUpBB.StudsOffset = Vector3.new(0, 6.1, 0)
-	pickUpBB.Size = UDim2.fromScale(7.5, 2.6)
-	pickUpBB.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
+	pickUpBB.StudsOffset = Vector3.new(0, 8.5, 0)
+	pickUpBB.Size = UDim2.fromScale(8, 7.5)
+	pickUpBB.MaxDistance = 250
 	pickUpBB.Enabled = false
 	pickUpBB.Parent = core
 
@@ -474,21 +474,14 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	pickUpLabel.Size = UDim2.fromScale(1, 1)
 	pickUpLabel.BackgroundTransparency = 1
 	pickUpLabel.Font = Enum.Font.FredokaOne
-	pickUpLabel.Text = "Pick up!"
-	pickUpLabel.TextColor3 = Color3.fromRGB(255, 225, 70)
+	pickUpLabel.Text = "!"
+	pickUpLabel.TextColor3 = Color3.fromRGB(255, 35, 35)
 	pickUpLabel.TextScaled = true
 	pickUpLabel.Parent = pickUpBB
-	local pickUpGrad = Instance.new("UIGradient")
-	pickUpGrad.Rotation = 90
-	pickUpGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 252, 185)),
-		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 215, 35)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(240, 158, 10)),
-	})
-	pickUpGrad.Parent = pickUpLabel
 	local pickUpStroke = Instance.new("UIStroke")
-	pickUpStroke.Color = Color3.new(0, 0, 0)
-	pickUpStroke.Thickness = 3.5
+	pickUpStroke.Color = Color3.new(1, 1, 1)
+	pickUpStroke.StrokeSizingMode = Enum.StrokeSizingMode.ScaledSize
+	pickUpStroke.Thickness = 0.08
 	pickUpStroke.LineJoinMode = Enum.LineJoinMode.Round
 	pickUpStroke.Parent = pickUpLabel
 
@@ -1830,8 +1823,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 			fe.model:ScaleTo(fe.factor)
 			fe.billboard.StudsOffset = Vector3.new(0, 3.7 * fe.factor, 0)
 			fe.billboard.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
-			fe.pickUpBillboard.StudsOffset = Vector3.new(0, 3.7 * fe.factor + 2.5, 0)
-			fe.pickUpBillboard.MaxDistance = READY_BILLBOARD_MAX_DISTANCE
+			fe.pickUpBillboard.StudsOffset = Vector3.new(0, 3.7 * fe.factor + 4.8, 0)
+			fe.pickUpBillboard.MaxDistance = 250
 			fe.weightLabel.Text = tostring(fe.weight) .. " kg"
 		end
 
@@ -1872,7 +1865,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if eggReadyForPickup then
 			local shine = 0.5 + 0.5 * math.sin(t * 4.5)
 			local goldCol = Color3.fromRGB(255, 198, 15):Lerp(Color3.fromRGB(255, 248, 165), shine)
-			fe.pickUpLabel.TextColor3 = Color3.fromRGB(255, 215, 55):Lerp(Color3.fromRGB(255, 255, 210), shine)
+			fe.pickUpLabel.TextColor3 = Color3.fromRGB(255, 30, 30):Lerp(Color3.fromRGB(255, 130, 130), shine)
 			fe.highlight.OutlineColor = goldCol
 			fe.highlight.FillTransparency = 0.94 - shine * 0.16
 			local shellTr = 0.78 - shine * 0.16
