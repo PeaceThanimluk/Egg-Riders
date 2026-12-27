@@ -11,6 +11,7 @@ local Pets = require(Core.Services.Pets)
 local Guard = require(script.Parent.Guard)
 local Admin = require(Core.Services.Admin)
 local TutorialService = require(Core.Services.Tutorial.TutorialService)
+local UpgradeSigns = require(Core.Services.UpgradeSigns)
 
 local Host = {}
 local function clock()
@@ -52,6 +53,7 @@ end
 function Host.start()
     assert(not Shared:FindFirstChild(Names.FolderName), "Shared.Remotes is already in use")
     local pens, centers, gates = readMap()
+    local signs = UpgradeSigns.build(pens)
     local rng = Random.new()
     local world = Game.new(pens, centers, function(limit) return rng:NextInteger(1,limit) end)
     local guard, connections, clients = Guard.new(), {}, {}
@@ -132,6 +134,7 @@ function Host.start()
             if player.Presence ~= Enum.PlayerPresence.Connected then return end
             local p = world:join(player.UserId, clock())
             if not p then player:Kick("All seven pens are occupied.") return end
+            signs.show(p.PenId)
             TutorialService.initPlayer(player.UserId, false)
             local c = {player = player, queryAt = 0}
             clients[player.UserId] = c
@@ -167,6 +170,7 @@ function Host.start()
         if c then
             if c.added then c.added:Disconnect() end
             c.removing:Disconnect()
+            signs.hide(world.players[id].PenId)
             world:leave(id, c.last, clock())
             TutorialService.removePlayer(id)
             clients[id] = nil
