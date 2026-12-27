@@ -30,16 +30,16 @@ function Panel.start(root, getPet, notify)
             drawer.Visible = open
         end)
         toggle.ZIndex = 8
-        toggle.AnchorPoint, toggle.Position = A(1, 0), UDim2.new(1, -12, 0, 8)
+        toggle.AnchorPoint, toggle.Position = A(0, 0), UDim2.new(0, 12, 0, 8)
         toggleScale = Instance.new("UIScale")
         -- D.tile already owns one UIScale for its press animation, so size the button through a holder.
         local holder = D.box(root, "AdminToggleHolder", 0, 0, 104, 40, 8)
-        holder.AnchorPoint, holder.Position = A(1, 0), UDim2.new(1, -12, 0, 8)
+        holder.AnchorPoint, holder.Position = A(0, 0), UDim2.new(0, 12, 0, 8)
         toggle.Parent, toggle.AnchorPoint, toggle.Position = holder, A(0, 0), U(0, 0)
         toggleScale.Parent = holder
 
         drawer = D.box(root, "AdminDrawer", 0, 0, WIDTH, 300, 8, "TextButton")
-        drawer.AnchorPoint, drawer.Position = A(1, 0), UDim2.new(1, -12, 0, 54)
+        drawer.AnchorPoint, drawer.Position = A(0, 0), UDim2.new(0, 12, 0, 54)
         drawer.BackgroundColor3, drawer.BackgroundTransparency = D.color("dark"), .06
         drawer.Active, drawer.Visible = true, false
         Instance.new("UICorner", drawer).CornerRadius = UDim.new(0, 12)
