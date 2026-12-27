@@ -307,16 +307,32 @@ local cashStroke=Instance.new("UIStroke",cash)
 cashStroke.Color=Color3.new(0,0,0)
 cashStroke.Thickness=3.4
 cashStroke.LineJoinMode=Enum.LineJoinMode.Round
-local menu=group("Menu",173,226,0,.5,14,0)
-local menuList={{"Pets","paw","blue"},{"Inventory","eggIcon","gold"},{"Home","house","green"},{"Index","trophy","purple"}}
+local menu=group("Menu",173,136,0,.5,14,0)
+local menuList={{"Home","house","green"},{"Index","trophy","purple"}}
 for i,m in menuList do
     local name=m[1]
     local f=tile(menu,name,(i-1)%2*90,math.floor((i-1)/2)*89,80,80,m[3],3,function() open(name) end)
     icon(f,m[2],11,0,58,true)
     txt(f,"Caption",name,2,50,76,23)
 end
-local options=tile(menu,"Settings",0,178,170,46,"red",3,function() open("Settings") end)
+local options=tile(menu,"Settings",0,89,170,46,"red",3,function() open("Settings") end)
 icon(options,"gear",3,-1,43) txt(options,"Label","Settings",49,6,111,27)
+
+local sideBar=group("SideBar",82,174,1,.5,-14,0)
+local sideBarLayout=Instance.new("UIListLayout",sideBar)
+sideBarLayout.FillDirection=Enum.FillDirection.Vertical
+sideBarLayout.HorizontalAlignment=Enum.HorizontalAlignment.Center
+sideBarLayout.VerticalAlignment=Enum.VerticalAlignment.Center
+sideBarLayout.SortOrder=Enum.SortOrder.LayoutOrder
+sideBarLayout.Padding=UDim.new(0,12)
+local sideBarList={{"Inventory","eggIcon","gold"},{"Pets","paw","blue"}}
+for i,m in sideBarList do
+    local name=m[1]
+    local f=tile(sideBar,name,0,0,80,80,m[3],3,function() open(name) end)
+    f.LayoutOrder=i
+    icon(f,m[2],11,0,58,true)
+    txt(f,"Caption",name,2,50,76,23)
+end
 local guide=txt(hud,"Direction","",0,0,300,25,"FFEC74")
 guide.AnchorPoint=A(.5,.5) guide.Position=UDim2.fromScale(.5,.72)
 local function ride(pet)
@@ -972,9 +988,9 @@ layout=function()
     local top=narrow and 74 or 6
     if w<535 then groups[bossBar.group].Scale=math.min(s,(w-24)/470) end
     bossBar.group.Position=UDim2.new(.5,0,0,top)
-    local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/226))
+    local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/136))
     groups[menu].Scale=menuScale
-    menu.Position=UDim2.new(0,12,0,math.max(110*s+113*menuScale+7, h*(touch and .43 or .5)))
+    menu.Position=UDim2.new(0,12,0,math.max(110*s+68*menuScale+7, h*(touch and .43 or .5)))
     hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
     tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
