@@ -24,7 +24,7 @@ function SnapshotService.snapshot(world, id, now)
     for _, owner in world.players do
         local pet = Pets.find(owner, owner.MountedPetId)
         local held = Pets.find(owner, owner.HeldPetId)
-        local placed, mutations, rates, ids, drops, rarities = {}, {}, {}, {}, {}, {}
+        local placed, mutations, rates, ids, drops, rarities, weights = {}, {}, {}, {}, {}, {}, {}
         local timer = world.timers[owner.UserId]
         for _, animal in owner.Pets do
             if animal.InPen then
@@ -34,13 +34,14 @@ function SnapshotService.snapshot(world, id, now)
                 table.insert(rates, animal.IncomePerSecond)
                 table.insert(mutations, animal.Mutation or "")
                 table.insert(rarities, animal.Rarity or "Common")
+                table.insert(weights, animal.WeightKg or 1)
             end
         end
         table.insert(riders, {
             UserId = owner.UserId, PenId = owner.PenId, Nest = owner.Nest,
             PenIncome = rates, BiteAt = timer.biteAt, BiteTarget = timer.biteTarget, FaintAt = timer.faintAt,
             MountSpecies = pet and pet.Species, MountHP = pet and pet.HP, MountMaxHP = pet and pet.MaxHP,
-            PenSpecies = placed, PenPetIds = ids, PenDrops = drops, PenRarities = rarities,
+            PenSpecies = placed, PenPetIds = ids, PenDrops = drops, PenRarities = rarities, PenWeights = weights,
             HeldSpecies = held and held.Species, HeldMutation = held and held.Mutation,
             Training = owner.Training, MountMutation = pet and pet.Mutation, PenMutations = mutations,
         })

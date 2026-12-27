@@ -560,6 +560,7 @@ type PenPetAgent = {
 	petId: string,
 	mine: boolean,
 	rate: number,
+	weight: number,
 	label: TextLabel,
 	prompt: ProximityPrompt?,
 	nextPay: number,
@@ -580,6 +581,55 @@ type PenPetAgent = {
 	phase: number,
 }
 local penPetRigs: { PenPetAgent } = {}
+local penPetHoverHighlight = Instance.new("Highlight")
+penPetHoverHighlight.Name = "PenPetHoverHighlight"
+penPetHoverHighlight.FillTransparency = 1
+penPetHoverHighlight.OutlineColor = Color3.new(1, 1, 1)
+penPetHoverHighlight.OutlineTransparency = 0
+penPetHoverHighlight.DepthMode = Enum.HighlightDepthMode.Occluded
+penPetHoverHighlight.Enabled = false
+penPetHoverHighlight.Parent = container
+local penPetHoverParams = RaycastParams.new()
+penPetHoverParams.FilterType = Enum.RaycastFilterType.Include
+local penPetHoverWeightLabel: TextLabel? = nil
+do
+	local lp = Players.LocalPlayer
+	local pgui = lp and lp:FindFirstChildOfClass("PlayerGui")
+	if lp and not pgui then
+		pgui = lp:WaitForChild("PlayerGui", 5) :: PlayerGui?
+	end
+	if pgui then
+		local old = pgui:FindFirstChild("PenPetHoverGui")
+		if old then old:Destroy() end
+		local sg = Instance.new("ScreenGui")
+		sg.Name = "PenPetHoverGui"
+		sg.ResetOnSpawn = false
+		sg.IgnoreGuiInset = true
+		sg.DisplayOrder = 50
+		sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		sg.Parent = pgui
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "WeightLabel"
+		lbl.AnchorPoint = Vector2.new(0, 1)
+		lbl.Size = UDim2.fromOffset(0, 34)
+		lbl.AutomaticSize = Enum.AutomaticSize.X
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.FredokaOne
+		lbl.TextSize = 30
+		lbl.Text = ""
+		lbl.TextColor3 = Color3.new(1, 1, 1)
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Visible = false
+		lbl.Parent = sg
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.new(0, 0, 0)
+		stroke.Thickness = 2
+		stroke.LineJoinMode = Enum.LineJoinMode.Round
+		stroke.Parent = lbl
+		penPetHoverWeightLabel = lbl
+	end
+end
 local HATCH_PROMPT_DISTANCE = 12
 local READY_BILLBOARD_MAX_DISTANCE = 50
 local EGG_READY_COLOR = Color3.fromRGB(70, 245, 70)
@@ -1023,14 +1073,21 @@ local function syncPenPets(riders: { any })
 						existingPet.rate = rate
 						existingPet.label.Text = "$" .. UITheme.FormatNumber(rate) .. "/s"
 					end
+					existingPet.weight = (r.PenWeights and r.PenWeights[idx]) or existingPet.weight
 				else
 					local mine = r.UserId == Players.LocalPlayer.UserId
 					local rig = ModelFactory.BuildAnimalRig(r.PenId .. "_" .. petId, species)
 					local mutation = r.PenMutations and r.PenMutations[idx]
 					ModelFactory.Mutate(rig, mutation)
+					for _, part in ipairs(rig.model:GetDescendants()) do
+						if part:IsA("BasePart") and part ~= rig.root then
+							part.CanQuery = true
+						end
+					end
 					rig.model.Parent = layers.pets(r.UserId)
 					local rate = r.PenIncome and r.PenIncome[idx] or 0
 					local rarity = r.PenRarities and r.PenRarities[idx] or "Common"
+					local weight = (r.PenWeights and r.PenWeights[idx]) or 1
 					local _, label = buildPenPetBillboard(rig.root, rarity, species, rate)
 					local fb = FALLBACK_PENS[r.PenId]
 					local pastureCenter = fb and fb.pasture or nestPos
@@ -1070,6 +1127,7 @@ local function syncPenPets(riders: { any })
 						petId = petId,
 						mine = mine,
 						rate = rate,
+						weight = weight,
 						label = label,
 						prompt = prompt,
 						nextPay = os.clock() + 1 + idx * 0.23,
@@ -1927,6 +1985,50 @@ RunService.RenderStepped:Connect(function(dt: number)
 		-- Boost visual stride speed slightly so little legs trot adorably
 		local animSpeed = (entry.curSpeed > 0.5) and math.max(12, entry.curSpeed * 1.6) or 0
 		ModelFactory.AnimateRig(entry.rig, cf, t + entry.phase, animSpeed, 0)
+	end
+
+	-- 7. Base Pet Mouse Hover Highlight + Mouse-Following Weight Label
+	local hoveredEntry: PenPetAgent? = nil
+	local mousePos = UserInputService:GetMouseLocation()
+	local cam = Workspace.CurrentCamera
+	if cam and #penPetRigs > 0 then
+		local filterModels = table.create(#penPetRigs)
+		for idx, entry in ipairs(penPetRigs) do
+			filterModels[idx] = entry.rig.model
+		end
+		penPetHoverParams.FilterDescendantsInstances = filterModels
+		local ray = cam:ViewportPointToRay(mousePos.X, mousePos.Y)
+		local hit = Workspace:Raycast(ray.Origin, ray.Direction * 180, penPetHoverParams)
+		if hit and hit.Instance then
+			for _, entry in ipairs(penPetRigs) do
+				if hit.Instance:IsDescendantOf(entry.rig.model) then
+					hoveredEntry = entry
+					break
+				end
+			end
+		end
+	end
+	if hoveredEntry then
+		if penPetHoverHighlight.Adornee ~= hoveredEntry.rig.model then
+			penPetHoverHighlight.Adornee = hoveredEntry.rig.model
+		end
+		penPetHoverHighlight.Enabled = true
+		if penPetHoverWeightLabel then
+			local wtText = tostring(hoveredEntry.weight) .. "Kg"
+			if penPetHoverWeightLabel.Text ~= wtText then
+				penPetHoverWeightLabel.Text = wtText
+			end
+			penPetHoverWeightLabel.Position = UDim2.fromOffset(mousePos.X + 18, mousePos.Y - 12)
+			penPetHoverWeightLabel.Visible = true
+		end
+	else
+		penPetHoverHighlight.Enabled = false
+		if penPetHoverHighlight.Adornee ~= nil then
+			penPetHoverHighlight.Adornee = nil
+		end
+		if penPetHoverWeightLabel then
+			penPetHoverWeightLabel.Visible = false
+		end
 	end
 end)
 
