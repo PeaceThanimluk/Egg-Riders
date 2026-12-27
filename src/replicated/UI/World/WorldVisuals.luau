@@ -2108,7 +2108,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if entry.mine and layers.visible("OwnPets") and t >= entry.nextPay then
 			entry.nextPay = t + 1
 			if (eye - entry.pos).Magnitude < 85 then
-				FX.number(entry.pos + Vector3.new(0, 2.6, 0), "+$" .. entry.rate, Color3.fromRGB(255, 222, 74), 0.72, 0.9)
+				FX.number(entry.pos + Vector3.new(0, 2.6, 0), "+$" .. UITheme.FormatNumber(entry.rate), Color3.fromRGB(38, 255, 18), 1.05, 0.9, 3.4, Color3.new(0, 0, 0))
 			end
 		end
 		local cf = CFrame.new(where) * CFrame.Angles(0, entry.yaw, 0)

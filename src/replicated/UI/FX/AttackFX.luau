@@ -123,19 +123,22 @@ local function burst(position, color, count, power)
     tween(light, .3, { Brightness = 0 })
 end
 
-function FX.number(position, text, color, size, life)
+function FX.number(position, text, color, size, life, strokeThickness, strokeColor)
     if not visible(position) then return end
     life = life or .85
     local base = anchor(position + V((math.random() - .5) * 2.4, 0, (math.random() - .5) * 2.4), life + .1)
     local bb = Instance.new("BillboardGui")
-    bb.Size, bb.AlwaysOnTop, bb.MaxDistance = UDim2.fromOffset(190, 54), true, 170
+    bb.Size, bb.AlwaysOnTop, bb.MaxDistance = UDim2.fromOffset(210, 64), true, 170
     bb.Parent = base
     local t = Instance.new("TextLabel")
     t.Size, t.BackgroundTransparency = UDim2.fromScale(1, 1), 1
     t.AnchorPoint, t.Position = Vector2.new(.5, .5), UDim2.fromScale(.5, .5)
     t.Font, t.Text, t.TextColor3, t.TextSize = Enum.Font.FredokaOne, text, color, 28 * (size or 1)
     t.Parent = bb
-    local s = Instance.new("UIStroke") s.Thickness, s.Color = 3, Color3.fromRGB(26, 20, 38) s.Parent = t
+    local s = Instance.new("UIStroke")
+    s.Thickness, s.Color = strokeThickness or 3, strokeColor or Color3.fromRGB(26, 20, 38)
+    s.LineJoinMode = Enum.LineJoinMode.Round
+    s.Parent = t
     local scale = Instance.new("UIScale") scale.Scale = .35 scale.Parent = t
     tween(scale, .2, { Scale = 1 }, Enum.EasingStyle.Back)
     tween(base, life, { CFrame = base.CFrame + V(0, 3.4, 0) })
