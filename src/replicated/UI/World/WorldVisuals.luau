@@ -106,7 +106,7 @@ local MUTATION_COLORS: { [string]: Color3 } = {
 
 local BOSS_LOOK: { [number]: any } = {
 	{ species = "ForestGolem", name = "Forest Golem", tag = Vector3.new(0, 9.4, 0), color = Color3.fromRGB(78, 255, 148), fx = Color3.fromRGB(78, 255, 148) },
-	{ species = "FrostWolf", name = "Frost Dragon", tag = Vector3.new(0, 10.5, 0), color = Color3.fromRGB(110, 228, 255), fx = Color3.fromRGB(96, 226, 255) },
+	{ species = "DesertAnubis", name = "Anubis Guardian", tag = Vector3.new(0, 11.4, 0), color = Color3.fromRGB(74, 248, 240), fx = Color3.fromRGB(255, 206, 62) },
 }
 type StageVisual = {
 	rig: ModelFactory.ArticulatedRig, look: any,
@@ -1987,7 +1987,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			if entry.alive and boss.StrikeAt then
 				local e = now - boss.StrikeAt
 				local victim = rootOf(boss.StrikeUserId)
-				if e >= 0 and e < 2.2 and victim and (stage ~= 1 or not walking) then
+				if e >= 0 and e < 2.2 and victim and ((stage ~= 1 and stage ~= 2) or not walking) then
 					face = victim.Position - at
 				end
 				if e >= 0 and e < 1 then
@@ -2001,21 +2001,21 @@ RunService.RenderStepped:Connect(function(dt: number)
 						local hit = victim and (victim.Position - at).Magnitude <= 17
 						local spot = hit and (victim :: BasePart).Position or (front * CFrame.new(0, 1.5, -8)).Position
 						FX.impact(spot, { color = entry.look.fx, power = stage == 2 and 1.9 or 1.65, big = true })
-						FX.poof(Vector3.new(spot.X, 0.6, spot.Z), entry.look.fx)
-						if stage == 1 then
-							Sfx.at(spot, "thud", 0.58, 0.72)
-							if myRoot and (myRoot.Position - spot).Magnitude <= 24 then FX.shake(0.65, 0.25) end
+						FX.poof(Vector3.new(spot.X, 0.6, spot.Z), stage == 2 and Color3.fromRGB(74, 248, 240) or entry.look.fx)
+						if stage == 1 or stage == 2 then
+							Sfx.at(spot, "thud", stage == 2 and 0.52 or 0.58, 0.75)
+							if myRoot and (myRoot.Position - spot).Magnitude <= 26 then FX.shake(0.68, 0.26) end
 						end
 					end
 				end
 			end
 
 			-- Patrol, pursuit and slams use one server path for every viewer.
-			if stage == 1 and entry.alive and walking and myRoot and (myRoot.Position - at).Magnitude <= 56 then
-				local stepIdx = math.floor(t * 5.6 / math.pi)
+			if (stage == 1 or stage == 2) and entry.alive and walking and myRoot and (myRoot.Position - at).Magnitude <= 56 then
+				local stepIdx = math.floor(t * (stage == 2 and 6.2 or 5.6) / math.pi)
 				if entry.stepIdx ~= stepIdx then
 					entry.stepIdx = stepIdx
-					Sfx.at(at, "thud", 0.46, 0.26)
+					Sfx.at(at, "thud", stage == 2 and 0.50 or 0.46, 0.24)
 				end
 			end
 			entry.body = at
