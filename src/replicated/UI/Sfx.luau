@@ -35,6 +35,9 @@ local clips = {
     win = "victory.wav", ping = "electronicpingshort.wav",
     tick = "clickfast.wav", thud = "Kerplunk.wav", bass = "bass.wav", pop = "action_jump.mp3",
     gate = "collide.wav", coin = "button.wav",
+    -- Boss voices, free Roblox library (ProSoundEffects). To change a cry, swap the asset id here.
+    golemVoice = "rbxassetid://9114629892", golemGrowl = "rbxassetid://9125470318",
+    wolfHowl = "rbxassetid://9120790529",
 }
 local VOICES = 4
 local output = Instance.new("AudioDeviceOutput")
@@ -49,7 +52,8 @@ local function pool(name)
     for i = 1, VOICES do
         local player = Instance.new("AudioPlayer")
         player.Name = "Sfx_" .. name
-        player.Asset = "rbxasset://sounds/" .. clips[name]
+        local file = clips[name]
+        player.Asset = file:find("^rbx") and file or "rbxasset://sounds/" .. file
         local wire = Instance.new("Wire")
         wire.SourceInstance, wire.TargetInstance = player, output
         wire.Parent = player
@@ -80,6 +84,11 @@ function Sfx.at(position, name, speed, volume, range)
     local d = camera and (camera.CFrame.Position - position).Magnitude or 0
     local gain = 1 - d / (range or 110)
     if gain > .03 then Sfx.play(name, speed, (volume or .5) * gain) end
+end
+
+-- layers: { { clip =, speed =, volume = }, ... } played together as one voice.
+function Sfx.cry(position, layers)
+    for _, layer in layers do Sfx.at(position, layer.clip, layer.speed, layer.volume, 280) end
 end
 
 -- Soft rising bells, used where an explosion used to be.

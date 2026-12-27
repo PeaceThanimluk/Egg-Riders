@@ -124,7 +124,7 @@ function Pose.sample(state,char,root,session,t,now)
     state.speed, state.strike, state.wind = speed, strike, wind
     state.offset = cf(0,rig.baseHipHeight-height+wind*.13+strike*.07,-state.seatZ-advance)*rot(lean,0,0)
     local bob = ModelFactory.SampleFlightLift(rig, t, speed)
-    local seat = (state.offset * cf(0,state.seatY+bob,state.seatZ)).Position
+    local seat = (state.offset * cf(0,state.seatY+(rig.seatLift or 0)+bob,state.seatZ)).Position
     local r6 = hum.RigType==Enum.HumanoidRigType.R6
     local function set(name,value)
         local j = joints[name]

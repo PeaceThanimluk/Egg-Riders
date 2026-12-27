@@ -4,6 +4,26 @@ local Pets = {}
 local Sale = require(script.Parent.Parent.Data.Phase1Config).Sale
 -- Keep IDs monotonic across removals, without sending a counter to clients.
 local serials = setmetatable({}, {__mode = "k"})
+-- Stats before gear. pet.MaxHP, pet.Damage and pet.Speed always hold the final values.
+local bases = setmetatable({}, {__mode = "k"})
+local function boosted(value, percent)
+    return math.floor(value * (100 + (percent or 0)) / 100 + .5)
+end
+local function applyStats(pet)
+    local base, bonus = bases[pet], pet.Bonus or {}
+    pet.MaxHP, pet.Damage = boosted(base.HP, bonus.HP), boosted(base.Damage, bonus.Damage)
+    pet.Speed = boosted(base.Speed, bonus.Speed)
+end
+-- bonus = { HP, Damage, Speed } in percent, nil for none. Health keeps its proportion, so
+-- putting gear on and off never heals.
+function Pets.setBonus(pet, bonus)
+    local before = pet.MaxHP
+    pet.Bonus = bonus
+    applyStats(pet)
+    if pet.MaxHP ~= before and pet.HP > 0 then
+        pet.HP = math.clamp(math.floor(pet.HP / before * pet.MaxHP), 1, pet.MaxHP)
+    end
+end
 function Pets.price(pet)
     if pet.OriginStage == 0 then return 0 end
     return pet.IncomePerSecond * Sale.IncomeSeconds
@@ -135,6 +155,7 @@ function Pets.add(player, roll, mutationRoll, stage, luck, weightKg)
         pet.Damage = math.ceil(pet.Damage * factor)
         pet.IncomePerSecond = math.ceil(pet.IncomePerSecond * factor)
     end
+    bases[pet] = { HP = pet.MaxHP, Damage = pet.Damage, Speed = pet.Speed }
     pet.SellPrice = Pets.price(pet)
     player.PetIndex = player.PetIndex or catalog()
     player.PetIndex[index].Unlocked = true
@@ -180,19 +201,23 @@ function Pets.find(player, id)
 end
 
 function Pets.improve(pet, xp, training)
+    local base = bases[pet]
     if training then
         pet.Training += 1
-        pet.Damage += 1
-        pet.MaxHP += 5
-        pet.HP += 5
+        base.Damage += 1
+        base.HP += 5
+        local before = pet.MaxHP
+        applyStats(pet)
+        pet.HP += pet.MaxHP - before
     end
     pet.XP += xp
     while pet.XP >= pet.NextXP do
         pet.XP -= pet.NextXP
         pet.Level += 1
         pet.NextXP += 20
-        pet.MaxHP += 10
-        pet.Damage += 2
+        base.HP += 10
+        base.Damage += 2
+        applyStats(pet)
         pet.HP = pet.MaxHP
     end
     pet.SellPrice = Pets.price(pet)

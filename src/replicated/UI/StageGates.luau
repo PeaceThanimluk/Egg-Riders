@@ -116,7 +116,8 @@ local function openGate(g, instant)
             g.lock:PivotTo(g.lockAt * rot(0, 0, (i % 2 == 0 and 1 or -1) * .16))
             task.wait(.11)
         end
-        FX.explode(g.lockAt.Position, color, 2.2)
+        -- Silent: the gate opens at the very moment the boss dies, and only its cry should be heard.
+        FX.explode(g.lockAt.Position, color, 2.2, true)
         g.lock:Destroy()
         TweenService:Create(g.barrier, TweenInfo.new(.7), { Transparency = 1 }):Play()
         task.wait(.35)
@@ -127,7 +128,7 @@ local function openGate(g, instant)
             swing(g, 1 - (1 - x) ^ 3)
             RunService.RenderStepped:Wait()
         until x >= 1
-        for _, side in { -1, 1 } do FX.explode((g.origin * cf(side * 9, 5, 8)).Position, color, 1.3) end
+        for _, side in { -1, 1 } do FX.explode((g.origin * cf(side * 9, 5, 8)).Position, color, 1.3, true) end
         Sfx.play("win", 1, .5)
     end)
 end

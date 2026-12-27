@@ -818,6 +818,96 @@ function cases.holdAndPlace()
     assert(not p.HeldPetId)
 end
 
+function cases.bossPartsDrop()
+    local w = won() -- these dice always land on their highest number
+    local p, other = w.players[1], w.players[2]
+    assert(p.Materials.GolemShard==5 and p.Materials.GolemMoss==3)
+    assert(p.Materials.GolemRune==0 and p.Materials.GolemCore==0)
+    assert(p.LastLoot.Id==1 and p.LastLoot.Stage==1 and #p.LastLoot.Items==2)
+    -- No damage, no parts.
+    assert(other.Materials.GolemShard==0 and not other.LastLoot)
+    local Gear=require(core.Services.Gear)
+    Gear.drop(p,1,function() return 1 end)
+    assert(p.Materials.GolemShard==8 and p.Materials.GolemRune==1 and p.Materials.GolemCore==1 and p.LastLoot.Id==2)
+    Gear.drop(p,2,function() return 1 end)
+    assert(p.LastLoot.Id==2)
+end
+
+function cases.craftRiderSet()
+    local w,pos,cmd = setup()
+    local p = w.players[1]
+    local pet = p.Pets[1]
+    local later = Pets.add(p,1,1000000,1)
+    assert(cmd(1,1,"CraftGear","Nope")=="BAD_REQUEST" and cmd(1,1,"CraftGear","GolemHelmet")=="NO_MATERIALS")
+    assert(cmd(1,1,"WearGear","GolemHelmet",true)=="NOT_CRAFTED")
+    for key in p.Materials do p.Materials[key]=100 end
+    assert(cmd(1,1,"CraftGear","GolemHelmet")=="OK" and p.Materials.GolemShard==94 and p.Materials.GolemCore==100)
+    assert(p.Gear.Worn.Helmet=="GolemHelmet" and cmd(1,1,"CraftGear","GolemHelmet")=="ALREADY_OWNED")
+    assert(p.Materials.GolemShard==94 and cmd(1,1,"CraftGear","GolemArmor")=="OK")
+    assert(pet.MaxHP==100 and pet.HP==100)
+    -- Three pieces +10%, five +20%, on every pet of the wearer.
+    assert(cmd(1,1,"CraftGear","GolemGloves")=="OK" and pet.MaxHP==110 and pet.HP==110 and later.MaxHP==121)
+    assert(cmd(1,1,"CraftGear","GolemPants")=="OK" and pet.MaxHP==110)
+    assert(cmd(1,1,"CraftGear","GolemBoots")=="OK" and pet.MaxHP==120 and pet.Damage==20 and pet.Speed==30)
+    assert(w.players[2].Pets[1].MaxHP==100 and w:snapshot(2,1).Riders[1].Gear.Boots=="GolemBoots")
+    -- Swapping gear in a fight never heals.
+    pet.HP=60
+    for _=1,20 do
+        assert(cmd(1,1,"WearGear","GolemBoots",false)=="OK" and pet.MaxHP==110)
+        assert(cmd(1,1,"WearGear","GolemBoots",true)=="OK" and pet.MaxHP==120)
+    end
+    assert(pet.HP<=60 and pet.HP>0 and cmd(1,1,"WearGear","GolemBoots",true)=="UNCHANGED")
+    -- Levels and training grow the stats underneath the bonus.
+    Pets.improve(pet,pet.NextXP,false)
+    assert(pet.MaxHP==132 and pet.HP==132 and pet.Damage==22)
+    Pets.improve(pet,0,true)
+    assert(pet.MaxHP==138 and pet.Damage==23)
+    for _,slot in {"Helmet","Armor","Gloves","Pants","Boots"} do
+        assert(cmd(1,2,"WearGear","Golem"..slot,false)=="OK")
+    end
+    assert(pet.MaxHP==115 and later.MaxHP==110 and next(p.Gear.Worn)==nil)
+end
+
+function cases.dressPets()
+    local w,pos,cmd = setup()
+    local p = w.players[1]
+    local a, b = p.Pets[1], Pets.add(p,1,1000000,1)
+    assert(cmd(1,1,"DressPet",a.Id,"GolemPetHelm",true)=="NOT_CRAFTED")
+    for key in p.Materials do p.Materials[key]=100 end
+    assert(cmd(1,1,"CraftGear","GolemPetHelm")=="OK" and cmd(1,1,"CraftGear","GolemSaddle")=="OK")
+    assert(cmd(1,1,"DressPet","pet_99","GolemPetHelm",true)=="NO_PET")
+    assert(cmd(1,1,"DressPet",a.Id,"GolemHelmet",true)=="BAD_REQUEST" and cmd(1,1,"WearGear","GolemSaddle",true)=="BAD_REQUEST")
+    assert(cmd(1,1,"DressPet",a.Id,"GolemPetHelm",true)=="OK" and a.MaxHP==115 and a.HP==115 and a.Damage==23 and a.Speed==30)
+    assert(cmd(1,1,"DressPet",a.Id,"GolemSaddle",true)=="OK" and a.Speed==35 and a.Damage==23)
+    local r = w:snapshot(2,1).Riders[1]
+    assert(r.MountHelm=="GolemPetHelm" and r.MountSaddle=="GolemSaddle")
+    -- The only copy moves to the other pet, a second copy lets both wear one.
+    assert(cmd(1,1,"DressPet",b.Id,"GolemPetHelm",true)=="OK" and not a.Helm and a.MaxHP==100 and b.MaxHP==127)
+    assert(cmd(1,1,"CraftGear","GolemPetHelm")=="OK" and cmd(1,1,"DressPet",a.Id,"GolemPetHelm",true)=="OK")
+    assert(a.Helm and b.Helm and p.Gear.Owned.GolemPetHelm==2)
+    -- Selling the wearer frees its copy.
+    assert(cmd(1,2,"SellPet",b.Id)=="OK")
+    local c = Pets.add(p,1,1000000,1)
+    assert(cmd(1,2,"DressPet",c.Id,"GolemPetHelm",true)=="OK" and a.Helm)
+    assert(cmd(1,2,"DressPet",a.Id,"GolemPetHelm",false)=="OK" and not a.Helm and a.MaxHP==100)
+    local g = Guard.new()
+    assert(g:check(1,0,"DressPet","a","pet_1","GolemSaddle",true)=="OK" and g:check(1,0,"CraftGear","b",5)=="BAD_REQUEST")
+    assert(g:check(1,0,"WearGear","c","GolemBoots","yes")=="BAD_REQUEST")
+end
+
+function cases.hatchGetsSetBonus()
+    local w,pos,cmd = won()
+    local p = w.players[1]
+    for key in p.Materials do p.Materials[key]=100 end
+    for _,slot in {"Helmet","Armor","Gloves","Pants","Boots"} do assert(cmd(1,16,"CraftGear","Golem"..slot)=="OK") end
+    local id = w.stages[1].egg.Id
+    assert(cmd(1,16,"PickUpEgg",id)=="OK")
+    pos[1] = p.Nest.Position
+    assert(cmd(1,17,"PlaceEgg",id)=="OK")
+    w:advance(33)
+    assert(cmd(1,33,"HatchEgg",id)=="OK" and p.Pets[2].MaxHP==210 and p.Pets[2].HP==210)
+end
+
 return function()
     local passed, failures = 0, {}
     for name, test in cases do

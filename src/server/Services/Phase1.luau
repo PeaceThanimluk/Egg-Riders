@@ -1,6 +1,7 @@
 local Config = require(script.Parent.Parent.Data.Phase1Config)
 local Pets = require(script.Parent.Pets)
 local Charms = require(script.Parent.Charms)
+local Gear = require(script.Parent.Gear)
 local BossPath = require(game:GetService("ReplicatedStorage").Shared.BossPath)
 local EggWeight = require(game:GetService("ReplicatedStorage").Shared.EggWeight)
 local Game = {}
@@ -362,6 +363,7 @@ function Game:join(id, now)
             Pets.add(p)
             p.IsAdmin = Config.DevUsers[id] == true
             if p.IsAdmin then Pets.grantSamples(p) end
+            Gear.setup(p)
             self.players[id], self.slots[i] = p, id
             self.timers[id] = { slot = i, attack = 0, train = 0, feed = 0, income = {}, recover = {} }
             self:markChanged()
@@ -429,6 +431,7 @@ function Game:reward(st, now)
             if dealt * 100 >= Config.UnlockPercent * st.boss.MaxHP then
                 owner.StagesCleared = math.max(owner.StagesCleared, st.index)
                 Charms.drop(owner, st.index, self.roll)
+                Gear.drop(owner, st.index, self.roll)
             end
             -- A single XP budget per participant, split by their pets' real damage.
             for petId, amount in byPet do
@@ -550,7 +553,7 @@ function Game:stepTraining(id, now, pos, clicked)
 end
 
 -- positions is a server-only callback. All transitions below are non-yielding.
-function Game:command(id, action, now, positions, a, b)
+function Game:command(id, action, now, positions, a, b, c)
     local p, t = self.players[id], self.timers[id]
     if not p then return "NOT_READY" end
     local pos = positions(id)
@@ -595,6 +598,7 @@ function Game:command(id, action, now, positions, a, b)
                 table.remove(nest.Eggs,index)
                 updateNest(nest)
                 Pets.add(p,self.roll(Pets.ticketCount(item.Stage,p.Luck)),self.roll(1000000),item.Stage,p.Luck,item.WeightKg)
+                Gear.refresh(p)
                 self:markChanged()
                 return "OK"
             end
@@ -603,6 +607,13 @@ function Game:command(id, action, now, positions, a, b)
     elseif action == "EquipCharm" then
         local code = Charms.wear(p, a)
         if code == "OK" then self:markChanged(id) end
+        return code
+    elseif action == "CraftGear" or action == "WearGear" or action == "DressPet" then
+        local code
+        if action == "CraftGear" then code = Gear.craft(p, a)
+        elseif action == "WearGear" then code = Gear.wear(p, a, b)
+        else code = Gear.dress(p, a, b, c) end
+        if code == "OK" then self:markChanged() end -- everybody sees the outfit
         return code
     elseif action == "UpgradeHouse" or action == "UpgradeDummy" then
         local house = action == "UpgradeHouse"
@@ -744,7 +755,7 @@ function Game:snapshot(id, now)
     for _, owner in self.players do
         local pet = Pets.find(owner, owner.MountedPetId)
         local held = Pets.find(owner, owner.HeldPetId)
-        local placed, mutations, rates, ids, drops = {}, {}, {}, {}, {}
+        local placed, mutations, rates, ids, drops, helms, saddles = {}, {}, {}, {}, {}, {}, {}
         local timer = self.timers[owner.UserId]
         for _, animal in owner.Pets do
             if animal.InPen then
@@ -753,6 +764,8 @@ function Game:snapshot(id, now)
                 table.insert(drops, animal.DropAt or false)
                 table.insert(rates, animal.IncomePerSecond)
                 table.insert(mutations, animal.Mutation or "")
+                table.insert(helms, animal.Helm or "")
+                table.insert(saddles, animal.Saddle or "")
             end
         end
         table.insert(riders, {
@@ -761,6 +774,9 @@ function Game:snapshot(id, now)
             MountSpecies = pet and pet.Species, PenSpecies = placed, PenPetIds = ids, PenDrops = drops,
             HeldSpecies = held and held.Species, HeldMutation = held and held.Mutation,
             Training = owner.Training, MountMutation = pet and pet.Mutation, PenMutations = mutations,
+            Gear = owner.Gear.Worn, PenHelms = helms, PenSaddles = saddles,
+            MountHelm = pet and pet.Helm, MountSaddle = pet and pet.Saddle,
+            HeldHelm = held and held.Helm, HeldSaddle = held and held.Saddle,
         })
     end
     table.sort(riders, function(a,b) return a.PenId < b.PenId end)

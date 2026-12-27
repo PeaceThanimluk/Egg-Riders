@@ -25,6 +25,10 @@ local TrainRing = require(script.Parent:WaitForChild("TrainRing"))
 local PlaceGuide = require(script.Parent:WaitForChild("PlaceGuide"))
 local CharmDrop = require(script.Parent:WaitForChild("CharmDrop"))
 local BossPath = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BossPath"))
+local BossDebris = require(script.Parent:WaitForChild("BossDebris"))
+local LootDrop = require(script.Parent:WaitForChild("LootDrop"))
+local GearModels = require(script.Parent:WaitForChild("GearModels"))
+local RiderOutfit = require(script.Parent:WaitForChild("RiderOutfit"))
 local GolemSkills = require(script.Parent:WaitForChild("GolemSkills"))
 local WorldVisuals = {}
 
@@ -87,9 +91,12 @@ end
 ----------------------------------------------------------------------
 -- 1-3. ONE BOSS, NEST AND FIELD EGG PER STAGE
 ----------------------------------------------------------------------
+-- cry: played when the boss dies, see Sfx.cry. dust: colour of the cloud when it falls apart.
 local BOSS_LOOK: { [number]: any } = {
-	{ species = "ForestGolem", tag = Vector3.new(0, 9.4, 0), color = Color3.fromRGB(78, 255, 148), fx = Color3.fromRGB(78, 255, 148) },
-	{ species = "FrostWolf", tag = Vector3.new(0, 10.5, 0), color = Color3.fromRGB(110, 228, 255), fx = Color3.fromRGB(96, 226, 255) },
+	{ species = "ForestGolem", tag = Vector3.new(0, 9.4, 0), color = Color3.fromRGB(78, 255, 148), fx = Color3.fromRGB(78, 255, 148),
+		cry = { { clip = "golemVoice", speed = 0.8, volume = 1 }, { clip = "golemGrowl", speed = 0.68, volume = 0.9 } }, dust = Color3.fromRGB(150, 146, 132) },
+	{ species = "FrostWolf", tag = Vector3.new(0, 10.5, 0), color = Color3.fromRGB(110, 228, 255), fx = Color3.fromRGB(96, 226, 255),
+		cry = { { clip = "wolfHowl", speed = 0.8, volume = 1 } }, dust = Color3.fromRGB(214, 236, 250) },
 }
 type StageVisual = {
 	rig: ModelFactory.ArticulatedRig, billboard: BillboardGui, label: TextLabel, look: any,
@@ -144,61 +151,6 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	}
 end
 
--- Beaten bosses crumble into light from the feet up.
-local DISSOLVE = 2.8
-local function startDissolve(entry: StageVisual)
-	local parts = {}
-	local low, high = math.huge, -math.huge
-	for _, p in ipairs(entry.rig.model:GetDescendants()) do
-		if p:IsA("BasePart") and p ~= entry.rig.root then
-			low, high = math.min(low, p.Position.Y), math.max(high, p.Position.Y)
-			table.insert(parts, { part = p, color = p.Color, y = p.Position.Y, gate = 0, drift = Vector3.new(math.random() - 0.5, 1, math.random() - 0.5) })
-		end
-	end
-	local emitters = {}
-	for i, item in ipairs(parts) do
-		item.gate = 0.62 * (item.y - low) / math.max(0.1, high - low) + 0.2 * math.random()
-		if i % 4 == 1 then
-			local e = Instance.new("ParticleEmitter")
-			e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-			e.Color = ColorSequence.new(Color3.new(1, 1, 1), entry.look.fx)
-			e.Size = NumberSequence.new(0.9, 0)
-			e.Lifetime, e.Speed, e.Rate = NumberRange.new(0.8, 1.6), NumberRange.new(2, 5), 14
-			e.Acceleration, e.SpreadAngle, e.LightEmission = Vector3.new(0, 7, 0), Vector2.new(180, 180), 1
-			e.Parent = item.part
-			table.insert(emitters, e)
-		end
-	end
-	entry.dying = { at = os.clock(), parts = parts, emitters = emitters }
-end
-local function endDissolve(entry: StageVisual)
-	local d = entry.dying
-	if not d then return end
-	entry.dying = nil
-	for _, item in ipairs(d.parts) do item.part.Color = item.color end
-	for _, e in ipairs(d.emitters) do e:Destroy() end
-end
-local function stepDissolve(entry: StageVisual, t: number)
-	local d = entry.dying
-	local k = (t - d.at) / DISSOLVE
-	if k >= 1 then
-		setModelVisible(entry.rig.model, false)
-		endDissolve(entry)
-		return
-	end
-	for _, item in ipairs(d.parts) do
-		local a = math.clamp((k * 1.02 - item.gate) / 0.2, 0, 1)
-		item.part.Transparency = a
-		if a > 0 then
-			item.part.Color = item.color:Lerp(entry.look.fx, a)
-			item.part.CFrame += item.drift * (a * a * 3.4)
-		end
-	end
-	if k > 0.72 then
-		for _, e in ipairs(d.emitters) do e.Enabled = false end
-	end
-end
-
 local function showFieldEgg(entry: FieldEggVisual, visible: boolean)
 	if entry.shown ~= visible then
 		entry.shown = visible
@@ -217,6 +169,7 @@ local synced = false
 local fainted: { any } = {}
 local faintSeen: { [number]: number } = {}
 local charmSeen: number? = nil
+local lootSeen: number? = nil
 local lastMount: { id: string, hp: number }? = nil
 local function rootOf(userId: number?): BasePart?
 	local plr = userId and Players:GetPlayerByUserId(userId)
@@ -687,11 +640,13 @@ local function syncPenPets(riders: { any })
 						existingPet.rate = rate
 						existingPet.label.Text = "+$" .. rate .. " / sec"
 					end
+					GearModels.dress(existingPet.rig, species, r.PenHelms and r.PenHelms[idx], r.PenSaddles and r.PenSaddles[idx])
 				else
 					local mine = r.UserId == Players.LocalPlayer.UserId
 					local rig = ModelFactory.BuildAnimalRig(r.PenId .. "_" .. petId, species)
 					local mutation = r.PenMutations and r.PenMutations[idx]
 					ModelFactory.Mutate(rig, mutation)
+					GearModels.dress(rig, species, r.PenHelms and r.PenHelms[idx], r.PenSaddles and r.PenSaddles[idx])
 					rig.model.Parent = layers.pets(r.UserId)
 					local rate = r.PenIncome and r.PenIncome[idx] or 0
 					local tag, label = makeBillboard(rig.root, Vector3.new(0, 3.7, 0), "+$" .. rate .. " / sec", UITheme.Colors.Gold)
@@ -794,6 +749,7 @@ local function syncHeldPets(riders: { any })
 					Sfx.at(root.Position, "pop", 1.2, 0.45)
 				end
 			end
+			GearModels.dress(heldRigs[r.UserId].rig, r.HeldSpecies, r.HeldHelm, r.HeldSaddle)
 		end
 	end
 	for userId, entry in pairs(heldRigs) do
@@ -852,7 +808,7 @@ function WorldVisuals.Sync(snapshot: any)
 				FX.number(spot, "-" .. loss, Color3.fromRGB(255, 92, 84), 1.25, 1)
 			end)
 			if not alive then
-				Sfx.chime(entry.body, 0.32, 0.75)
+				Sfx.cry(entry.body, entry.look.cry)
 			end
 		end
 		entry.hp, entry.alive = boss.HP, alive
@@ -861,12 +817,12 @@ function WorldVisuals.Sync(snapshot: any)
 			entry.stepIdx = nil
 			entry.strikeSeen = nil
 			if alive then
-				endDissolve(entry)
+				entry.dying = nil
 				entry.yaw = math.pi
 				setModelVisible(entry.rig.model, true)
 				if synced then FX.poof(boss.Position + Vector3.new(0, 4, 6), entry.look.fx) end
 			elseif synced then
-				startDissolve(entry)
+				entry.dying = BossDebris.start(entry.rig)
 			else
 				setModelVisible(entry.rig.model, false)
 			end
@@ -921,16 +877,26 @@ function WorldVisuals.Sync(snapshot: any)
 	if charm and synced and charm.Id ~= charmSeen then
 		local from = stageVisuals[charm.Stage]
 		if from then
-			task.delay(1.1, CharmDrop.play, from.body + Vector3.new(0, 5, 0), charm, container)
+			task.delay(1.6, CharmDrop.play, from.body + Vector3.new(0, 5, 0), charm, container)
 		end
 	end
 	charmSeen = charm and charm.Id or 0
+	-- Its parts pop out as soon as the body has fallen apart.
+	local loot = owner.LastLoot
+	if loot and synced and loot.Id ~= lootSeen then
+		local from = stageVisuals[loot.Stage]
+		if from then
+			task.delay(BossDebris.SHUDDER, LootDrop.play, from.body, loot, container)
+		end
+	end
+	lootSeen = loot and loot.Id or 0
 
 	-- Riders: Mounts, Pen Pets, Incubating Nest Eggs
 	local activePens: { [string]: boolean } = {}
 	if snapshot.Riders then
 		syncPenPets(snapshot.Riders)
 		syncHeldPets(snapshot.Riders)
+		RiderOutfit.sync(snapshot.Riders)
 		local occupied: { [string]: boolean } = {}
 		for _, rider in ipairs(snapshot.Riders) do
 			occupied[rider.PenId] = true
@@ -1038,6 +1004,7 @@ function WorldVisuals.Sync(snapshot: any)
 					mountRigs[rider.UserId] = { species = rider.MountSpecies, rig = rig, pose = Pose.attach(rig), mutation = rider.MountMutation }
 				end
 				local current = mountRigs[rider.UserId]
+				GearModels.dress(current.rig, rider.MountSpecies, rider.MountHelm, rider.MountSaddle)
 				current.session, current.pen = rider.Training, rider.PenId
 				if rider.BiteAt and animatedBites[rider.UserId] ~= rider.BiteAt then
 					animatedBites[rider.UserId] = rider.BiteAt
@@ -1075,14 +1042,16 @@ function WorldVisuals.Sync(snapshot: any)
 							local toward = root and (root.Position - target) * Vector3.new(1, 0, 1) or Vector3.zAxis
 							local reach = 1
 							local height = 0.5
+							local finished = false
 							for _, stage in stageVisuals do
 								if (stage.body - target).Magnitude < 6 then
 									reach, height = 5.5, 5
+									finished = not stage.alive -- the killing blow: no boom over the boss's cry
 								end
 							end
 							local spot = target + Vector3.new(0, height, 0) + (toward.Magnitude > 0.1 and toward.Unit * math.min(reach, toward.Magnitude) or Vector3.zero)
 							local style = strikeStyle(current, rider.UserId, big)
-							style.text, style.power = nil, 1.35
+							style.text, style.power, style.soft = nil, 1.35, finished
 							FX.impact(spot, style)
 						end)
 					end
@@ -1202,16 +1171,26 @@ RunService.RenderStepped:Connect(function(dt: number)
 					entry.yaw += delta * math.min(1, dt * 7)
 				end
 			end
-			local slump = entry.dying and math.clamp((t - entry.dying.at) / 0.9, 0, 1) or 0
-			local bossCF = CFrame.new(at + Vector3.new(0, entry.rig.baseHipHeight * (1 - slump * 0.25), 0))
-				* CFrame.Angles(0, entry.yaw, 0) * CFrame.Angles(-slump * 0.2, 0, slump * 0.12)
-			ModelFactory.AnimateRig(entry.rig, bossCF, t, walking and entry.alive and 9.5 or 0, entry.recoil, strike, wind)
+			-- Dying: rear up and shudder, then BossDebris takes over the loose blocks.
+			local dying = entry.dying
+			local slump = dying and math.clamp((t - dying.at) / BossDebris.SHUDDER, 0, 1) or 0
+			if not (dying and dying.pieces) then
+				local shudder = slump * math.sin(t * 62) * 0.09
+				local bossCF = CFrame.new(at + Vector3.new(shudder * 3, entry.rig.baseHipHeight * (1 - slump * 0.06), 0))
+					* CFrame.Angles(0, entry.yaw, 0) * CFrame.Angles(slump * 0.16, shudder, shudder)
+				ModelFactory.AnimateRig(entry.rig, bossCF, t, walking and entry.alive and 9.5 or 0, dying and slump or entry.recoil, strike, wind)
+			end
 			if stage == 1 and boss.Skill then GolemSkills.afterPose(boss.Skill, now, entry.rig) end
-			if entry.dying then stepDissolve(entry, t) end
+			if dying and not BossDebris.step(dying, dt, at.Y, entry.look.dust, container) then
+				entry.dying = nil
+				setModelVisible(entry.rig.model, false)
+			end
 		end
 		-- The HP tag is for people who are actually at the arena.
 		entry.billboard.Enabled = entry.alive and myRoot ~= nil and (myRoot.Position - entry.body).Magnitude < 48
 	end
+
+	RiderOutfit.step()
 
 	-- 1b. Fainted pets keel over, then float away as a little ghost
 	for i = #fainted, 1, -1 do

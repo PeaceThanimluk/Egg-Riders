@@ -4,6 +4,8 @@
 local Config = require(script.Parent.Parent.Data.Phase1Config)
 local Pets = require(script.Parent.Pets)
 local Charms = require(script.Parent.Charms)
+local Gear = require(script.Parent.Gear)
+local Catalog = require(game:GetService("ReplicatedStorage").Shared.GearCatalog)
 local Admin = {}
 local MAX_COINS, MAX_FOOD, MAX_PETS = 1e12, 1e6, 80
 local MUTATIONS = { "Silver", "Gold", "Diamond", "Rainbow" }
@@ -22,6 +24,7 @@ function commands.pet(ctx, arg, n)
     local pet = Pets.grant(ctx.p, arg, MUTATIONS[n])
     if not pet then return "NO_PET" end
     pet.DevSample = true -- no hatch show for a granted pet
+    Gear.refresh(ctx.p)
 end
 -- Everything except the starter.
 function commands.clearpets(ctx)
@@ -80,6 +83,13 @@ function commands.charm(ctx, _, n)
 end
 -- LastCharm stays: its Id only ever grows, so the next drop still counts as new on the client.
 function commands.clearcharms(ctx) Charms.setup(ctx.p) end
+-- n of every boss part. LastLoot stays for the same reason as LastCharm.
+function commands.parts(ctx, _, n)
+    for _, key in Catalog.MaterialOrder do
+        ctx.p.Materials[key] = math.clamp(ctx.p.Materials[key] + n, 0, 9999)
+    end
+end
+function commands.cleargear(ctx) Gear.setup(ctx.p) end
 function commands.house(ctx, _, n)
     ctx.p.Nest.Capacity = math.clamp(n, 1, #Config.HousePrices + 1)
     ctx.world.prices(ctx.p)
@@ -124,6 +134,7 @@ function commands.reset(ctx)
     ctx.world.updateNest(p.Nest)
     ctx.world.prices(p)
     Charms.setup(p)
+    Gear.setup(p)
 end
 
 -- teleport(position, lookAt) is supplied by the host and returns a result code.

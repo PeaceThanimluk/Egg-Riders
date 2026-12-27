@@ -144,6 +144,9 @@ function Panel.start(root, getPet, notify)
         charms[6] = { "Clear", "navy", send("clearcharms") }
         grid(charms, 3)
 
+        title("Boss parts and gear")
+        grid({ { "+10 of each", "gold", send("parts", "-", 10) }, { "+100 of each", "gold", send("parts", "-", 100) }, { "Clear gear", "navy", send("cleargear") } }, 3)
+
         title("House level")
         local house, dummy = {}, {}
         for i = 1, 4 do house[i] = { "Lv " .. i, "green", send("house", "-", i) } end
@@ -164,7 +167,7 @@ function Panel.start(root, getPet, notify)
         grid({ { "Lobby", "teal", send("tp", "lobby") }, { "Home", "teal", send("tp", "home") }, { "Boss 1", "teal", send("tp", "boss1") }, { "Boss 2", "teal", send("tp", "boss2") } }, 4)
 
         title("Start over (keeps pets)")
-        confirm("Reset coins, levels, eggs, charms", "reset")
+        confirm("Reset coins, levels, eggs, charms, gear", "reset")
         list.CanvasSize = U(0, y + 6)
         layout()
     end

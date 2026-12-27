@@ -1,11 +1,8 @@
 -- Inventory reads the nest slots. The index uses the server's collection, not the current bag.
 local D=require(script.Parent:WaitForChild("Draw"))
 local box,tile,txt,button,icon=D.box,D.tile,D.text,D.button,D.icon
-local CharmDrop=require(script.Parent.Parent:WaitForChild("CharmDrop"))
 local P={}
 local stage,choice=1,nil
-local tab="Eggs" -- inventory page: "Eggs" or "Charms"
-function P.openTab(name) tab=name end
 local colors={Starter="58C4EA",Common="8D95A6",Uncommon="5EDC2F",Rare="249CFF",Epic="B82AFF",Legendary="FFAE16"}
 local names={[0]="Starter","Forest","Stage 02"}
 
@@ -55,8 +52,6 @@ function P.key(modal,p)
     if modal=="Index" then
         for _,v in p.PetIndex or {} do table.insert(keys,v.Claimed and "C" or v.Unlocked and "U" or "L") end
     else
-        table.insert(keys,tab..(p.Luck or 0))
-        for _,c in p.Charms or {} do table.insert(keys,c.Count..":"..c.Worn) end
         table.insert(keys,p.CarriedEggId or "")
         table.insert(keys,tostring(p.Nest.Capacity))
         for _,e in p.Nest.Eggs or {} do table.insert(keys,e.Id..tostring(e.Ready)) end
@@ -141,65 +136,13 @@ function P.tick(body,p)
         end
     end
 end
-local function charmPicture(parent,rarity,x,y,size,owned)
-    local v=box(parent,"Charm",x,y,size,size,4,"ViewportFrame")
-    v.Ambient=Color3.fromRGB(190,190,205) v.LightDirection=Vector3.new(-1,-2,-2)
-    if not owned then v.ImageColor3=Color3.fromRGB(62,64,84) end
-    local m=CharmDrop.build(CharmDrop.Colors[rarity])
-    m:PivotTo(CFrame.Angles(0,math.rad(-24),0))
-    m.Parent=v
-    local camera=Instance.new("Camera",v)
-    camera.FieldOfView=30
-    camera.CFrame=CFrame.lookAt(Vector3.new(0,.55,8.4),Vector3.new(0,.55,0))
-    v.CurrentCamera=camera
-end
--- One charm is worn at a time. equip(0) takes it off.
-local function charmPage(body,p,equip)
-    local worn
-    for _,c in p.Charms or {} do if c.Worn>0 then worn=c end end
-    local left=tile(body,"Wearing",13,46,178,256,"dark",3)
-    txt(left,"Caption","WEARING",8,6,160,24,"FFF283")
-    if worn then
-        charmPicture(left,worn.Rarity,29,32,118,true)
-        txt(left,"Rarity",worn.Rarity,8,150,160,26,CharmDrop.Colors[worn.Rarity]:ToHex())
-        txt(left,"Luck","Luck +"..worn.Luck.."%",8,176,160,24,"FFF681")
-        button(left,"Remove","Take off",14,205,148,40,"red",function() equip(0) end)
-    else
-        txt(left,"None","No charm",8,92,160,30,"BFC4DB")
-        txt(left,"Tip","Pick one on the right",8,124,160,20,"ice")
-    end
-    for i=1,5 do
-        local tier=6-i
-        local c=(p.Charms or {})[tier]
-        if c then
-            local owned=c.Count>0
-            local row=tile(body,"Row"..tier,199,46+(i-1)*52,374,48,c.Worn>0 and "1678C1" or owned and "435D81" or "252C43",3)
-            charmPicture(row,c.Rarity,5,2,40,owned)
-            txt(row,"Rarity",c.Rarity,50,10,104,24,owned and CharmDrop.Colors[c.Rarity]:ToHex() or "8088A8",true)
-            txt(row,"Luck","Luck +"..c.Luck.."%",156,11,86,21,owned and "FFF681" or "8088A8")
-            txt(row,"Count","x"..c.Count,244,11,36,21)
-            local b=button(row,"Wear",c.Worn>0 and "Worn" or owned and "Wear" or "None",284,4,82,37,c.Worn>0 and "teal" or owned and "green" or "64677A",function()
-                if owned and c.Worn==0 then equip(tier) end
-            end)
-            b.Interactable=owned and c.Worn==0
-        end
-    end
-end
-function P.inventory(body,p,hatch,goHome,rerender,equip)
-    for i,name in {"Eggs","Charms"} do
-        button(body,"Tab"..name,name,13+(i-1)*134,4,128,36,name==tab and "gold" or "515877",function() tab=name rerender() end)
-    end
-    if tab=="Charms" then
-        txt(body,"Tip","Bosses drop charms. Wear one to hatch rarer pets.",286,11,290,21,"ice")
-        charmPage(body,p,equip)
-        return
-    end
+function P.inventory(body,p,hatch,goHome)
     local nest=p.Nest
     local slots={}
     for _,e in nest.Eggs or {} do slots[e.Slot]=e end
     local cap=nest.Capacity or 1
-    txt(body,"Total","Eggs   "..#(nest.Eggs or {}).." / "..cap,290,8,112,27,"FFF283",true)
-    txt(body,"Carry",p.CarriedEggId and "Take it to your nest" or "Stored in your nest",408,9,166,23,"ice")
+    txt(body,"Total","Eggs   "..#(nest.Eggs or {}).." / "..cap,15,8,180,27,"FFF283",true)
+    txt(body,"Carry",p.CarriedEggId and "Take it to your nest" or "Stored in your nest",330,9,244,23,"ice")
     for i=1,4 do
         local e=slots[i]
         local card=tile(body,"Egg"..i,13+(i-1)*142,45,133,189,e and "1678C1" or i<=cap and "435D81" or "252C43",3)

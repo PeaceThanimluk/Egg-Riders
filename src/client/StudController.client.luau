@@ -8,6 +8,8 @@ local gui=playerGui:WaitForChild("EggRidersHUD",30) or playerGui:WaitForChild("E
 local ui=RS:WaitForChild("Modules"):WaitForChild("UI")
 local D=require(ui:WaitForChild("Stud"):WaitForChild("Draw"))
 local panels=require(ui.Stud:WaitForChild("CollectionPanels"))
+local forge=require(ui.Stud:WaitForChild("ForgePanel"))
+local gearCatalog=require(RS:WaitForChild("Shared"):WaitForChild("GearCatalog"))
 local hatchShow=require(ui.Stud:WaitForChild("HatchShow"))
 local net=require(ui:WaitForChild("NetworkAdapter"))
 local world=require(ui:WaitForChild("WorldVisuals"))
@@ -152,7 +154,7 @@ local rate=txt(wallet,"Rate","+0/s",127,11,56,21,"FFF681")
 local pouch=tile(resources,"Food",0,56,137,40,"gold",2)
 icon(pouch,"meat",2,-3,42)
 local food=txt(pouch,"Count","0 Food",46,5,84,25)
-local luckTile=tile(resources,"Luck",143,56,126,40,"purple",2,function() panels.openTab("Charms") open("Inventory") end)
+local luckTile=tile(resources,"Luck",143,56,126,40,"purple",2,function() forge.openTab("Charms") open("Craft") end)
 icon(luckTile,"crystal",1,-3,42)
 local luckText=txt(luckTile,"Percent","Luck +0%",42,8,79,21,"FFF681")
 local menu=group("Menu",173,226,0,.5,14,0)
@@ -163,8 +165,16 @@ for i,m in menuList do
     icon(f,m[2],11,0,58,true)
     txt(f,"Caption",name,2,50,76,23)
 end
-local options=tile(menu,"Settings",0,178,170,46,"red",3,function() open("Settings") end)
-icon(options,"gear",3,-1,43) txt(options,"Label","Settings",49,6,111,27)
+local craftTile=tile(menu,"Craft",0,178,116,46,"dark",3,function() open("Craft") end)
+do
+    local gearModels=require(ui:WaitForChild("GearModels"))
+    gearModels.view(craftTile,gearModels.piece("GolemHelmet"),3,0,40)
+    txt(craftTile,"Label","Craft",44,6,68,27)
+end
+-- How many pieces can be crafted right now.
+local craftBadge=txt(craftTile,"Ready","",92,-9,28,24,"FFF16D")
+local options=tile(menu,"Settings",122,178,48,46,"red",3,function() open("Settings") end)
+icon(options,"gear",3,-1,41)
 local status=group("Objective",356,81,.5,0,0,5)
 local title=txt(status,"Title","Loading...",0,0,356,29,"FFF075")
 local life=bar(status,"BossHP",8,32,340,22,"red")
@@ -530,6 +540,7 @@ local function modalKey()
     if modal=="Settings" then return "Settings" end
     local p=snap.Player local pet=petById(selected) or active()
     if modal=="Index" or modal=="Inventory" then return panels.key(modal,p) end
+    if modal=="Craft" then return forge.key(p,pet and pet.Id) end
     if modal=="Home" then
         local first=(p.Nest.Eggs or {})[1]
         return table.concat({modal,p.Nest.Capacity or 1,p.Nest.DummyLevel or 1,#(p.Nest.Eggs or {}),
@@ -558,7 +569,7 @@ render=function()
     local pet=petById(selected) or active()
     local sum,count=income()
     local home=dist(nest.Position)<=14
-    heading.Text=({Pets="My pets",Inventory="Inventory",Index="Index",Settings="Settings",Home="My paddock",Hatch="New companion!"})[modal]
+    heading.Text=({Pets="My pets",Inventory="Inventory",Index="Index",Settings="Settings",Home="My paddock",Craft="Craft",Hatch="New companion!"})[modal]
     local function row(name,value,y)
         txt(body,"Label",name,241,y,158,26,"ice",true)
         txt(body,"Value",value,400,y,162,26)
@@ -571,7 +582,10 @@ render=function()
     if modal=="Index" then
         panels.index(body,data,render,claimIndex)
     elseif modal=="Inventory" then
-        panels.inventory(body,data,hatch,goHome,render,net.EquipCharm)
+        panels.inventory(body,data,hatch,goHome)
+    elseif modal=="Craft" then
+        local head=player.Character and player.Character:FindFirstChild("Head")
+        forge.render(body,data,pet and pet.Id,render,net,head and head:IsA("BasePart") and head.Color or nil)
     elseif modal=="Home" then
         local cap,level=nest.Capacity or 1,nest.DummyLevel or 1
         heading.Text="Home   •   "..data.PenId:gsub("_"," ")
@@ -589,7 +603,7 @@ render=function()
         txt(body,"Balance","",15,201,215,25,"FFF177",true)
         txt(body,"Income",count.." / 4 in pen   •   +"..sum.." coins / sec",226,201,339,25,"8FFFD0")
         button(body,"Pets","Manage pen",15,238,178,53,"teal",function() open("Pets") end)
-        button(body,"Inventory","Inventory  "..#(nest.Eggs or {}).." / "..cap,203,238,176,53,"gold",function() panels.openTab("Eggs") open("Inventory") end)
+        button(body,"Inventory","Inventory  "..#(nest.Eggs or {}).." / "..cap,203,238,176,53,"gold",function() open("Inventory") end)
         button(body,"Guide",homeGuide and "Hide marker" or "Find my pen",389,238,180,53,"blue",function() if homeGuide then homeGuide=false close() else goHome() end end)
     elseif modal=="Pets" then
         for _,c in animalsList:GetChildren() do
@@ -730,6 +744,7 @@ end
 open=function(name)
     if revealing then return end
     if not modal and name~="Hatch" then local pet=active() selected=pet and pet.Id end
+    if name=="Craft" and modal~="Craft" then forge.opened() end
     modal=name shade.Visible=true; local isPets=(name=="Pets"); settingsPanel.window.Visible=name=="Settings"; win.Visible=not isPets and name~="Settings"; animalsWin.Visible=isPets; hud.Visible=false; renderHotbar()
     layout()
     render()
@@ -838,8 +853,16 @@ refresh=function(nextSnap)
     luckText.Text="Luck +"..(nextSnap.Player.Luck or 0).."%"
     local charm=nextSnap.Player.LastCharm
     if charm and before.Charms and charm.Id~=(before.LastCharm and before.LastCharm.Id or 0) then
-        task.delay(4.2,function() notify(charm.Rarity.." charm!  Wear it in Inventory for +"..charm.Luck.."% luck") end)
+        task.delay(4.2,function() notify(charm.Rarity.." charm!  Wear it in Craft for +"..charm.Luck.."% luck") end)
     end
+    local loot=nextSnap.Player.LastLoot
+    if loot and before.Materials and loot.Id~=(before.LastLoot and before.LastLoot.Id or 0) then
+        local names={}
+        for _,item in loot.Items do table.insert(names,item.Count.." "..(gearCatalog.Materials[item.Key] and gearCatalog.Materials[item.Key].Name or item.Key)) end
+        task.delay(2.1,function() notify("Got "..table.concat(names,", ")) end)
+    end
+    local craftable=forge.ready(nextSnap.Player)
+    craftBadge.Text=craftable>0 and tostring(craftable) or ""
     if before.HeldPetId and not nextSnap.Player.HeldPetId then
         for _,v in nextSnap.Player.Pets do
             if v.Id==before.HeldPetId and v.InPen then notify(fullName(v).." is farming +$"..v.IncomePerSecond.." / sec") end
@@ -989,6 +1012,10 @@ local RESULT_MESSAGES: { [string]: string } = {
 	NOT_IN_PEN = "Walk into your own pen to place this pet",
 	NOT_HOLDING = "You are not holding a pet",
 	NO_CHARM = "You do not own that charm yet",
+	NO_MATERIALS = "Not enough boss parts. Beat the boss again!",
+	ALREADY_OWNED = "You already have this piece",
+	GEAR_LIMIT = "You have enough copies of this piece",
+	NOT_CRAFTED = "Craft this piece first",
 	RATE_LIMIT = "Slow down — sending actions too fast",
 }
 
@@ -1001,6 +1028,9 @@ local success={
     FeedPet="Fed pet! +25 XP, +35 HP",
     AdminCommand="Admin: done",
     EquipCharm="Charm changed",
+    CraftGear="Crafted!",
+    WearGear="Outfit changed",
+    DressPet="Pet gear changed",
     AttackCarrier="Egg dropped!",
 }
 net.On("ActionResult",function(res)
@@ -1017,6 +1047,7 @@ net.On("ActionResult",function(res)
         if res.Code~="UNCHANGED" then notify(RESULT_MESSAGES[res.Code] or res.Code,true) end
         return
     end
+    if res.Action=="CraftGear" then require(ui.Sfx).chime(nil,.3,1) end
     if success[res.Action] then notify(success[res.Action]) end
 end)
 gui.Enabled=true

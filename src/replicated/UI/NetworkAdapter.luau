@@ -243,6 +243,19 @@ function NetworkAdapter.EquipCharm(tier: number)
 	if ev then ev:FireServer(nextRequestId(), tier) end
 end
 
+function NetworkAdapter.CraftGear(pieceId: string)
+	local ev = getC2SEvent("CraftGear")
+	if ev then ev:FireServer(nextRequestId(), pieceId) end
+end
+function NetworkAdapter.WearGear(pieceId: string, on: boolean)
+	local ev = getC2SEvent("WearGear")
+	if ev then ev:FireServer(nextRequestId(), pieceId, on) end
+end
+function NetworkAdapter.DressPet(petId: string, pieceId: string, on: boolean)
+	local ev = getC2SEvent("DressPet")
+	if ev then ev:FireServer(nextRequestId(), petId, pieceId, on) end
+end
+
 function NetworkAdapter.MountPet(petId: string)
 	local ev = getC2SEvent("MountPet")
 	if ev then

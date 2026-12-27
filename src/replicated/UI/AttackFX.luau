@@ -168,7 +168,7 @@ function FX.shake(power, duration)
     shakeUntil = math.max(shakeUntil, os.clock() + (duration or .22))
 end
 
--- opts: color, power, text, own (local player's hit), big
+-- opts: color, power, text, own (local player's hit), big, soft (no boom)
 function FX.impact(position, opts)
     if not visible(position) then return end
     local power = (opts.power or 1) * (opts.big and 1.45 or 1)
@@ -177,11 +177,12 @@ function FX.impact(position, opts)
     burst(position, opts.color, opts.big and 26 or 14, power)
     if opts.text then FX.number(position + V(0, 1.6 * power, 0), opts.text, opts.big and Color3.fromHex("FFE14A") or Color3.new(1, 1, 1), opts.big and 1.4 or 1) end
     Sfx.at(position, "slash", .95 + math.random() * .25, .32)
-    Sfx.at(position, opts.big and "bass" or "hit", opts.big and 1.25 or 1.1 + math.random() * .2, .3)
+    local boom = opts.big and not opts.soft
+    Sfx.at(position, boom and "bass" or "hit", boom and 1.25 or 1.1 + math.random() * .2, .3)
     if opts.own then FX.shake(opts.big and .95 or .5, opts.big and .3 or .18) end
 end
 
-function FX.explode(position, color, power)
+function FX.explode(position, color, power, silent)
     if not visible(position) then return end
     power = power or 2
     for i = 0, 2 do
@@ -190,7 +191,7 @@ function FX.explode(position, color, power)
             burst(position + V(math.random(-3, 3), i * 1.6, math.random(-3, 3)), color, 34, power * .8)
         end)
     end
-    Sfx.at(position, "bass", .7, .28, 170)
+    if not silent then Sfx.at(position, "bass", .7, .28, 170) end
     FX.shake(.8, .4)
 end
 
