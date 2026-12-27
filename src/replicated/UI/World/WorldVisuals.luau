@@ -109,7 +109,9 @@ type StageVisual = {
 }
 type FieldEggVisual = {
 	id: string, stage: number, eggType: string?,
-	model: Model, billboard: BillboardGui, weightLabel: TextLabel, pickUpBillboard: BillboardGui, pickUpLabel: TextLabel,
+	model: Model, billboard: BillboardGui, weightLabel: TextLabel,
+	pickUpBillboard: BillboardGui, pickUpLabel: TextLabel, pickUpStroke: UIStroke, pickUpScale: UIScale,
+	pickUpShown: boolean, pickUpTweens: { Tween },
 	highlight: Highlight, sparkles: ParticleEmitter, shellParts: { BasePart }, shellShown: boolean, prompt: ProximityPrompt,
 	seat: number, bounds: Vector3, weight: number, factor: number, shown: boolean?,
 }
@@ -471,34 +473,41 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 
 	local pickUpLabel = Instance.new("TextLabel")
 	pickUpLabel.Name = "PickUpLabel"
+	pickUpLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	pickUpLabel.Position = UDim2.fromScale(0.5, 0.85)
 	pickUpLabel.Size = UDim2.fromScale(1, 1)
 	pickUpLabel.BackgroundTransparency = 1
 	pickUpLabel.Font = Enum.Font.FredokaOne
 	pickUpLabel.Text = "!"
 	pickUpLabel.TextColor3 = Color3.fromRGB(255, 35, 35)
+	pickUpLabel.TextTransparency = 1
 	pickUpLabel.TextScaled = true
 	pickUpLabel.Parent = pickUpBB
+	local pickUpScale = Instance.new("UIScale")
+	pickUpScale.Scale = 0.6
+	pickUpScale.Parent = pickUpLabel
 	local pickUpStroke = Instance.new("UIStroke")
 	pickUpStroke.Color = Color3.new(1, 1, 1)
 	pickUpStroke.StrokeSizingMode = Enum.StrokeSizingMode.ScaledSize
 	pickUpStroke.Thickness = 0.08
+	pickUpStroke.Transparency = 1
 	pickUpStroke.LineJoinMode = Enum.LineJoinMode.Round
 	pickUpStroke.Parent = pickUpLabel
 
 	local highlight = Instance.new("Highlight")
 	highlight.Name = "PickUpHighlight"
 	highlight.Adornee = model
-	highlight.FillColor = Color3.fromRGB(255, 225, 80)
+	highlight.FillColor = Color3.fromRGB(255, 60, 60)
 	highlight.FillTransparency = 0.86
-	highlight.OutlineColor = Color3.fromRGB(255, 215, 0)
+	highlight.OutlineColor = Color3.fromRGB(255, 30, 30)
 	highlight.OutlineTransparency = 0
 	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 	highlight.Enabled = false
 	highlight.Parent = model
 
-	-- Neon Gold Outer Shell (~1.08x scaled voxel aura) for a thick glowing 3D gold border
+	-- Neon Red Outer Shell (~1.08x scaled voxel aura) for a thick glowing 3D red border
 	local shellFolder = Instance.new("Folder")
-	shellFolder.Name = "GoldShell"
+	shellFolder.Name = "RedShell"
 	local shellParts: { BasePart } = {}
 	local shellCenter = shellCF.Position
 	for _, d in ipairs(model:GetDescendants()) do
@@ -510,7 +519,7 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 			local offset = (d.Position - shellCenter) * 1.07
 			sp.CFrame = CFrame.new(shellCenter + offset) * d.CFrame.Rotation
 			sp.Material = Enum.Material.Neon
-			sp.Color = Color3.fromRGB(255, 215, 45)
+			sp.Color = Color3.fromRGB(255, 35, 35)
 			sp.Transparency = 1
 			sp.CastShadow = false
 			sp.Anchored = true
@@ -527,7 +536,7 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	local sparkles = Instance.new("ParticleEmitter")
 	sparkles.Name = "PickUpSparkles"
 	sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	sparkles.Color = ColorSequence.new(Color3.fromRGB(255, 252, 200), Color3.fromRGB(255, 200, 30))
+	sparkles.Color = ColorSequence.new(Color3.fromRGB(255, 195, 195), Color3.fromRGB(255, 25, 25))
 	sparkles.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0),
 		NumberSequenceKeypoint.new(0.25, 0.75),
@@ -563,7 +572,9 @@ local function buildFieldEggVisual(id: string, stage: number, eggType: string?):
 	setModelVisible(model, false)
 	return {
 		id = id, stage = stage, eggType = eggType,
-		model = model, billboard = bb, weightLabel = weightLabel, pickUpBillboard = pickUpBB, pickUpLabel = pickUpLabel,
+		model = model, billboard = bb, weightLabel = weightLabel,
+		pickUpBillboard = pickUpBB, pickUpLabel = pickUpLabel, pickUpStroke = pickUpStroke, pickUpScale = pickUpScale,
+		pickUpShown = false, pickUpTweens = {},
 		highlight = highlight, sparkles = sparkles, shellParts = shellParts, shellShown = false, prompt = prompt,
 		seat = eggSeat, bounds = shellSize, weight = 0, factor = 1, shown = false,
 	}
@@ -1859,32 +1870,68 @@ RunService.RenderStepped:Connect(function(dt: number)
 			and lp.MountedPetId ~= nil
 			and lp.CarriedEggId == nil
 		fe.prompt.Enabled = canPickUp
-		fe.pickUpBillboard.Enabled = eggReadyForPickup
 		fe.highlight.Enabled = eggReadyForPickup
 		fe.sparkles.Enabled = eggReadyForPickup
 		if eggReadyForPickup then
+			if not fe.pickUpShown then
+				fe.pickUpShown = true
+				for i = #fe.pickUpTweens, 1, -1 do
+					fe.pickUpTweens[i]:Cancel()
+					fe.pickUpTweens[i] = nil
+				end
+				fe.pickUpLabel.Position = UDim2.fromScale(0.5, 0.85)
+				fe.pickUpLabel.TextTransparency = 1
+				fe.pickUpStroke.Transparency = 1
+				fe.pickUpScale.Scale = 0.6
+				fe.pickUpBillboard.Enabled = true
+				local bounceInfo = TweenInfo.new(0.6, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out)
+				local fadeInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+				local twPos = TweenService:Create(fe.pickUpLabel, bounceInfo, { Position = UDim2.fromScale(0.5, 0.5) })
+				local twScale = TweenService:Create(fe.pickUpScale, bounceInfo, { Scale = 1 })
+				local twFade = TweenService:Create(fe.pickUpLabel, fadeInfo, { TextTransparency = 0 })
+				local twStroke = TweenService:Create(fe.pickUpStroke, fadeInfo, { Transparency = 0 })
+				table.insert(fe.pickUpTweens, twPos)
+				table.insert(fe.pickUpTweens, twScale)
+				table.insert(fe.pickUpTweens, twFade)
+				table.insert(fe.pickUpTweens, twStroke)
+				twPos:Play()
+				twScale:Play()
+				twFade:Play()
+				twStroke:Play()
+			end
 			local shine = 0.5 + 0.5 * math.sin(t * 4.5)
-			local goldCol = Color3.fromRGB(255, 198, 15):Lerp(Color3.fromRGB(255, 248, 165), shine)
-			fe.pickUpLabel.TextColor3 = Color3.fromRGB(255, 30, 30):Lerp(Color3.fromRGB(255, 130, 130), shine)
-			fe.highlight.OutlineColor = goldCol
+			local redCol = Color3.fromRGB(255, 25, 25):Lerp(Color3.fromRGB(255, 135, 135), shine)
+			fe.pickUpLabel.TextColor3 = redCol
+			fe.highlight.OutlineColor = redCol
 			fe.highlight.FillTransparency = 0.94 - shine * 0.16
 			local shellTr = 0.78 - shine * 0.16
 			for _, sp in ipairs(fe.shellParts) do
-				sp.Color = goldCol
+				sp.Color = redCol
 				sp.Transparency = shellTr
 			end
 			fe.shellShown = true
-		elseif fe.shellShown then
-			for _, sp in ipairs(fe.shellParts) do
-				sp.Transparency = 1
+		else
+			if fe.pickUpShown then
+				fe.pickUpShown = false
+				for i = #fe.pickUpTweens, 1, -1 do
+					fe.pickUpTweens[i]:Cancel()
+					fe.pickUpTweens[i] = nil
+				end
 			end
-			fe.shellShown = false
+			fe.pickUpBillboard.Enabled = false
+			if fe.shellShown then
+				for _, sp in ipairs(fe.shellParts) do
+					sp.Transparency = 1
+				end
+				fe.shellShown = false
+			end
 		end
 		if at then
 			fe.model:PivotTo(at)
 		else
 			fe.billboard.Enabled = false
 			fe.pickUpBillboard.Enabled = false
+			fe.pickUpShown = false
 			fe.highlight.Enabled = false
 			fe.sparkles.Enabled = false
 			if fe.shellShown then
