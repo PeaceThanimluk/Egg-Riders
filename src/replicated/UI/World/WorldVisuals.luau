@@ -1788,7 +1788,7 @@ function WorldVisuals.Sync(snapshot: any)
 						eggMsg.Size = UDim2.new(1, 0, 0.5, 0)
 						eggMsg.BackgroundTransparency = 1
 						eggMsg.Font = Enum.Font.FredokaOne
-						eggMsg.Text = eggName
+						eggMsg.Text = tostring(weight) .. " kg"
 						eggMsg.TextColor3 = Color3.fromRGB(70, 245, 70)
 						eggMsg.TextScaled = true
 						eggMsg.Parent = readyGui
@@ -2387,7 +2387,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		entry.prompt.Enabled = isOwn and isReady and not localCarryingEgg
 		entry.readyGui.Enabled = isOwn
 		if isOwn then
-			local topText = if isReady then entry.eggName else (entry.eggName .. " • " .. tostring(entry.weight) .. " kg")
+			local topText = tostring(entry.weight) .. " kg"
 			if entry.eggLabel.Text ~= topText then
 				entry.eggLabel.Text = topText
 			end
