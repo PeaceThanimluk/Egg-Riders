@@ -37,22 +37,21 @@ local ForestGolem = table.freeze({
     }),
 })
 
-local FrostDragon = table.freeze({
-    Id = "FrostDragon",
+local DesertAnubis = table.freeze({
+    Id = "DesertAnubis",
+    DisplayName = "Anubis Guardian",
     Stage = 2,
-    HP = 1200,
-    Hit = 22,
-    Damage = 22,
-    StrikeDelay = 1.5,
-    AttackRate = 1.5,
-    XP = 120,
-    Food = 3,
-    SkillChance = 40,
+    HP = 1800,
+    Hit = 26,
+    Damage = 26,
+    StrikeDelay = 1.8,
+    AttackRate = 1.8,
+    XP = 180,
+    Food = 4,
+    SkillChance = 50,
     Skills = table.freeze({
-        table.freeze({
-            Id = "IceProjectile",
-            Cooldown = 8,
-        }),
+        table.freeze({ Id="StaffSlam", Cooldown=6, Windup=0.85, Reach=17, Damage=46 }),
+        table.freeze({ Id="SandCleave", Cooldown=10, Windup=1.05, Reach=18, Damage=32 }),
     }),
 })
 
@@ -60,13 +59,13 @@ return table.freeze({
     -- Boss configurations keyed by boss Id.
     Bosses = table.freeze({
         ForestGolem = ForestGolem,
-        FrostDragon = FrostDragon,
+        DesertAnubis = DesertAnubis,
     }),
 
     -- Stage-indexed view of the exact same frozen boss entries (single source of truth).
     Stages = table.freeze({
         [1] = ForestGolem,
-        [2] = FrostDragon,
+        [2] = DesertAnubis,
     }),
 
     -- Idle wandering inside the boss ring (studs, studs per second).
@@ -92,6 +91,11 @@ return table.freeze({
         Speed = 10.5,  -- chase speed
         Stop = 8,      -- stops this far short of the target
         Replan = 0.3,  -- seconds between pursuit re-plans
+    }),
+
+    -- The centre stays six studs inside the 36-stud enclosure, even during pursuit.
+    DesertChase = table.freeze({
+        Enter = 34, Leave = 36, Limit = 30, Speed = 12, Stop = 8, Replan = 0.2,
     }),
 
     -- Reward thresholds, as percent of boss MaxHP dealt by one player.

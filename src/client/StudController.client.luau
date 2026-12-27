@@ -86,13 +86,16 @@ end
 local function bossDistance(b)
     return dist((bossPath.at(b,workspace:GetServerTimeNow())))
 end
--- Closest available/dropped egg on this stage (preferring within 9 studs per v0.13.1).
+-- Closest available/dropped egg on this stage (preferring within 9 studs per v0.14.0).
+-- Available pickups require StagesCleared >= stage - 1; Dropped eggs can be picked up regardless of stage.
 local function eggOf(stage)
     local now=workspace:GetServerTimeNow()
+    local cleared=snap.Player and snap.Player.StagesCleared or 0
     local bestNear,nearDist=nil,math.huge
     local bestAny,anyDist=nil,math.huge
     for _,e in snap.Eggs do
         if e.Stage==stage and (e.Status=="Available" or e.Status=="Dropped")
+            and (e.Status=="Dropped" or cleared>=stage-1)
             and e.Position and (e.PickupAt==nil or now>=e.PickupAt) then
             local d=dist(e.Position)
             if d<=9 and d<nearDist then bestNear,nearDist=e,d end
@@ -1085,7 +1088,7 @@ refresh=function(nextSnap)
     if deposited then notify("Egg placed! Incubating...") end
     if nextSnap.Player.StagesCleared>before.StagesCleared then
         local cleared=nextSnap.Player.StagesCleared
-        notify(cleared<#nextSnap.Bosses and string.format("STAGE %02d CLEARED!  The gate is opening",cleared) or string.format("STAGE %02d CLEARED!",cleared))
+        notify(cleared<=#nextSnap.Bosses and string.format("STAGE %02d CLEARED!  The gate is opening",cleared) or string.format("STAGE %02d CLEARED!",cleared))
     end
     luckText.Text='<font color="#FFFFFF">LUCK </font><font color="#7DFF6B">+'..(nextSnap.Player.Luck or 0)..'%</font>'
     local charm=nextSnap.Player.LastCharm

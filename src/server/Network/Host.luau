@@ -117,15 +117,14 @@ function Host.start()
         end
         -- The gate doors are local visuals, so the server owns the actual lock.
         -- Defeating each stage boss unlocks that stage's exit gate.
-        for i, gateZ in gates do
-            if pos.Z < gateZ - 4 and p.StagesCleared < i then
-                local back = Vector3.new(math.clamp(pos.X, -9, 10), 4, gateZ + 14)
-                world:resetRider(id, back, now)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.CFrame = CFrame.new(back) * root.CFrame.Rotation
-                client.last, client.at, client.budget = back, now, 12
-                return nil
-            end
+        local blocked, gateZ = world:blockedGate(id, pos.Z, gates)
+        if blocked then
+            local back = Vector3.new(math.clamp(pos.X, -9, 10), 4, gateZ + 14)
+            world:resetRider(id, back, now)
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.CFrame = CFrame.new(back) * root.CFrame.Rotation
+            client.last, client.at, client.budget = back, now, 12
+            return nil
         end
         -- Server-observed travel budget; excess displacement can't trigger rewards.
         local dt = math.max(0, now - client.at)

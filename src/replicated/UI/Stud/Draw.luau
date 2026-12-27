@@ -111,7 +111,8 @@ function D.icon(parent,key,x,y,size,burst,mutation)
         
     end
     local eggType=key:match("^Egg:(.+)$")
-    local eggStage=key=="Egg" and 1 or key=="Egg2" and 2 or (eggType and 1)
+    local eggMeta=eggType and Models.EGG_META and Models.EGG_META[eggType]
+    local eggStage=key=="Egg" and 1 or key=="Egg2" and 2 or (eggMeta and eggMeta.stage) or (eggType and 1)
     if not eggStage and not key:match("^Pet:") then return D.image(parent,key,x,y,size,4) end
     local view=D.box(parent,"Portrait",x,y,size,size,4,"ViewportFrame")
     view.Ambient=Color3.fromRGB(202,203,222)

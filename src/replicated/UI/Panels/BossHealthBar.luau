@@ -12,9 +12,9 @@ local STAGE_META: { [number]: { name: string, species: string, bg: Color3 } } = 
 		bg = Color3.fromRGB(24, 76, 20),
 	},
 	[2] = {
-		name = "Frost Dragon",
-		species = "FrostWolf",
-		bg = Color3.fromRGB(20, 56, 86),
+		name = "Anubis Guardian",
+		species = "DesertAnubis",
+		bg = Color3.fromRGB(92, 62, 22),
 	},
 }
 
@@ -134,7 +134,7 @@ function BossHealthBar.new(parent: Instance)
 	portraitClip.Parent = portraitFrame
 	Instance.new("UICorner", portraitClip).CornerRadius = UDim.new(1, 0)
 
-	local lastStage: number? = nil
+	local lastPortraitKey: string? = nil
 	local lastRatio = -1
 	local fillTween: Tween? = nil
 
@@ -151,16 +151,20 @@ function BossHealthBar.new(parent: Instance)
 
 		local stage = boss.Stage or 1
 		local meta = STAGE_META[stage] or STAGE_META[1]
-		if lastStage ~= stage then
-			lastStage = stage
+		local species = (type(boss.BossId) == "string" and boss.BossId ~= "" and boss.BossId) or meta.species
+		local portraitKey = tostring(stage) .. ":" .. species
+		if lastPortraitKey ~= portraitKey then
+			lastPortraitKey = portraitKey
 			portraitFrame.BackgroundColor3 = meta.bg
 			portraitClip:ClearAllChildren()
 			Instance.new("UICorner", portraitClip).CornerRadius = UDim.new(1, 0)
-			D.icon(portraitClip, "Pet:" .. meta.species, -6, -6, 88, false)
+			D.icon(portraitClip, "Pet:" .. species, -6, -6, 88, false)
 			lastRatio = -1
 		end
 
-		local displayName = (type(boss.Name) == "string" and boss.Name ~= "" and boss.Name) or meta.name
+		local displayName = (type(boss.DisplayName) == "string" and boss.DisplayName ~= "" and boss.DisplayName)
+			or (type(boss.Name) == "string" and boss.Name ~= "" and boss.Name)
+			or meta.name
 		if nameLabel.Text ~= displayName then
 			nameLabel.Text = displayName
 		end

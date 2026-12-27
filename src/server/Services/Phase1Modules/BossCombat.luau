@@ -88,6 +88,7 @@ function BossCombat.resolveStrike(world, st, now, spots, at)
     -- The blow lands after the wind-up, so running out of reach dodges it.
     if now < strike.hitAt then return true end
     st.strike = nil
+    -- Match the server's impact frame to the declared wind-up, even if the target dodges.
     if strike.skill then
         local skillMod = loadSkill(st.tuning.Id, strike.skill.Id)
         skillMod.execute({
@@ -102,7 +103,7 @@ function BossCombat.resolveStrike(world, st, now, spots, at)
             bossPos = at,
             near = near,
             findPet = Pets.find,
-            strikeReach = BossData.Combat.StrikeReach,
+            strikeReach = strike.reach,
             hurtPet = function(player, pet, amount)
                 BossCombat.hurtPet(world, player, pet, amount, now)
             end,
@@ -110,7 +111,7 @@ function BossCombat.resolveStrike(world, st, now, spots, at)
     else
         local p = world.players[strike.id]
         local pet = p and Pets.find(p, p.MountedPetId)
-        if pet and not p.Training and near(spots[strike.id], at, BossData.Combat.StrikeReach) then
+        if pet and not p.Training and not p.CarriedEggId and near(spots[strike.id], at, strike.reach) then
             BossCombat.hurtPet(world, p, pet, st.tuning.Hit, now)
         end
     end
@@ -119,10 +120,14 @@ end
 
 function BossCombat.startStrike(world, st, target, now)
     local skill = BossCombat.selectBossAttack(world, st, now)
-    st.strike = { id = target, hitAt = now + BossData.Combat.Windup, skill = skill }
+    local windup = skill and skill.Windup or BossData.Combat.Windup
+    local reach = skill and skill.Reach or BossData.Combat.StrikeReach
+    st.strike = { id = target, hitAt = now + windup, skill = skill, reach = reach }
     st.lastAttack = skill and skill.Id or "BasicAttack"
     st.nextStrike = now + st.tuning.StrikeDelay
     st.boss.StrikeAt, st.boss.StrikeUserId = now, target
+    st.boss.StrikeSkill = st.lastAttack
+    st.boss.StrikeImpactAt, st.boss.StrikeReach = st.strike.hitAt, reach
     world:haltBoss(st, now, 2.2)
     world:markChanged()
 end
@@ -140,6 +145,8 @@ function BossCombat.hitBoss(world, st, p, pet, now)
     world:haltBoss(st, now, 2.5)
     if boss.HP == 0 then
         st.strike = nil
+        boss.StrikeAt, boss.StrikeUserId, boss.StrikeSkill = nil, nil, nil
+        boss.StrikeImpactAt, boss.StrikeReach = nil, nil
         world:reward(st, now)
     end
 end

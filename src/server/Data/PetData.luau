@@ -2,7 +2,7 @@
 -- Uses descriptive named fields (dictionary-based) with separate order arrays
 -- where deterministic evaluation or catalog ordering is required.
 return table.freeze({
-    -- Preserves PetIndex catalog order (index 1 = Starter/Stage 0, 2-4 = Stage 2, 5-14 = Stage 1).
+    -- Preserves PetIndex catalog order (index 1 = Starter/Stage 0, 2-4 = legacy Stage 2, 5-14 = Forest, then Desert).
     SpeciesOrder = table.freeze({
         "Fennec",
         "SunFox",
@@ -18,6 +18,7 @@ return table.freeze({
         "FrostWolf",
         "BabyDragon",
         "Phoenix",
+        "SandJackal", "DuneScorpion", "OasisCobra", "SunScarab", "SolarFalcon",
     }),
 
     Species = table.freeze({
@@ -133,12 +134,22 @@ return table.freeze({
             HP = 175,
             IncomePerSecond = 12,
         }),
+        SandJackal = table.freeze({Rarity="Rare", Speed=41, Damage=34, HP=155, IncomePerSecond=7}),
+        DuneScorpion = table.freeze({Rarity="Epic", Speed=42, Damage=40, HP=185, IncomePerSecond=10}),
+        OasisCobra = table.freeze({Rarity="Epic", Speed=43, Damage=42, HP=175, IncomePerSecond=11}),
+        SunScarab = table.freeze({Rarity="Legendary", Speed=45, Damage=48, HP=225, IncomePerSecond=17}),
+        SolarFalcon = table.freeze({Rarity="Legendary", Speed=47, Damage=50, HP=210, IncomePerSecond=18}),
     }),
 
-    -- Server rolls a Forest type at spawn. Each species pool totals 100 tickets.
+    -- Roll a type at spawn. Numeric pool [2] is exclusively for saved untyped eggs.
+    DesertOrder = table.freeze({"DuneEgg","OasisEgg","SolarEgg"}),
+    DesertWeights = table.freeze({DuneEgg=60, OasisEgg=35, SolarEgg=5}),
     ForestOrder = table.freeze({"MeadowEgg", "FrostwoodEgg", "DragonEgg", "PhoenixEgg"}),
     ForestWeights = table.freeze({MeadowEgg=52, FrostwoodEgg=43, DragonEgg=3, PhoenixEgg=2}),
     PoolOrder = table.freeze({
+        DuneEgg = table.freeze({"SunFox","SandJackal","DuneScorpion"}),
+        OasisEgg = table.freeze({"DawnStag","OasisCobra","SunScarab"}),
+        SolarEgg = table.freeze({"SolarFalcon"}),
         MeadowEgg = table.freeze({"Puppy","Bunny","Bear","GoldenLion"}),
         FrostwoodEgg = table.freeze({"Cat","Fox","Wolf","FrostWolf"}),
         DragonEgg = table.freeze({"BabyDragon"}),
@@ -146,6 +157,9 @@ return table.freeze({
         [2] = table.freeze({"SunFox","DawnStag","FrostFang"}),
     }),
     Pools = table.freeze({
+        DuneEgg = table.freeze({SunFox=70, SandJackal=25, DuneScorpion=5}),
+        OasisEgg = table.freeze({DawnStag=70, OasisCobra=25, SunScarab=5}),
+        SolarEgg = table.freeze({SolarFalcon=100}),
         MeadowEgg = table.freeze({Puppy=55, Bunny=28, Bear=13, GoldenLion=4}),
         FrostwoodEgg = table.freeze({Cat=55, Fox=28, Wolf=13, FrostWolf=4}),
         DragonEgg = table.freeze({BabyDragon=100}),

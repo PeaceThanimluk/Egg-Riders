@@ -265,7 +265,7 @@ end
 function cases.indexClaims()
     local w,pos,cmd=setup()
     local p=w.players[1]
-    assert(#p.PetIndex==14 and p.PetIndex[1].Unlocked)
+    assert(#p.PetIndex==19 and p.PetIndex[1].Unlocked)
     assert(cmd(1,1,"ClaimIndex","Phoenix")=="INDEX_LOCKED")
     assert(cmd(1,1,"ClaimIndex","Unknown")=="BAD_REQUEST")
     local before=w.revision
@@ -891,7 +891,16 @@ function cases.adminTools()
     assert(run(dev,"petlevel",p.Pets[1].Id,10)=="OK" and p.Pets[1].Level==11)
     assert(run(dev,"house","-",4)=="OK" and p.Nest.Capacity==4 and not p.HouseCost)
     assert(run(dev,"dummy","-",99)=="OK" and p.Nest.DummyLevel==5 and p.DummyGain==26)
+    for _,kind in {"DuneEgg","OasisEgg","SolarEgg"} do
+        assert(run(dev,"egg",kind,1)=="BAD_REQUEST")
+        assert(run(dev,"egg",kind,2)=="OK")
+        local egg=p.Nest.Eggs[1]
+        assert(egg.EggType==kind and egg.EggOdds==Pets.eggOdds(kind) and egg.WeightKg>=10)
+        assert(w:command(dev,"HatchEgg",11,function() return V(0,0,0) end,egg.Id)=="OK")
+        assert(p.Pets[#p.Pets].EggType==kind)
+    end
     for _=1,4 do assert(run(dev,"egg","-",2)=="OK") end
+    assert(p.Nest.Eggs[1].EggType=="SolarEgg")
     assert(run(dev,"egg","-",1)=="NEST_BUSY")
     assert(w:command(dev,"HatchEgg",11,function() return V(0,0,0) end,p.Nest.Eggs[1].Id)=="OK")
     assert(run(dev,"egg","DragonEgg",2)=="BAD_REQUEST" and run(dev,"egg","Other",1)=="BAD_REQUEST")
@@ -907,11 +916,220 @@ function cases.adminTools()
     assert(w:command(dev,"EquipCharm",11,function() return V(0,0,0) end,5)=="OK" and p.Luck==60)
     assert(run(dev,"tp","boss2",0)=="STAGE_LOCKED" and run(dev,"stage","-",1)=="OK" and run(dev,"tp","boss2",0)=="OK" and moved.Z==-133)
     assert(run(dev,"bosshp","-",2)=="OK" and w.stages[2].boss.HP==1)
-    assert(run(dev,"bossrespawn","-",2)=="OK" and w.stages[2].boss.HP==1200 and w.stages[2].boss.Round==2)
+    assert(run(dev,"bossrespawn","-",2)=="OK" and w.stages[2].boss.HP==1800 and w.stages[2].boss.Round==2)
     assert(run(dev,"clearpets","-",0)=="OK")
     for _,pet in p.Pets do assert(pet.OriginStage==0) end
     assert(run(dev,"reset","-",0)=="OK" and p.StagesCleared==0 and p.Luck==0 and p.Nest.Capacity==1 and #p.Nest.Eggs==0)
     assert(run(dev,"nonsense","-",0)=="BAD_REQUEST")
+end
+
+local function desertWorld()
+    local pens, positions = {}, {}
+    for i=1,7 do pens[i]={Id="Pen_0"..i, Position=V(i*40,0,120)} end
+    local w=Game.new(pens,{V(0,0,0),V(.5,0,-834.5)},function(n) return n end,function() return .5 end)
+    local stage=w.stages[2]
+    local function at(id) return positions[id] end
+    local function cmd(id,t,action,...) return w:command(id,action,t,at,...) end
+    for i=1,7 do
+        local player=joinWithPet(w,i,0)
+        player.StagesCleared=1
+        positions[i]=stage.center + V(i,0,0)
+        assert(cmd(i,0,"MountPet","pet_1")=="OK")
+    end
+    return w,stage,positions,cmd
+end
+
+function cases.anubisSandCleave()
+    local w,st,pos=desertWorld()
+    pos[2]=st.center+V(18,0,0)
+    pos[3]=st.center+V(18.1,0,0)
+    w.players[4].Training={Manual=true}
+    w.players[5].MountedPetId=nil
+    w.players[6].CarriedEggId="test"
+    w.players[7].StagesCleared=0
+    w.roll=function(n) return n==2 and 2 or 1 end
+    w:stepBoss(st,1,pos)
+    local b=st.boss
+    assert(b.StrikeSkill=="SandCleave" and b.StrikeReach==18 and b.StrikeImpactAt==2.05)
+    w:stepBoss(st,2,pos)
+    assert(w.players[1].Pets[1].HP==100)
+    w:stepBoss(st,2.1,pos)
+    w:stepBoss(st,2.2,pos)
+    for id=1,7 do assert(w.players[id].Pets[1].HP==(id<=2 and 68 or 100)) end
+    assert(not w:isSkillReady(st,"SandCleave",10.99) and w:isSkillReady(st,"SandCleave",11))
+    w:stepBoss(st,3,pos)
+    assert(b.StrikeSkill=="StaffSlam" and b.StrikeUserId==1)
+    pos[1]=st.center+V(17.1,0,0)
+    w:stepBoss(st,4,pos)
+    assert(w.players[1].Pets[1].HP==68 and w.players[2].Pets[1].HP==68)
+    pos[1]=st.center
+    w:stepBoss(st,5,pos)
+    assert(b.StrikeSkill=="BasicAttack" and b.StrikeImpactAt==5+BossData.Combat.Windup)
+    w:stepBoss(st,6,pos)
+    assert(w.players[1].Pets[1].HP==42)
+end
+
+function cases.anubisDefeatCancelsStrike()
+    local w,st,pos,cmd=desertWorld()
+    w.roll=function() return 1 end
+    w:stepBoss(st,1,pos)
+    assert(st.boss.StrikeSkill=="StaffSlam")
+    w.players[1].Pets[1].Damage=st.boss.MaxHP
+    assert(cmd(1,1.25,"AttackBoss",2,1)=="OK")
+    assert(not st.strike and not st.boss.StrikeSkill and not st.boss.StrikeImpactAt)
+    w:stepBoss(st,2,pos)
+    assert(w.players[2].Pets[1].HP==100)
+    w:advance(1.25+Config.IdleEggSeconds+BossData.RespawnSeconds)
+    assert(st.boss.Round==2 and not st.boss.StrikeAt and w:isSkillReady(st,"StaffSlam",2))
+end
+
+function cases.anubisLeash()
+    local w,st=desertWorld()
+    local c=st.center
+    local spots={[1]=c+V(0,0,-34)}
+    local last=c
+    for i=0,85 do
+        local t=i/10
+        if i==23 then spots[1]=c+V(0,0,-36) end
+        if i==45 then spots[1]=c+V(0,0,-160) end
+        w:stepBoss(st,t,spots)
+        local at=w:bossAt(st,t)
+        assert((at-last).Magnitude<=1.21 and (st.boss.Path.To-c).Magnitude<=30.01)
+        assert((at-c).Magnitude<=30.01 and at.Z > -984)
+        if i==21 then assert(at.Z<c.Z-20 and st.pursuit==1) end
+        if i>=45 then assert(not st.pursuit) end
+        last=at
+    end
+    assert(BossData.ForestChase.Enter==48 and BossData.DesertChase.Leave==36)
+end
+
+function cases.personalGate02()
+    local w,st,pos,cmd=desertWorld()
+    local gates={-418,-984}
+    assert(w:blockedGate(1,-990,gates)==2 and not w:blockedGate(1,-988,gates))
+    w.players[4].StagesCleared=0
+    assert(w:blockedGate(4,-990,gates)==1)
+    assert(cmd(4,1,"AttackBoss",2,1)=="STAGE_LOCKED")
+    local threshold=st.boss.MaxHP*BossData.Rewards.UnlockPercent/100
+    w.players[1].Pets[1].Damage=threshold-1
+    w.players[2].Pets[1].Damage=threshold
+    w.players[3].Pets[1].Damage=st.boss.MaxHP
+    for i=1,3 do assert(cmd(i,i,"AttackBoss",2,1)=="OK") end
+    assert(w.players[1].StagesCleared==1 and w.players[1].Food==0)
+    assert(w.players[2].StagesCleared==2 and w.players[2].Food==4)
+    assert(w.players[2].Pets[1].Level==3 and w.players[2].Pets[1].XP==60)
+    assert(w:blockedGate(1,-990,gates)==2 and not w:blockedGate(2,-990,gates))
+    assert(not w:blockedGate(3,-990,gates) and w:blockedGate(5,-990,gates)==2)
+    pos[4]=st.eggs[1].Position
+    assert(cmd(4,4,"PickUpEgg",st.eggs[1].Id)=="STAGE_LOCKED")
+    w:advance(3+Config.IdleEggSeconds+BossData.RespawnSeconds)
+    assert(st.boss.Round==2 and not w:blockedGate(2,-990,gates))
+    assert(w:blockedGate(1,-990,gates)==2)
+end
+
+function cases.desertEggPools()
+    local counts={}
+    for t=1,100 do
+        local kind=Pets.rollEgg(2,t)
+        counts[kind]=(counts[kind] or 0)+1
+    end
+    assert(counts.DuneEgg==60 and counts.OasisEgg==35 and counts.SolarEgg==5)
+    for kind, expected in {
+        DuneEgg={SunFox=70,SandJackal=25,DuneScorpion=5},
+        OasisEgg={DawnStag=70,OasisCobra=25,SunScarab=5},
+        SolarEgg={SolarFalcon=100},
+    } do
+        assert(Pets.ticketCount(2,0,kind)==100)
+        for ticket=1,100 do
+            local p=Pets.add({Pets={}},ticket,125001,2,0,25,kind)
+            expected[p.Species]-=1
+            assert(p.EggType==kind and p.OriginStage==2 and p.Mutation=="Silver")
+            assert(p.EggOdds==100/counts[kind] and p.Odds==p.EggOdds*p.SpeciesOdds*p.MutationOdds)
+        end
+        for _,remaining in expected do assert(remaining==0) end
+    end
+    local p=Pets.add({Pets={}},100,1,2,0,100,"SolarEgg")
+    assert(p.Odds==4000 and p.Mutation=="Rainbow" and p.Speed==47 and p.WeightKg==100)
+    assert(p.PetScale>1.59 and p.HP==p.MaxHP and p.IncomePerSecond>180)
+    assert(not pcall(Pets.ticketCount,1,0,"SolarEgg") and not pcall(Pets.ticketCount,2,0,"DragonEgg"))
+end
+
+function cases.desertSixRiders()
+    local w,st,pos,cmd=desertWorld()
+    local rolls={1,60,61,95,96,100,61,1,100,1,95,61}
+    local ix=0
+    w.roll=function(n)
+        if n==100 and ix<#rolls then ix+=1 return rolls[ix] end
+        return n
+    end
+    w:reward(st,1)
+    local eggs=w:snapshot(7,1).Eggs
+    assert(#eggs==6)
+    local ids={}
+    for i,kind in {"DuneEgg","DuneEgg","OasisEgg","OasisEgg","SolarEgg","SolarEgg"} do
+        local e=eggs[i]
+        assert(not ids[e.Id] and e.Stage==2 and e.EggType==kind and e.SlotIndex==i)
+        assert(e.Position==st.sites[i] and e.WeightKg==25)
+        ids[e.Id]=true
+        pos[i]=e.Position
+        assert(cmd(i,2,"PickUpEgg",e.Id)=="OK")
+    end
+    pos[7]=pos[1]
+    assert(cmd(7,3,"AttackCarrier",1,eggs[1].Id)=="OK")
+    assert(cmd(7,4,"PickUpEgg",eggs[1].Id)=="OK")
+    for i=1,6 do
+        local id=i==1 and 7 or i
+        pos[id]=w.players[id].Nest.Position
+        assert(cmd(id,5,"PlaceEgg",eggs[i].Id)=="OK")
+        local saved=w:snapshot(1,5).Riders[id].Nest.Eggs[1]
+        assert(saved.EggType==eggs[i].EggType and saved.WeightKg==25)
+    end
+    w:advance(13.9)
+    assert(#w:snapshot(1,13.9).Eggs==0)
+    w:advance(14)
+    local fresh=w:snapshot(1,14).Eggs
+    assert(#fresh==6 and fresh[1].EggType=="OasisEgg")
+    for _, e in fresh do assert(not ids[e.Id]) end
+    w:advance(20)
+    assert(cmd(7,20,"HatchEgg",eggs[1].Id)=="OK")
+    assert(w.players[7].Pets[2].Species=="DuneScorpion" and w.players[7].Pets[2].EggType=="DuneEgg")
+end
+
+function cases.desertSavesAndLegacy()
+    local Store=require(core.Data.NestStore)
+    local db={u_1={Capacity=4,Eggs={{Slot=1,Stage=2,WeightKg=3,HatchAt=9}}}}
+    function db:UpdateAsync(key,fn)
+        local data=fn(self[key])
+        if data then self[key]=data end
+        return data
+    end
+    local session=Store.open(db,1,"old",10)
+    assert(session and not session.initial.Eggs[1].EggType)
+    local nest=session.initial
+    for i,kind in {"DuneEgg","OasisEgg","SolarEgg"} do
+        table.insert(nest.Eggs,{Stage=2,Slot=i+1,EggType=kind,WeightKg=i*25,HatchAt=9})
+    end
+    assert(Store.save(session,nest,11,true))
+    local restored=Store.open(db,1,"new",12).initial
+    local w,_,_,cmd=desertWorld()
+    local p=w.players[1]
+    p.Nest.Eggs=restored.Eggs
+    w.updateNest(p.Nest)
+    for i,name in {"FrostFang","DuneScorpion","SunScarab","SolarFalcon"} do
+        local egg=p.Nest.Eggs[1]
+        assert(egg.Ready and cmd(1,13,"HatchEgg",egg.Id)=="OK")
+        local pet=p.Pets[i+1]
+        assert(pet.Species==name and pet.EggType==egg.EggType and pet.WeightKg==egg.WeightKg)
+    end
+    assert(not p.Pets[2].EggOdds and p.Pets[2].Odds==20)
+    local legacy={}
+    for i=1,100 do
+        local name=Pets.add({Pets={}},i,1000000,2,0,1,nil).Species
+        legacy[name]=(legacy[name] or 0)+1
+    end
+    assert(legacy.SunFox==70 and legacy.DawnStag==25 and legacy.FrostFang==5)
+    db.u_2={Capacity=1,Eggs={{Stage=2,Slot=1,EggType="DragonEgg",WeightKg=10,HatchAt=9}}}
+    assert(not Store.open(db,2,"bad",12) and db.u_2.Eggs[1].EggType=="DragonEgg")
 end
 
 function cases.stageTwoGate()
@@ -931,10 +1149,10 @@ function cases.stageTwoGate()
     assert(w.players[1].StagesCleared == 1 and w.players[2].StagesCleared == 0)
     assert(cmd(2,20,"AttackBoss",2,1) == "STAGE_LOCKED")
     pos[1] = V(0,0,-160)
-    w.players[1].Pets[1].Damage = 1199
+    w.players[1].Pets[1].Damage = BossData.Stages[2].HP-1
     assert(cmd(1,20,"AttackBoss",2,1) == "OK" and w.stages[2].boss.HP == 1)
     assert(cmd(1,21,"AttackBoss",2,1) == "OK" and w.stages[2].boss.CageOpen and w.players[1].StagesCleared == 2)
-    assert(w.players[1].Food == 4 and w.stages[1].eggs[1].Status == "Available")
+    assert(w.players[1].Food == 5 and w.stages[1].eggs[1].Status == "Available")
     for slot = 1, 6 do
         assert(w.stages[2].eggs[slot] and w.stages[2].eggs[slot].Status == "Available" and w.stages[2].eggs[slot].SlotIndex == slot)
     end
@@ -950,7 +1168,7 @@ function cases.stageTwoGate()
     w:advance(23+Config.HatchSeconds)
     assert(cmd(1,23+Config.HatchSeconds,"HatchEgg","stage02_1") == "OK")
     local pet = w.players[1].Pets[2]
-    assert(pet.Species == "FrostFang" and pet.Odds == 20 and pet.OriginStage == 2)
+    assert(pet.Species == "SolarFalcon" and pet.EggType=="SolarEgg" and pet.Odds == 20 and pet.OriginStage == 2)
     w:advance(21 + Config.IdleEggSeconds)
     assert(not w.stages[2].boss.CageOpen and w.stages[2].boss.RespawnAt == 21 + Config.IdleEggSeconds + BossData.RespawnSeconds)
 end
@@ -984,7 +1202,7 @@ end
 function cases.bossSkillSelectionAndCooldowns()
     -- TotalSkill derivation and contiguous validation
     assert(Game.totalSkills(BossData.Bosses.ForestGolem) == 2)
-    assert(Game.totalSkills(BossData.Bosses.FrostDragon) == 1)
+    assert(Game.totalSkills(BossData.Bosses.DesertAnubis) == 2)
     assert(Game.totalSkills({ Id = "Empty", Skills = {} }) == 0)
     assert(Game.totalSkills({ Id = "None" }) == 0)
     assert(not pcall(Game.totalSkills, { Skills = { [1] = { Id = "A", Cooldown = 1 }, [3] = { Id = "B", Cooldown = 1 } } }))
@@ -1091,15 +1309,21 @@ function cases.bossSkillExecution()
     assert(w.players[1].Pets[1].HP == 100 - BossData.Bosses.ForestGolem.Hit * 2)
     assert(w.players[2].Pets[1].HP == 100 - BossData.Bosses.ForestGolem.Hit)
 
-    -- FrostDragon (Stage 2) IceProjectile executes cleanly
+    -- Stage 2 locks on to a single rider. Wind-up and impact share the same skill ID.
     local st2 = w.stages[2]
-    local spots2 = { [1] = V(0, 0, -154) }
-    setRolls(1, 1) -- Stage 1: Special Skill, Stage 2: #1 IceProjectile
-    w:stepBoss(st2, 1, spots2)
-    assert(st2.lastAttack == "IceProjectile")
-    local hpBefore = w.players[1].Pets[1].HP
-    w:stepBoss(st2, 1.6, spots2)
-    assert(w.players[1].Pets[1].HP == hpBefore - BossData.Bosses.FrostDragon.Hit)
+    w.players[1].StagesCleared, w.players[2].StagesCleared = 1, 1
+    local spots2 = { [1]=V(0,0,-154), [2]=V(8,0,-160) }
+    setRolls(1,1)
+    w:stepBoss(st2,1,spots2)
+    local boss=w:snapshot(2,1).Bosses[2]
+    assert(boss.BossId=="DesertAnubis" and boss.DisplayName=="Anubis Guardian")
+    assert(boss.StrikeSkill=="StaffSlam" and boss.StrikeUserId==1 and boss.StrikeReach==17)
+    assert(boss.StrikeImpactAt==1.85 and boss.StrikeAt==1)
+    local hp, hp2=w.players[1].Pets[1].HP,w.players[2].Pets[1].HP
+    w:stepBoss(st2,1.8,spots2)
+    assert(w.players[1].Pets[1].HP==hp)
+    w:stepBoss(st2,1.9,spots2)
+    assert(w.players[1].Pets[1].HP==hp-46 and w.players[2].Pets[1].HP==hp2)
 end
 
 function cases.stageTwoCarryAcrossRounds()
@@ -1108,6 +1332,7 @@ function cases.stageTwoCarryAcrossRounds()
     local w = Game.new({pen}, {V(0,0,0), V(0,0,-160)}, function(n) return n end, function() return .5 end, {[2]=s2Sites})
     local p = joinWithPet(w,1,0)
     local stage = w.stages[2]
+    p.StagesCleared=1
     assert(not next(stage.eggs))
     w:reward(stage,1)
     assert(stage.eggs[1].Position == s2Sites[1] and stage.eggs[6].Position == s2Sites[6])
@@ -1118,7 +1343,7 @@ function cases.stageTwoCarryAcrossRounds()
     assert(w:command(1,"PickUpEgg",2,at,egg.Id)=="OK")
     -- Carrying across arena close & boss respawn preserves the carried egg
     w:advance(1 + Config.IdleEggSeconds + BossData.RespawnSeconds)
-    assert(stage.boss.Round==2 and p.CarriedEggId==egg.Id and not egg.EggType)
+    assert(stage.boss.Round==2 and p.CarriedEggId==egg.Id and egg.EggType=="SolarEgg")
     local snap=w:snapshot(1, 1 + Config.IdleEggSeconds + BossData.RespawnSeconds)
     assert(#snap.Eggs==1 and snap.Eggs[1].Id==egg.Id and snap.Eggs[1].Status=="Carried")
     pos=pen.Position
@@ -1126,7 +1351,7 @@ function cases.stageTwoCarryAcrossRounds()
     assert(w:command(1,"PlaceEgg",placeTime,at,egg.Id)=="OK")
     assert(#w:snapshot(1,placeTime).Eggs==0 and p.Nest.Eggs[1].WeightKg==25)
     assert(w:command(1,"HatchEgg",placeTime + Config.HatchSeconds,at,egg.Id)=="OK")
-    assert(p.Pets[2].Species=="FrostFang" and not p.Pets[2].EggType and p.Pets[2].Odds==20)
+    assert(p.Pets[2].Species=="SolarFalcon" and p.Pets[2].EggType=="SolarEgg" and p.Pets[2].Odds==20)
 end
 
 function cases.forestSiteOverrides()

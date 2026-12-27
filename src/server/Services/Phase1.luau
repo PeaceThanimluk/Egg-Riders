@@ -23,7 +23,7 @@ function Game:selectBossAttack(st, now)
 end
 
 -- centers: one arena position per stage (a single Vector3 is a one-stage world).
-function Game.new(pens, centers, roll, weightDraw, forestSites)
+function Game.new(pens, centers, roll, weightDraw, stageSites)
     if typeof(centers) == "Vector3" then centers = {centers} end
     local self = setmetatable({
         pens = pens, roll = roll, weightDraw = weightDraw, revision = 0, stages = {},
@@ -31,11 +31,22 @@ function Game.new(pens, centers, roll, weightDraw, forestSites)
     }, Game)
     for i, center in centers do
         local st = { index = i, center = center, tuning = BossData.Stages[i], round = 0, credits = {} }
-        EggService.initStage(st, forestSites)
+        EggService.initStage(st, stageSites)
         self.stages[i] = st
         self:spawnBoss(st)
     end
     return self
+end
+
+-- GateZ comes from the authored gate. The exit unlock is personal and survives boss respawns.
+function Game:blockedGate(id, z, gates)
+    local p = self.players[id]
+    for index, gateZ in ipairs(gates) do
+        if z < gateZ - 4 and (not p or p.StagesCleared < index) then
+            return index, gateZ
+        end
+    end
+    return nil
 end
 
 function Game:eggStage(eggId)

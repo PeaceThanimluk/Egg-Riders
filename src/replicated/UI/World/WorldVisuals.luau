@@ -106,12 +106,24 @@ local MUTATION_COLORS: { [string]: Color3 } = {
 
 local BOSS_LOOK: { [number]: any } = {
 	{ species = "ForestGolem", name = "Forest Golem", tag = Vector3.new(0, 9.4, 0), color = Color3.fromRGB(78, 255, 148), fx = Color3.fromRGB(78, 255, 148) },
-	{ species = "FrostWolf", name = "Frost Dragon", tag = Vector3.new(0, 10.5, 0), color = Color3.fromRGB(110, 228, 255), fx = Color3.fromRGB(96, 226, 255) },
+	{ species = "DesertAnubis", name = "Anubis Guardian", tag = Vector3.new(0, 11.4, 0), color = Color3.fromRGB(74, 248, 240), fx = Color3.fromRGB(255, 206, 62) },
+}
+type ActiveBossStrike = {
+	key: string,
+	round: number,
+	startAt: number,
+	impactAt: number,
+	reach: number,
+	skill: string,
+	userId: number?,
+	impacted: boolean,
+	warn: any?,
 }
 type StageVisual = {
-	rig: ModelFactory.ArticulatedRig, look: any,
+	rig: ModelFactory.ArticulatedRig, species: string, look: any,
 	hp: number?, recoil: number, alive: boolean, shown: boolean?, pos: Vector3,
-	body: Vector3, yaw: number, dying: any?, strikeSeen: number?,
+	body: Vector3, yaw: number, dying: any?,
+	activeStrike: ActiveBossStrike?, seenStrikeKey: string?,
 	stepIdx: number?,
 	nest: Model,
 	nestOrigBounds: Vector3,
@@ -529,13 +541,33 @@ local function buildPenPetBillboard(root: BasePart, rarity: string, species: str
 	return bb, incomeLabel
 end
 
-local function ensureStage(stage: number): StageVisual
+local function clearBossStrike(entry: StageVisual)
+	local act = entry.activeStrike
+	if act then
+		if act.warn then
+			act.warn.cancel()
+		end
+		entry.activeStrike = nil
+	end
+end
+
+local function ensureStage(stage: number, bossId: string?): StageVisual
+	local look = BOSS_LOOK[stage] or BOSS_LOOK[1]
+	local wantSpecies = (type(bossId) == "string" and bossId ~= "" and bossId) or look.species
 	local found = stageVisuals[stage]
 	if found then
+		if found.species ~= wantSpecies then
+			clearBossStrike(found)
+			found.rig.model:Destroy()
+			local newRig = ModelFactory.BuildAnimalRig(string.format("Stage%02dBossVisual", stage), wantSpecies)
+			newRig.model.Parent = container
+			found.rig = newRig
+			found.species = wantSpecies
+			found.shown = nil
+		end
 		return found
 	end
-	local look = BOSS_LOOK[stage] or BOSS_LOOK[1]
-	local rig = ModelFactory.BuildAnimalRig(string.format("Stage%02dBossVisual", stage), look.species)
+	local rig = ModelFactory.BuildAnimalRig(string.format("Stage%02dBossVisual", stage), wantSpecies)
 	rig.model.Parent = container
 	local nest = FieldNest.build(stage)
 	local _, nestOrigBounds = nest:GetBoundingBox()
@@ -601,9 +633,10 @@ local function ensureStage(stage: number): StageVisual
 	timerStroke.Parent = respawnTimer
 
 	local entry: StageVisual = {
-		rig = rig, look = look,
+		rig = rig, species = wantSpecies, look = look,
 		hp = nil, recoil = 0, alive = true, shown = nil, pos = Vector3.zero,
-		body = Vector3.zero, yaw = math.pi, dying = nil, strikeSeen = nil,
+		body = Vector3.zero, yaw = math.pi, dying = nil,
+		activeStrike = nil, seenStrikeKey = nil,
 		stepIdx = nil,
 		nest = nest,
 		nestOrigBounds = nestOrigBounds,
@@ -1586,7 +1619,7 @@ function WorldVisuals.Sync(snapshot: any)
 
 	-- Boss & field nest for every stage
 	for stage, boss in ipairs(snapshot.Bosses) do
-		local entry = ensureStage(stage)
+		local entry = ensureStage(stage, boss.BossId)
 		entry.pos = boss.Position
 		local alive = boss.Status == "Alive"
 		local before = entry.hp
@@ -1602,10 +1635,15 @@ function WorldVisuals.Sync(snapshot: any)
 			end
 		end
 		entry.hp, entry.alive = boss.HP, alive
+		if not alive or not boss.StrikeAt then
+			clearBossStrike(entry)
+		elseif entry.activeStrike and entry.activeStrike.round ~= boss.Round then
+			clearBossStrike(entry)
+		end
 		if entry.shown ~= alive then
 			entry.shown = alive
 			entry.stepIdx = nil
-			entry.strikeSeen = nil
+			clearBossStrike(entry)
 			if alive then
 				endDissolve(entry)
 				entry.yaw = math.pi
@@ -1993,7 +2031,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 	local t, now = os.clock(), Workspace:GetServerTimeNow()
 
-	-- 1. Bosses: stroll, chase player in Forest zone, wind up & slam attack, crumble when beaten
+	-- 1. Bosses: stroll, chase via BossPath, skill-driven wind-up/telegraph/impact synced to StrikeImpactAt, crumble when beaten
 	local myRoot = rootOf(Players.LocalPlayer.UserId)
 	for stage, entry in stageVisuals do
 		local boss = latestSnapshot.Bosses[stage]
@@ -2002,38 +2040,96 @@ RunService.RenderStepped:Connect(function(dt: number)
 			entry.recoil = math.max(0, entry.recoil - dt * 5.0)
 			local face: Vector3? = walking and (boss.Path.To - boss.Path.From) or nil
 			local wind, strike = 0, 0
+			local activeSkill: string? = nil
+
 			if entry.alive and boss.StrikeAt then
-				local e = now - boss.StrikeAt
-				local victim = rootOf(boss.StrikeUserId)
-				if e >= 0 and e < 2.2 and victim and (stage ~= 1 or not walking) then
-					face = victim.Position - at
+				local strikeKey = string.format("%d:%d:%.4f", stage, boss.Round or 0, boss.StrikeAt)
+				if entry.activeStrike and entry.activeStrike.key ~= strikeKey then
+					clearBossStrike(entry)
 				end
-				if e >= 0 and e < 1 then
-					wind = math.clamp(e / 0.34, 0, 1) * (1 - math.clamp((e - 0.42) / 0.1, 0, 1))
-					strike = math.clamp((e - 0.42) / 0.12, 0, 1) * (1 - math.clamp((e - 0.62) / 0.3, 0, 1))
+				if entry.seenStrikeKey ~= strikeKey then
+					entry.seenStrikeKey = strikeKey
+					local impactAt = boss.StrikeImpactAt or (boss.StrikeAt + 0.55)
+					-- Skip expired wind-ups (v0.14.0 contract)
+					if now < impactAt then
+						local skill = boss.StrikeSkill or "BasicAttack"
+						local reach = boss.StrikeReach or 17
+						local warnColor = if skill == "SandCleave" then Color3.fromRGB(255, 198, 52)
+							elseif skill == "StaffSlam" then Color3.fromRGB(72, 244, 236)
+							elseif skill == "GroundSmash" then Color3.fromRGB(78, 255, 148)
+							elseif skill == "HeavyStrike" then Color3.fromRGB(255, 128, 62)
+							else Color3.fromRGB(255, 168, 72)
+						local warn = FX.telegraph(reach, warnColor, boss.StrikeAt, impactAt, skill)
+						entry.activeStrike = {
+							key = strikeKey,
+							round = boss.Round or 0,
+							startAt = boss.StrikeAt,
+							impactAt = impactAt,
+							reach = reach,
+							skill = skill,
+							userId = boss.StrikeUserId,
+							impacted = false,
+							warn = warn,
+						}
+					end
 				end
-				if entry.strikeSeen ~= boss.StrikeAt and e >= 0.52 then
-					entry.strikeSeen = boss.StrikeAt
-					if e < 1 then
-						local front = CFrame.new(at) * CFrame.Angles(0, entry.yaw, 0)
-						local hit = victim and (victim.Position - at).Magnitude <= 17
-						local spot = hit and (victim :: BasePart).Position or (front * CFrame.new(0, 1.5, -8)).Position
-						FX.impact(spot, { color = entry.look.fx, power = stage == 2 and 1.9 or 1.65, big = true })
-						FX.poof(Vector3.new(spot.X, 0.6, spot.Z), entry.look.fx)
-						if stage == 1 then
-							Sfx.at(spot, "thud", 0.58, 0.72)
-							if myRoot and (myRoot.Position - spot).Magnitude <= 24 then FX.shake(0.65, 0.25) end
+			else
+				clearBossStrike(entry)
+			end
+
+			local act = entry.activeStrike
+			if act then
+				if not entry.alive or not boss.StrikeAt or act.round ~= (boss.Round or 0) then
+					clearBossStrike(entry)
+					act = nil
+				else
+					activeSkill = act.skill
+					local victim = rootOf(act.userId)
+					if victim and (not walking or now < act.impactAt + 0.35) then
+						face = victim.Position - at
+					end
+					local windupDur = math.max(0.12, act.impactAt - act.startAt)
+					if now < act.impactAt then
+						local p = math.clamp((now - act.startAt) / windupDur, 0, 1)
+						wind = math.sin(math.min(1, p / 0.85) * math.pi * 0.5)
+						if p > 0.88 then
+							local snap = (p - 0.88) / 0.12
+							wind *= (1 - snap * 0.65)
+							strike = snap * 0.65
+						end
+						if act.warn then
+							act.warn.update(at, victim and victim.Position or nil, now)
+						end
+					else
+						if not act.impacted then
+							act.impacted = true
+							if act.warn then
+								act.warn.cancel()
+								act.warn = nil
+							end
+							FX.bossSkillImpact(act.skill, at, victim and victim.Position or nil, entry.yaw, act.reach, entry.look.fx, myRoot)
+						end
+						local after = now - act.impactAt
+						if after < 0.42 then
+							if after < 0.12 then
+								strike = 0.65 + (after / 0.12) * 0.35
+							else
+								strike = 1 - math.clamp((after - 0.12) / 0.30, 0, 1)
+							end
+						else
+							clearBossStrike(entry)
 						end
 					end
 				end
 			end
 
 			-- Patrol, pursuit and slams use one server path for every viewer.
-			if stage == 1 and entry.alive and walking and myRoot and (myRoot.Position - at).Magnitude <= 56 then
-				local stepIdx = math.floor(t * 5.6 / math.pi)
+			if (stage == 1 or stage == 2) and entry.alive and walking and myRoot and (myRoot.Position - at).Magnitude <= 56 then
+				local stepRate = (stage == 2) and 6.2 or 5.6
+				local stepIdx = math.floor(t * stepRate / math.pi)
 				if entry.stepIdx ~= stepIdx then
 					entry.stepIdx = stepIdx
-					Sfx.at(at, "thud", 0.46, 0.26)
+					Sfx.at(at, "thud", stage == 2 and 0.56 or 0.46, 0.24)
 				end
 			end
 			entry.body = at
@@ -2042,21 +2138,26 @@ RunService.RenderStepped:Connect(function(dt: number)
 				if flat.Magnitude > 0.1 then
 					local want = math.atan2(-flat.X, -flat.Z)
 					local delta = math.atan2(math.sin(want - entry.yaw), math.cos(want - entry.yaw))
-					entry.yaw += delta * math.min(1, dt * 7)
+					entry.yaw += delta * math.min(1, dt * 8)
 				end
 			end
 			local slump = entry.dying and math.clamp((t - entry.dying.at) / 0.9, 0, 1) or 0
 			local bossCF = CFrame.new(at + Vector3.new(0, entry.rig.baseHipHeight * (1 - slump * 0.25), 0))
 				* CFrame.Angles(0, entry.yaw, 0) * CFrame.Angles(-slump * 0.2, 0, slump * 0.12)
-			ModelFactory.AnimateRig(entry.rig, bossCF, t, walking and entry.alive and 9.5 or 0, entry.recoil, strike, wind)
+			ModelFactory.AnimateRig(entry.rig, bossCF, t, walking and entry.alive and (stage == 2 and 12 or 9.5) or 0, entry.recoil, strike, wind, activeSkill)
 			if entry.dying then stepDissolve(entry, t) end
+		elseif entry.activeStrike then
+			clearBossStrike(entry)
 		end
 		local showRespawn = boss ~= nil and not entry.alive and boss.RespawnAt ~= nil
 		entry.respawnGui.Enabled = showRespawn
 		if showRespawn and boss then
 			local ringTop = guardRingCenterTop(stage, entry.pos)
 			entry.respawnAnchor.CFrame = CFrame.new(ringTop)
-			local displayName = (type(boss.Name) == "string" and boss.Name ~= "" and boss.Name) or entry.look.name or ("Stage " .. tostring(stage) .. " Boss")
+			local displayName = (type(boss.DisplayName) == "string" and boss.DisplayName ~= "" and boss.DisplayName)
+				or (type(boss.Name) == "string" and boss.Name ~= "" and boss.Name)
+				or entry.look.name
+				or ("Stage " .. tostring(stage) .. " Boss")
 			if entry.respawnName.Text ~= displayName then
 				entry.respawnName.Text = displayName
 			end
@@ -2124,7 +2225,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if (egg.Status == "Available" or egg.Status == "Dropped")
 			and egg.Position ~= nil
 			and (egg.PickupAt == nil or now >= egg.PickupAt) then
-			local stageOk = if focusStage ~= nil then (eStage == focusStage) else (eStage <= maxUnlockedStage)
+			local unlocked = (egg.Status == "Dropped") or (eStage <= maxUnlockedStage)
+			local stageOk = unlocked and (if focusStage ~= nil and egg.Status == "Available" then (eStage == focusStage) else true)
 			if stageOk then
 				local eid = tostring(egg.Id or ("stage_" .. tostring(eStage)))
 				local d = if myRoot then (egg.Position - myRoot.Position).Magnitude else math.huge
@@ -2142,7 +2244,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if not closestInRangeId and myRoot then
 		for _, egg in ipairs(latestSnapshot.Eggs) do
 			local eStage = egg.Stage or 1
-			if eStage <= maxUnlockedStage
+			local unlocked = (egg.Status == "Dropped") or (eStage <= maxUnlockedStage)
+			if unlocked
 				and (egg.Status == "Available" or egg.Status == "Dropped")
 				and egg.Position ~= nil
 				and (egg.PickupAt == nil or now >= egg.PickupAt) then
@@ -2305,7 +2408,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		end
 		showFieldEgg(fe, at ~= nil)
+		local unlockedForPickup = (egg.Status == "Dropped") or (stage <= maxUnlockedStage)
 		local eggReadyForPickup = at ~= nil
+			and unlockedForPickup
 			and (egg.Status == "Available" or egg.Status == "Dropped")
 			and (egg.PickupAt == nil or now >= egg.PickupAt)
 		local canPickUp = eggReadyForPickup

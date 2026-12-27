@@ -1,14 +1,16 @@
 --!strict
--- v0.13.1 | ReplicatedStorage/Shared/Remotes (created by the server)
+-- v0.14.0 | ReplicatedStorage/Shared/Remotes (created by the server)
 -- All times are seconds on Workspace:GetServerTimeNow(), distances in studs.
 -- IDs are opaque. No Player, position, amount, damage or result supplied by clients.
 -- Free Forest drops per site: MeadowEgg 52%, FrostwoodEgg 43%, DragonEgg 3%, PhoenixEgg 2%.
 -- Meadow: Puppy/Bunny/Bear/GoldenLion 55/28/13/4. Frostwood: Cat/Fox/Wolf/FrostWolf same.
--- Dragon: BabyDragon only. Phoenix: Phoenix only. Stage 02 has no EggType or EggOdds.
+-- Dragon: BabyDragon only. Phoenix: Phoenix only. Desert: DuneEgg 60%, OasisEgg 35%, SolarEgg 5%.
+-- Dune: SunFox/SandJackal/DuneScorpion 70/25/5. Oasis: DawnStag/OasisCobra/SunScarab 70/25/5.
+-- Solar: SolarFalcon only. Untyped Stage 2 saves keep SunFox/DawnStag/FrostFang 70/25/5.
 -- Base inverse odds (before Luck): Odds = EggOdds * SpeciesOdds (conditional) * MutationOdds.
 -- Missing factors count as 1. None=nil 57.5%, Silver 30%, Gold 10%, Diamond 2%, Rainbow 0.5%.
 -- Luck increases Gold and above at the expense of None. Speed is unchanged.
--- AdminCommand(requestId, "egg", eggType or "-", stage). "-" rolls normally. Stage 02 requires "-".
+-- AdminCommand(requestId, "egg", eggType or "-", stage). "-" rolls normally. Named eggs must match the stage.
 -- OWNER REQUIREMENT: training strikes by itself every 0.75 s without clicks. Clicks only speed it up.
 -- Training.Manual always true. Play one strike per fresh Rider.BiteAt towards BiteTarget.
 -- PenIncome[i] includes mutation; align with PenPetIds, PenSpecies, PenDrops and PenMutations.
@@ -23,6 +25,7 @@ export type TrainingData = {
 -- PetScale multiplies the model's original scale, before context-specific sizing such as a held miniature.
 -- Final stats already include weight. Never multiply them again on the client.
 export type EggType = "MeadowEgg" | "FrostwoodEgg" | "DragonEgg" | "PhoenixEgg"
+    | "DuneEgg" | "OasisEgg" | "SolarEgg"
 export type PetData = {
     PetScale: number, -- 1 at 1 kg, approaches 2.25
     EggType: EggType?, EggOdds: number?,
@@ -45,6 +48,7 @@ export type NestData = {
     Eggs: {NestEgg}?,
 }
 export type IndexEntry = {
+    LegacyOnly: boolean?, -- exclude from current completion totals; still claimable if owned
     Species: string, Rarity: string, Stage: number, Income: number,
     Coins: number, Food: number, Unlocked: boolean, Claimed: boolean,
 }
@@ -65,17 +69,24 @@ export type PlayerData = {
     Training: TrainingData?, Pets: {PetData}, MountedPetId: string?, HeldPetId: string?, CarriedEggId: string?,
     Charms: {{Rarity: string, Luck: number, Count: number, Worn: number}}, Luck: number, -- percent, from the one worn charm (Worn = 1)
     LastCharm: {Id: number, Rarity: string, Luck: number, Stage: number}?, -- newest drop, Id grows by one
-    StagesCleared: number, -- bosses beaten so far, opens the gate behind each one
+    StagesCleared: number, -- personal gate state. Show Gate_02 open at >= 2 (10% damage on Anubis defeat).
     BossDamage: {number}, BossDamagePercent: {number}, Nest: NestData, -- damage indexed by stage
 }
+-- Animate each (Stage, Round, StrikeAt) once. Use Path for the body, not Position.
+-- StrikeAt and StrikeImpactAt are absolute server times. StrikeReach is the radius in studs.
+-- DesertAnubis: aim StaffSlam at StrikeUserId. SandCleave hits around the boss, not around that user.
+-- Skip expired wind-ups. A cleared strike on defeat cancels pending effects.
 export type BossData = {
+    BossId: "ForestGolem" | "DesertAnubis", DisplayName: string,
     Stage: number, Round: number, Position: Vector3, HP: number, MaxHP: number,
     Status: "Alive" | "Defeated", CageOpen: boolean, RespawnAt: number?,
     FoodThresholdPercent: number,
     Path: {From: Vector3, To: Vector3, StartAt: number, EndAt: number}, -- body position, read with Shared.BossPath
-    StrikeAt: number?, StrikeUserId: number?, -- wind-up start; the blow lands 0.55 s later
+    StrikeAt: number?, StrikeUserId: number?, StrikeImpactAt: number?, StrikeReach: number?,
+    StrikeSkill: ("BasicAttack" | "GroundSmash" | "HeavyStrike" | "StaffSlam" | "SandCleave")?,
 }
--- Key visuals by Id. Forest SlotIndex 1..6 is the source site. Position is absent while carried.
+-- Desert requires StagesCleared >= 1 for Available pickups. Untyped older nest eggs stay untyped.
+-- Key visuals by Id. Forest and Desert SlotIndex 1..6 is the source site. Position is absent while carried.
 export type EggData = {
     ShellFraction: number, BaseDiameter: number, -- draw base only at its site, never under the carrier
     SlotIndex: number?, EggType: EggType?, EggOdds: number?,
@@ -127,7 +138,7 @@ local S2C = table.freeze({
     ActionResult = "ActionResult", -- (result: Result) caller only, codes in MAP_PLAN.md
 })
 local NetworkNames = {
-    Version = "0.13.1",
+    Version = "0.14.0",
     FolderName = "Remotes", -- sibling of NetworkNames
     Events = table.freeze({ ClientToServer = C2S, ServerToClient = S2C }),
     Functions = table.freeze({

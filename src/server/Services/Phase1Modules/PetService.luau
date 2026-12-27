@@ -10,6 +10,7 @@ local reach = {
     Fennec = 4.85, Puppy = 5, Cat = 5, Bunny = 5, Fox = 5.65, Wolf = 6, Bear = 6,
     GoldenLion = 6.65, FrostWolf = 6.1, BabyDragon = 6.65, Phoenix = 6,
     SunFox = 5.65, DawnStag = 6.65, FrostFang = 6.1,
+    SandJackal = 6, DuneScorpion = 6.5, OasisCobra = 5.5, SunScarab = 5.65, SolarFalcon = 6,
 }
 
 local function near(a, b, radius)

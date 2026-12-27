@@ -15,6 +15,10 @@ local nestOffsets = {
     Vector3.new(-15,0,22), Vector3.new(15,0,22), Vector3.new(-27,0,0),
     Vector3.new(27,0,0), Vector3.new(-15,0,-22), Vector3.new(15,0,-22),
 }
+local desertOffsets = {
+    Vector3.new(-15,0,21.5), Vector3.new(15,0,21.5), Vector3.new(-25.5,0,0),
+    Vector3.new(25.5,0,0), Vector3.new(-15,0,-21.5), Vector3.new(15,0,-21.5),
+}
 local function resolveStageSites(stageIndex, sites)
     if type(sites) ~= "table" then return nil end
     local perStage = sites[stageIndex]
@@ -31,7 +35,8 @@ function EggService.initStage(st, sites)
     st.eggs, st.sites, st.expiry, st.refill, st.serial = {}, {}, {}, {}, 0
     local authored = resolveStageSites(st.index, sites)
     if st.index == 1 or st.index == 2 then
-        for i, offset in nestOffsets do
+        local offsets = st.index == 2 and desertOffsets or nestOffsets
+        for i, offset in offsets do
             st.sites[i] = (authored and authored[i]) or st.center + offset
         end
     else
@@ -52,11 +57,11 @@ local function refillStage(world, st, now)
         if not st.eggs[slot] and now >= (st.refill[slot] or 0) then
             st.serial += 1
             local isForest = (st.index == 1)
-            local kind = isForest and Pets.forestEgg(world.roll(100)) or nil
+            local kind = Pets.rollEgg(st.index, world.roll(100))
             local prefix = isForest and "forest_" or string.format("stage%02d_", st.index)
             st.eggs[slot] = {
                 Id = prefix .. st.serial, Stage = st.index, SlotIndex = slot,
-                Position = position, EggType = kind, EggOdds = kind and Pets.eggOdds(kind) or nil,
+                Position = position, EggType = kind, EggOdds = Pets.eggOdds(kind),
                 WeightKg = world:rollWeight(), Status = "Available",
             }
             sizeEgg(st.eggs[slot])
@@ -225,6 +230,7 @@ function EggService.pickUpEgg(world, id, p, mount, pos, now, eggId)
     if not egg or (egg.Status ~= "Available" and egg.Status ~= "Dropped") or now >= expiry then
         return "EGG_UNAVAILABLE"
     end
+    if egg.Status == "Available" and p.StagesCleared < st.index - 1 then return "STAGE_LOCKED" end
     if egg.PickupAt and now < egg.PickupAt then return "COOLDOWN" end
     if not near(pos, egg.Position, Config.PickupRange) then return "TOO_FAR" end
     if #p.Nest.Eggs >= p.Nest.Capacity then return "NEST_BUSY" end

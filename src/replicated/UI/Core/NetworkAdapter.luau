@@ -1,5 +1,5 @@
 --!strict
--- Egg Riders Client NetworkAdapter — synced to ReplicatedStorage/Shared/NetworkNames v0.13.1
+-- Egg Riders Client NetworkAdapter — synced to ReplicatedStorage/Shared/NetworkNames v0.14.0
 -- Remotes live in ReplicatedStorage/Shared/Remotes (created by server at runtime).
 -- All timestamps use Workspace:GetServerTimeNow().
 -- Falls back to Mock Mode only if the server Remotes folder is unavailable.
@@ -130,8 +130,8 @@ local currentSnapshot: Snapshot = {
 		},
 	},
 	Bosses = {
-		{ Stage = 1, Round = 1, Position = Vector3.new(0.5, 0, -430.5), Path = { From = Vector3.new(0.5, 0, -430.5), To = Vector3.new(0.5, 0, -430.5), StartAt = 0, EndAt = 0 }, HP = 300, MaxHP = 300, Status = "Alive", CageOpen = false, FoodThresholdPercent = 10 },
-		{ Stage = 2, Round = 1, Position = Vector3.new(0.5, 0, -834.5), Path = { From = Vector3.new(0.5, 0, -834.5), To = Vector3.new(0.5, 0, -834.5), StartAt = 0, EndAt = 0 }, HP = 1200, MaxHP = 1200, Status = "Alive", CageOpen = false, FoodThresholdPercent = 10 },
+		{ BossId = "ForestGolem", DisplayName = "Forest Golem", Stage = 1, Round = 1, Position = Vector3.new(0.5, 0, -430.5), Path = { From = Vector3.new(0.5, 0, -430.5), To = Vector3.new(0.5, 0, -430.5), StartAt = 0, EndAt = 0 }, HP = 300, MaxHP = 300, Status = "Alive", CageOpen = false, FoodThresholdPercent = 10 },
+		{ BossId = "DesertAnubis", DisplayName = "Anubis Guardian", Stage = 2, Round = 1, Position = Vector3.new(0.5, 0, -834.5), Path = { From = Vector3.new(0.5, 0, -834.5), To = Vector3.new(0.5, 0, -834.5), StartAt = 0, EndAt = 0 }, HP = 1800, MaxHP = 1800, Status = "Alive", CageOpen = false, FoodThresholdPercent = 10 },
 	},
 	Eggs = {},
 	Riders = {},
@@ -222,7 +222,7 @@ function NetworkAdapter.Init()
 	end
 end
 
--- C2S Commands (strictly positional arguments per NetworkNames v0.13.1)
+-- C2S Commands (strictly positional arguments per NetworkNames v0.14.0)
 function NetworkAdapter.TrainManual(petId: string)
 	local ev=getC2SEvent("TrainManual")
 	if ev then ev:FireServer(nextRequestId(),petId) end

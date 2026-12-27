@@ -8,13 +8,13 @@ local stage,choice=1,nil
 local tab="Eggs" -- inventory page: "Eggs" or "Charms"
 function P.openTab(name) tab=name end
 local colors={Starter="58C4EA",Common="8D95A6",Uncommon="5EDC2F",Rare="249CFF",Epic="B82AFF",Legendary="FFAE16"}
-local names={[0]="Starter","Forest","Stage 02"}
+local names={[0]="Starter","Forest","Desert"}
 
 local function scenery(parent)
     local v=box(parent,"Landscape",7,47,73,146,3,"ViewportFrame")
     v.BackgroundTransparency=0
-    v.BackgroundColor3=D.color(stage==2 and "A9D5FF" or "60CBFF")
-    v.Ambient=D.color("C4CCD0")
+    v.BackgroundColor3=D.color(stage==2 and "72C8FF" or "60CBFF")
+    v.Ambient=D.color(stage==2 and "E4D2B4" or "C4CCD0")
     v.LightDirection=Vector3.new(-1,-1,-.5)
     Instance.new("UICorner",v).CornerRadius=UDim.new(0,6)
     local camera=Instance.new("Camera",v)
@@ -27,21 +27,49 @@ local function scenery(parent)
         p.CFrame=CFrame.new(x,y,z)*CFrame.Angles(0,rot or 0,0)
         p.Parent=v
     end
-    local snow=stage==2
-    part(0,-.3,0,24,.6,24,snow and "D3EEFF" or "8EDF39")
-    part(0,.02,4,1.5,.06,12,"F5CB76",.1)
-    for i=-3,3 do
-        part(i*2,0,-5,3,4+math.abs(i),4,snow and "6EB8E5" or "75BD70",i)
-    end
-    for _,a in {{-1.8,1,1},{1.9,-.8,.76},{.5,-3,.47}} do
-        local x,z,s=a[1],a[2],a[3]
-        part(x,1.5*s,z,.56*s,3*s,.6*s,"894C31")
-        for i=1,3 do
-            local w=(4.2-i*.85)*s
-            part(x,(1.7+i*1.06)*s,z,w,1.45*s,w,snow and ({"3572BC","81CFFF","FFFFFF"})[i] or ({"248843","54BC36","AAE83B"})[i],i*.32)
+    local desert=stage==2
+    if desert then
+        -- Sunlit Desert Dunes, Stepped Pyramid, Oasis Pool & Desert Palms
+        part(0,-.3,0,24,.6,24,"E4C67E")
+        part(0,.02,4,2.0,.06,12,"D4A85C",.08)
+        -- Oasis pond
+        part(-1.8,.03,2.4,3.4,.08,2.6,"2EC8E6",.2)
+        -- Background stepped pyramid
+        for step=1,5 do
+            local w=6.8-step*1.15
+            part(1.4,(step-.5)*.9,-5.2,w,.9,w,step==5 and "FFD24A" or "D2A458")
         end
+        -- Desert sand dunes
+        for i=-3,2 do
+            part(i*2.1,.4,-6.2,3.4,1.8+math.abs(i)*.4,3.8,"C8964E",i*.2)
+        end
+        -- Desert palms & cactus
+        for _,a in {{-2.2,1.1,1},{2.0,-.6,.8}} do
+            local x,z,s=a[1],a[2],a[3]
+            part(x,1.6*s,z,.55*s,3.2*s,.55*s,"8A562C")
+            for f=0,3 do
+                local ang=f*math.pi*.5+.4
+                part(x+math.cos(ang)*1.1*s,3.2*s,z+math.sin(ang)*1.1*s,2.0*s,.35*s,.7*s,"4EB23C",ang)
+            end
+        end
+        part(1.9,1.0,3.2,.55,2.0,.55,"3C9E3A")
+        part(2.3,1.2,3.2,.45,.35,.35,"3C9E3A")
+    else
+        part(0,-.3,0,24,.6,24,"8EDF39")
+        part(0,.02,4,1.5,.06,12,"F5CB76",.1)
+        for i=-3,3 do
+            part(i*2,0,-5,3,4+math.abs(i),4,"75BD70",i)
+        end
+        for _,a in {{-1.8,1,1},{1.9,-.8,.76},{.5,-3,.47}} do
+            local x,z,s=a[1],a[2],a[3]
+            part(x,1.5*s,z,.56*s,3*s,.6*s,"894C31")
+            for i=1,3 do
+                local w=(4.2-i*.85)*s
+                part(x,(1.7+i*1.06)*s,z,w,1.45*s,w,({"248843","54BC36","AAE83B"})[i],i*.32)
+            end
+        end
+        for i=1,7 do part((i%2==0 and -1 or 1)*(1+i*.13),.18,1+i*.65,.25,.4,.25,i%3==0 and "FFFFFF" or "FFB520") end
     end
-    for i=1,7 do part((i%2==0 and -1 or 1)*(1+i*.13),.18,1+i*.65,.25,.4,.25,i%3==0 and "FFFFFF" or "FFB520") end
 end
 
 local function model(parent,entry,x,y,size)
@@ -65,14 +93,24 @@ function P.key(modal,p)
     return table.concat(keys,"/")
 end
 function P.index(body,p,rerender,claim)
-    local list,available,found={},0,0
+    local list,available,found,currentTotal={},0,0,0
     local current
     for _,v in p.PetIndex or {} do
         if v.Unlocked and not v.Claimed then available+=1 end
         if v.Stage==stage then
-            table.insert(list,v)
-            if v.Unlocked then found+=1 end
-            if v.Species==choice then current=v end
+            -- LegacyOnly entries (e.g. FrostFang) are excluded from current completion totals;
+            -- only display them to legacy owners who already unlocked them so they can still claim rewards.
+            if v.LegacyOnly then
+                if v.Unlocked then
+                    table.insert(list,v)
+                    if v.Species==choice then current=v end
+                end
+            else
+                table.insert(list,v)
+                currentTotal+=1
+                if v.Unlocked then found+=1 end
+                if v.Species==choice then current=v end
+            end
         end
     end
     if not list[1] then txt(body,"Loading","Loading collection...",36,95,514,48) return end
@@ -100,7 +138,7 @@ function P.index(body,p,rerender,claim)
         local photo=tile(info,"Photo",38,6,96,91,entry.Unlocked and colors[entry.Rarity] or "52515A",2)
         model(photo,entry,4,0,87)
         txt(info,"Name",label(entry),3,98,166,25)
-        txt(info,"Rarity",entry.Rarity,6,122,160,20,colors[entry.Rarity])
+        txt(info,"Rarity",entry.LegacyOnly and (entry.Rarity.." • Legacy") or entry.Rarity,6,122,160,20,colors[entry.Rarity])
         txt(info,"Income","$"..entry.Income.."/s",8,142,156,21,"66FF54")
         local rewards=tile(details,"Rewards",0,178,172,109,"201E31",3)
         txt(rewards,"Caption","Rewards",7,2,158,19,"FFEC73")
@@ -125,7 +163,7 @@ function P.index(body,p,rerender,claim)
         end
         if entry==current then selectEntry(entry,i) end
     end
-    D.bar(panel,"Found",8,199,368,21,"green")(found,#list,found.." / "..#list)
+    D.bar(panel,"Found",8,199,368,21,"green")(found,math.max(1,currentTotal),found.." / "..currentTotal)
     local all=button(body,"ClaimAll","Claim all!  ("..available..")",10,246,385,49,available>0 and "blue" or "59617B",function()
         if available>0 then claim("All") end
     end)
@@ -208,7 +246,7 @@ function P.inventory(body,p,hatch,goHome,rerender,equip)
         if e then
             local eggKey=e.Stage==2 and "Egg2" or (e.EggType and ("Egg:"..e.EggType) or "Egg")
             local meta=e.EggType and Models.EGG_META[e.EggType]
-            local eggName=meta and meta.label or (names[e.Stage] or "Egg")
+            local eggName=meta and meta.label or (e.Stage==2 and "Desert Egg" or (names[e.Stage] or "Egg"))
             icon(card,eggKey,23,24,86,true)
             txt(card,"Stage",eggName.." • "..(e.WeightKg or 1).." kg",3,104,127,19,"FFF284")
             txt(card,"TimeLeft","",6,122,121,19)

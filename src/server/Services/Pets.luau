@@ -18,24 +18,54 @@ for i, name in speciesOrder do
 end
 local pools = PetData.Pools
 local poolOrder = PetData.PoolOrder
-function Pets.forestEgg(ticket)
+local orders = {PetData.ForestOrder, PetData.DesertOrder}
+local weights = {PetData.ForestWeights, PetData.DesertWeights}
+local eggStages, sources = {}, {}
+for stage, order in orders do
+    local total = 0
+    for _, kind in order do
+        assert(not eggStages[kind], "Duplicate egg type")
+        eggStages[kind] = stage
+        total += weights[stage][kind]
+        local count = 0
+        for _, name in poolOrder[kind] do
+            assert(species[name] and not sources[name], "Invalid or duplicate species: "..name)
+            sources[name] = kind
+            count += pools[kind][name]
+        end
+        assert(count == 100, "Invalid pool: "..kind)
+    end
+    assert(total == 100, "Invalid stage weights")
+end
+
+function Pets.rollEgg(stage, ticket)
     assert(ticket >= 1 and ticket <= 100 and ticket%1 == 0)
-    for _, kind in PetData.ForestOrder do
-        ticket -= PetData.ForestWeights[kind]
+    for _, kind in orders[stage] do
+        ticket -= weights[stage][kind]
         if ticket <= 0 then return kind end
     end
-    error("Incomplete Forest weights")
+    error("Incomplete egg weights")
+end
+
+function Pets.forestEgg(ticket)
+    return Pets.rollEgg(1, ticket)
+end
+
+function Pets.validEgg(stage, kind)
+    return kind ~= nil and eggStages[kind] == stage
 end
 
 function Pets.eggOdds(kind)
-    local tickets = PetData.ForestWeights[kind]
-    return tickets and 100 / tickets
+    local stage = eggStages[kind]
+    if stage then return 100 / weights[stage][kind] end
+    return nil
 end
 
 local function poolKey(stage, kind)
-    if stage == 2 then return 2 end
-    assert(stage == 1 and (kind == nil or PetData.ForestWeights[kind]), "Unknown egg")
-    return kind or "MeadowEgg"
+    if stage == 2 and kind == nil then return 2 end
+    if stage == 1 and kind == nil then return "MeadowEgg" end
+    assert(Pets.validEgg(stage,kind), "Unknown egg for stage")
+    return kind
 end
 
 local function weight(key, amount, luck)
@@ -82,7 +112,9 @@ local function catalog()
         local s = species[speciesName]
         local reward = rewards[s.Rarity]
         entries[i] = {
-            Species = speciesName, Rarity = s.Rarity, Stage = if i == 1 then 0 elseif i <= 4 then 2 else 1,
+            Species = speciesName, Rarity = s.Rarity,
+            Stage = if i == 1 then 0 else (eggStages[sources[speciesName]] or 2),
+            LegacyOnly = speciesName == "FrostFang" or nil,
             Income = s.IncomePerSecond, Coins = reward.Coins, Food = reward.Food, Unlocked = false, Claimed = false,
         }
     end
@@ -116,7 +148,8 @@ function Pets.claim(player, key)
 end
 
 function Pets.add(player, roll, mutationRoll, stage, luck, weightKg, eggType)
-    eggType = roll and (stage or 1) == 1 and (eggType or "MeadowEgg") or nil
+    if not roll then eggType = nil
+    elseif (stage or 1) == 1 and eggType == nil then eggType = "MeadowEgg" end
     local eggOdds = Pets.eggOdds(eggType)
     local speciesName, speciesOdds = speciesOrder[1], nil
     if roll then speciesName, speciesOdds = pick(stage or 1, roll, luck, eggType) end
@@ -165,18 +198,18 @@ end
 local mutationTicket = PetData.MutationTicket
 function Pets.grant(player, name, mutation)
     if not species[name] then return nil end
-    for key, order in poolOrder do
-        local pool = pools[key]
-        local before = 0
-        for _, speciesName in order do
-            if speciesName == name then
-                return Pets.add(player, before + 1, mutationTicket[mutation] or 1000000,
-                    key == 2 and 2 or 1, 0, 1, type(key) == "string" and key or nil)
-            end
-            before += pool[speciesName]
+    if name == speciesOrder[1] then return Pets.add(player) end
+    local kind = sources[name]
+    local key = kind or 2
+    local before = 0
+    for _, speciesName in poolOrder[key] do
+        if speciesName == name then
+            return Pets.add(player, before+1, mutationTicket[mutation] or 1000000,
+                eggStages[kind] or 2, 0, 1, kind)
         end
+        before += pools[key][speciesName]
     end
-    return Pets.add(player)
+    return nil
 end
 
 -- Replaces the auto-granted OriginStage=0 starter (Fennec) with a chosen starter species.
