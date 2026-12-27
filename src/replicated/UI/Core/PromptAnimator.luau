@@ -268,7 +268,7 @@ local function createEntry(prompt: ProximityPrompt, inputType: Enum.ProximityPro
 	bb.Active = true
 	bb.ResetOnSpawn = false
 	bb.LightInfluence = 0
-	bb.MaxDistance = math.max(prompt.MaxActivationDistance + 8, 24)
+	bb.MaxDistance = 0 -- 0 = infinite camera range; ProximityPromptService controls character proximity
 	bb.Size = UDim2.fromOffset(CARD_MIN_WIDTH + BILLBOARD_PAD_X, CARD_HEIGHT + BILLBOARD_PAD_Y)
 	bb.Parent = gui
 
@@ -481,8 +481,6 @@ local function createEntry(prompt: ProximityPrompt, inputType: Enum.ProximityPro
 			or prop == "GamepadKeyCode" or prop == "HoldDuration"
 			or prop == "UIOffset" or prop == "ClickablePrompt" then
 			updateEntryContent(entry, entry.inputType)
-		elseif prop == "MaxActivationDistance" then
-			entry.billboard.MaxDistance = math.max(prompt.MaxActivationDistance + 8, 24)
 		elseif prop == "Parent" then
 			if prompt.Parent then
 				entry.billboard.Adornee = prompt.Parent

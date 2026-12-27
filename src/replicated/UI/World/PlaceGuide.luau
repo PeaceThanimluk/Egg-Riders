@@ -20,7 +20,7 @@ function Guide.setup(container, onPlaceEgg)
     prompt = Instance.new("ProximityPrompt")
     prompt.ActionText, prompt.ObjectText = "Place egg", "Your nest"
     prompt.KeyboardKeyCode, prompt.HoldDuration = Enum.KeyCode.E, 0
-    prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Enabled = 13, false, false
+    prompt.MaxActivationDistance, prompt.RequiresLineOfSight, prompt.Enabled = 16, false, false
     prompt.Parent = anchor
     prompt.Triggered:Connect(onPlaceEgg)
     arrow = Instance.new("Model")

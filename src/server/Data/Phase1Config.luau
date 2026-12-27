@@ -2,7 +2,7 @@
 -- Boss stats, movement, combat, chase, reward thresholds, and respawn live in BossData.luau.
 return table.freeze({
     MaxPlayers = 7,
-    PvPRange = 11, PickupRange = 9, NestRange = 14,
+    PvPRange = 11, PickupRange = 13, NestRange = 14,
     AttackDelay = 0.65, TrainDelay = 0.85, StrikeInterval = 0.45, AutoStrikeInterval = 0.75, DummyRange = 15, TrainOffset = Vector3.new(13,-.81,9), FeedDelay = 0.5,
     ForestRefillSeconds = 12, HatchSeconds = 15, DropDelay = 0.65,
     IdleEggSeconds = 90, CarrySeconds = 120, RecoverySeconds = 8,

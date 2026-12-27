@@ -92,8 +92,8 @@ end
 ----------------------------------------------------------------------
 -- 1-3. ONE BOSS, NEST AND FIELD EGG PER STAGE
 ----------------------------------------------------------------------
-local HATCH_PROMPT_DISTANCE = 12
-local EGG_PICKUP_DISTANCE = 9
+local HATCH_PROMPT_DISTANCE = 16
+local EGG_PICKUP_DISTANCE = 13
 local READY_BILLBOARD_MAX_DISTANCE = 50
 local EGG_READY_COLOR = Color3.fromRGB(70, 245, 70)
 local EGG_HATCHING_COLOR = Color3.fromRGB(205, 210, 218)
@@ -1400,7 +1400,7 @@ local function syncPenPets(riders: { any })
 						existingPet.nestPos = Vector3.new(existingPet.nestPos.X, newGroundY, existingPet.nestPos.Z)
 						existingPet.billboard.StudsOffset = Vector3.new(0, 4.4 * petScale, 0)
 						if existingPet.prompt then
-							existingPet.prompt.MaxActivationDistance = math.max(8, 6 + 3 * petScale)
+							existingPet.prompt.MaxActivationDistance = math.max(12, 9 + 3 * petScale)
 						end
 					end
 				else
@@ -1442,7 +1442,7 @@ local function syncPenPets(riders: { any })
 						pp.ObjectText = (mutation and mutation ~= "" and mutation .. " " or "") .. species
 						pp.KeyboardKeyCode = Enum.KeyCode.E
 						pp.HoldDuration = 0
-						pp.MaxActivationDistance = math.max(8, 6 + 3 * petScale)
+						pp.MaxActivationDistance = math.max(12, 9 + 3 * petScale)
 						pp.RequiresLineOfSight = false
 						pp.Parent = rig.root
 						pp.Triggered:Connect(function()
