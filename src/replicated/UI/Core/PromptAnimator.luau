@@ -292,8 +292,8 @@ local function createEntry(prompt: ProximityPrompt, inputType: Enum.ProximityPro
 	shadowCircle.AnchorPoint = Vector2.new(0, 0.5)
 	shadowCircle.Position = UDim2.new(0, 4, 0.5, 0)
 	shadowCircle.Size = UDim2.fromOffset(56, 56)
-	shadowCircle.BackgroundColor3 = Color3.fromRGB(115, 122, 125)
-	shadowCircle.BackgroundTransparency = 0.52
+	shadowCircle.BackgroundColor3 = Color3.fromRGB(32, 36, 42)
+	shadowCircle.BackgroundTransparency = 0.34
 	shadowCircle.BorderSizePixel = 0
 	shadowCircle.ZIndex = 2
 	shadowCircle.Parent = canvas
