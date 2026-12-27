@@ -261,6 +261,84 @@ local function updateMountHealthBar(bar: any, hpVal: number?, maxHpVal: number?)
 	end
 end
 
+local RARITY_GRADIENTS: { [string]: ColorSequence } = {
+	Starter = ColorSequence.new(Color3.fromRGB(110, 225, 255), Color3.fromRGB(40, 155, 255)),
+	Common = ColorSequence.new(Color3.fromRGB(235, 240, 248), Color3.fromRGB(175, 185, 200)),
+	Uncommon = ColorSequence.new(Color3.fromRGB(105, 255, 125), Color3.fromRGB(30, 195, 70)),
+	Rare = ColorSequence.new(Color3.fromRGB(65, 200, 255), Color3.fromRGB(25, 100, 255)),
+	Epic = ColorSequence.new(Color3.fromRGB(220, 125, 255), Color3.fromRGB(145, 55, 245)),
+	Legendary = ColorSequence.new(Color3.fromRGB(255, 235, 90), Color3.fromRGB(255, 145, 25)),
+}
+
+local function buildPenPetBillboard(root: BasePart, rarity: string, species: string, rate: number): (BillboardGui, TextLabel)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "PenPetBillboard"
+	bb.Adornee = root
+	bb.AlwaysOnTop = true
+	bb.StudsOffset = Vector3.new(0, 4.4, 0)
+	bb.Size = UDim2.fromScale(6.4, 3.3)
+	bb.MaxDistance = 55
+	bb.Parent = root
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Vertical
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, -2)
+	layout.Parent = bb
+
+	local rarityLabel = Instance.new("TextLabel")
+	rarityLabel.Name = "RarityLabel"
+	rarityLabel.LayoutOrder = 1
+	rarityLabel.Size = UDim2.new(1, 0, 0.33, 0)
+	rarityLabel.BackgroundTransparency = 1
+	rarityLabel.Font = Enum.Font.FredokaOne
+	rarityLabel.Text = rarity
+	rarityLabel.TextColor3 = Color3.new(1, 1, 1)
+	rarityLabel.TextScaled = true
+	rarityLabel.Parent = bb
+	local rGrad = Instance.new("UIGradient", rarityLabel)
+	rGrad.Rotation = 90
+	rGrad.Color = RARITY_GRADIENTS[rarity] or RARITY_GRADIENTS.Common
+	local rStroke = Instance.new("UIStroke", rarityLabel)
+	rStroke.Color = Color3.new(0, 0, 0)
+	rStroke.Thickness = 3.5
+	rStroke.LineJoinMode = Enum.LineJoinMode.Round
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Name = "PetNameLabel"
+	nameLabel.LayoutOrder = 2
+	nameLabel.Size = UDim2.new(1, 0, 0.33, 0)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Font = Enum.Font.FredokaOne
+	nameLabel.Text = formatSpeciesName(species)
+	nameLabel.TextColor3 = Color3.new(1, 1, 1)
+	nameLabel.TextScaled = true
+	nameLabel.Parent = bb
+	local nStroke = Instance.new("UIStroke", nameLabel)
+	nStroke.Color = Color3.new(0, 0, 0)
+	nStroke.Thickness = 3.5
+	nStroke.LineJoinMode = Enum.LineJoinMode.Round
+
+	local incomeLabel = Instance.new("TextLabel")
+	incomeLabel.Name = "IncomeLabel"
+	incomeLabel.LayoutOrder = 3
+	incomeLabel.Size = UDim2.new(1, 0, 0.34, 0)
+	incomeLabel.BackgroundTransparency = 1
+	incomeLabel.Font = Enum.Font.FredokaOne
+	incomeLabel.Text = "$" .. UITheme.FormatNumber(rate) .. "/s"
+	incomeLabel.TextColor3 = Color3.fromRGB(48, 240, 56)
+	incomeLabel.TextScaled = true
+	incomeLabel.Parent = bb
+	local iStroke = Instance.new("UIStroke", incomeLabel)
+	iStroke.Color = Color3.new(0, 0, 0)
+	iStroke.Thickness = 3.5
+	iStroke.LineJoinMode = Enum.LineJoinMode.Round
+
+	return bb, incomeLabel
+end
+
 local function ensureStage(stage: number): StageVisual
 	local found = stageVisuals[stage]
 	if found then
@@ -943,7 +1021,7 @@ local function syncPenPets(riders: { any })
 					local rate = r.PenIncome and r.PenIncome[idx] or existingPet.rate
 					if existingPet.rate ~= rate then
 						existingPet.rate = rate
-						existingPet.label.Text = "+$" .. rate .. " / sec"
+						existingPet.label.Text = "$" .. UITheme.FormatNumber(rate) .. "/s"
 					end
 				else
 					local mine = r.UserId == Players.LocalPlayer.UserId
@@ -952,9 +1030,8 @@ local function syncPenPets(riders: { any })
 					ModelFactory.Mutate(rig, mutation)
 					rig.model.Parent = layers.pets(r.UserId)
 					local rate = r.PenIncome and r.PenIncome[idx] or 0
-					local tag, label = makeBillboard(rig.root, Vector3.new(0, 3.7, 0), "+$" .. rate .. " / sec", UITheme.Colors.Gold)
-					tag.Size = UDim2.fromOffset(92, 24)
-					tag.MaxDistance = 38
+					local rarity = r.PenRarities and r.PenRarities[idx] or "Common"
+					local _, label = buildPenPetBillboard(rig.root, rarity, species, rate)
 					local fb = FALLBACK_PENS[r.PenId]
 					local pastureCenter = fb and fb.pasture or nestPos
 					local groundY = rig.baseHipHeight + 0.12
