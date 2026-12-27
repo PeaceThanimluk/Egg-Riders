@@ -157,14 +157,44 @@ local function notify(msg,fail)
     task.delay(2.1,function() if toastId==id then toast.Text="" end end)
 end
 local resources=group("Resources",196,92,0,0,12,8)
-local pouch=tile(resources,"Food",0,56,137,40,"gold",2)
-icon(pouch,"meat",2,-3,42)
-local food=txt(pouch,"Count","0 Food",46,5,84,25)
 local luckTile=tile(resources,"Luck",143,56,126,40,"purple",2,function() panels.openTab("Charms") open("Inventory") end)
 icon(luckTile,"crystal",1,-3,42)
 local luckText=txt(luckTile,"Percent","Luck +0%",42,8,79,21,"FFF681")
-local resources2=group("Resourse(2)",260,52,0,1,14,-14)
+local resources2=group("Resourse(2)",260,108,0,1,14,-14)
+local res2Layout=Instance.new("UIListLayout",resources2)
+res2Layout.FillDirection=Enum.FillDirection.Vertical
+res2Layout.HorizontalAlignment=Enum.HorizontalAlignment.Left
+res2Layout.VerticalAlignment=Enum.VerticalAlignment.Bottom
+res2Layout.SortOrder=Enum.SortOrder.LayoutOrder
+res2Layout.Padding=UDim.new(0,4)
+local food2=box(resources2,"Food",0,0,260,52,2)
+food2.LayoutOrder=1
+local foodLayout=Instance.new("UIListLayout",food2)
+foodLayout.FillDirection=Enum.FillDirection.Horizontal
+foodLayout.VerticalAlignment=Enum.VerticalAlignment.Center
+foodLayout.SortOrder=Enum.SortOrder.LayoutOrder
+foodLayout.Padding=UDim.new(0,8)
+local foodIconHolder=box(food2,"Icon",0,0,50,50,3)
+foodIconHolder.LayoutOrder=1
+icon(foodIconHolder,"meat",0,0,50)
+local food=Instance.new("TextLabel")
+food.Name="Count"
+food.LayoutOrder=2
+food.Size=U(200,46)
+food.BackgroundTransparency=1
+food.Font=Enum.Font.FredokaOne
+food.Text="0"
+food.TextColor3=Color3.fromRGB(255,195,55)
+food.TextXAlignment=Enum.TextXAlignment.Left
+food.TextScaled=true
+food.ZIndex=3
+food.Parent=food2
+local foodStroke=Instance.new("UIStroke",food)
+foodStroke.Color=Color3.new(0,0,0)
+foodStroke.Thickness=4.5
+foodStroke.LineJoinMode=Enum.LineJoinMode.Round
 local wallet2=box(resources2,"Wallet",0,0,260,52,2)
+wallet2.LayoutOrder=2
 local walletLayout=Instance.new("UIListLayout",wallet2)
 walletLayout.FillDirection=Enum.FillDirection.Horizontal
 walletLayout.VerticalAlignment=Enum.VerticalAlignment.Center
@@ -825,7 +855,7 @@ refresh=function(nextSnap)
     end
     local p=snap.Player
     cash.Text="$"..theme.FormatNumber(p.Coins)
-    food.Text=theme.FormatNumber(p.Food).." Food"
+    food.Text=theme.FormatNumber(p.Food)
     local pet=active()
     displayHit(p.Training,pet)
     local newlyPickedId: string? = nil
