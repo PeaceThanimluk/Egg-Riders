@@ -1,0 +1,5 @@
+-- Script ทดสอบระบบเชื่อมต่อ Rojo และแสดงข้อความใน Console (Output / F9)
+print("========================================")
+print("[SystemTest] ทดสอบระบบสำเร็จ! Rojo เชื่อมต่อกับ Roblox Studio เรียบร้อยแล้ว")
+print("[SystemTest] Server Script ทำงานปกติ เวลา:", os.date("%Y-%m-%d %H:%M:%S"))
+print("========================================")
