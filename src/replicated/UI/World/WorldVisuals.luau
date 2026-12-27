@@ -304,7 +304,8 @@ local function buildPenPetBillboard(root: BasePart, rarity: string, species: str
 	rGrad.Color = RARITY_GRADIENTS[rarity] or RARITY_GRADIENTS.Common
 	local rStroke = Instance.new("UIStroke", rarityLabel)
 	rStroke.Color = Color3.new(0, 0, 0)
-	rStroke.Thickness = 3.5
+	rStroke.StrokeSizingMode = Enum.StrokeSizingMode.ScaledSize
+	rStroke.Thickness = 0.08
 	rStroke.LineJoinMode = Enum.LineJoinMode.Round
 
 	local nameLabel = Instance.new("TextLabel")
@@ -319,7 +320,8 @@ local function buildPenPetBillboard(root: BasePart, rarity: string, species: str
 	nameLabel.Parent = bb
 	local nStroke = Instance.new("UIStroke", nameLabel)
 	nStroke.Color = Color3.new(0, 0, 0)
-	nStroke.Thickness = 3.5
+	nStroke.StrokeSizingMode = Enum.StrokeSizingMode.ScaledSize
+	nStroke.Thickness = 0.08
 	nStroke.LineJoinMode = Enum.LineJoinMode.Round
 
 	local incomeLabel = Instance.new("TextLabel")
@@ -334,7 +336,8 @@ local function buildPenPetBillboard(root: BasePart, rarity: string, species: str
 	incomeLabel.Parent = bb
 	local iStroke = Instance.new("UIStroke", incomeLabel)
 	iStroke.Color = Color3.new(0, 0, 0)
-	iStroke.Thickness = 3.5
+	iStroke.StrokeSizingMode = Enum.StrokeSizingMode.ScaledSize
+	iStroke.Thickness = 0.08
 	iStroke.LineJoinMode = Enum.LineJoinMode.Round
 
 	return bb, incomeLabel
