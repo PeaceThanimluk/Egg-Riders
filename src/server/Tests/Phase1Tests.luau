@@ -1147,6 +1147,145 @@ function cases.starterChoiceAndForest()
     tutorial.removePlayer(id)
 end
 
+function cases.modularPetDataRegistry()
+    local PetData = require(core.Data.PetData)
+    local SpeciesData = require(core.Data.PetData.SpeciesData)
+    local Stage0 = require(core.Data.PetData.Stages.Stage0)
+    local Stage1 = require(core.Data.PetData.Stages.Stage1)
+    local Stage2 = require(core.Data.PetData.Stages.Stage2)
+    local TutorialService = require(core.Services.Tutorial.TutorialService)
+
+    -- 1. Exact SpeciesOrder and PetIndex catalog ordering (1..14)
+    local expectedOrder = {
+        "Fennec", "SunFox", "DawnStag", "FrostFang",
+        "Puppy", "Cat", "Bunny", "Fox", "Wolf", "Bear",
+        "GoldenLion", "FrostWolf", "BabyDragon", "Phoenix",
+    }
+    assert(#PetData.SpeciesOrder == #expectedOrder)
+    for i, name in expectedOrder do
+        assert(PetData.SpeciesOrder[i] == name, "SpeciesOrder mismatch at " .. i)
+    end
+    local idxPlayer = { Pets = {} }
+    local catalog = Pets.initIndex(idxPlayer)
+    assert(#catalog == #expectedOrder)
+    local expectedStages = {
+        Fennec = 0,
+        SunFox = 2, DawnStag = 2, FrostFang = 2,
+        Puppy = 1, Cat = 1, Bunny = 1, Fox = 1, Wolf = 1, Bear = 1,
+        GoldenLion = 1, FrostWolf = 1, BabyDragon = 1, Phoenix = 1,
+    }
+    for i, name in expectedOrder do
+        assert(catalog[i].Species == name, "PetIndex order mismatch at " .. i)
+        assert(catalog[i].Stage == expectedStages[name], "PetIndex stage mismatch for " .. name)
+        assert(PetData.getStageForSpecies(name) == expectedStages[name], "Stage mapping mismatch for " .. name)
+    end
+
+    -- 2. No missing or duplicate species assignments across stages
+    local assigned = {}
+    local assignedCount = 0
+    for _, stageId in PetData.StageOrder do
+        local st = PetData.getStage(stageId)
+        assert(st ~= nil and st.Stage == stageId)
+        for _, name in st.SpeciesOrder do
+            assert(SpeciesData.Species[name] ~= nil, "Missing in SpeciesData: " .. name)
+            assert(assigned[name] == nil, "Duplicate stage species: " .. name)
+            assigned[name] = stageId
+            assignedCount += 1
+        end
+    end
+    local totalSpeciesData = 0
+    for name in SpeciesData.Species do
+        assert(assigned[name] ~= nil, "Unassigned species: " .. name)
+        totalSpeciesData += 1
+    end
+    assert(assignedCount == 14 and totalSpeciesData == 14)
+
+    -- 3. Forest (Stage 1) egg spawn and species hatch probabilities
+    assert(Stage1.EggMode == "Typed" and Stage1.EggWeightTotal == 100 and Stage1.SpeciesWeightTotal == 100)
+    local expectedForestWeights = { MeadowEgg = 52, FrostwoodEgg = 43, DragonEgg = 3, PhoenixEgg = 2 }
+    local forestSum = 0
+    for i, eggType in { "MeadowEgg", "FrostwoodEgg", "DragonEgg", "PhoenixEgg" } do
+        assert(Stage1.EggOrder[i] == eggType and PetData.ForestOrder[i] == eggType)
+        local w, total = PetData.getEggWeight(eggType)
+        assert(w == expectedForestWeights[eggType] and total == 100)
+        assert(PetData.ForestWeights[eggType] == expectedForestWeights[eggType])
+        assert(PetData.getStageForEgg(eggType) == 1)
+        forestSum += w
+    end
+    assert(forestSum == 100)
+    local expectedForestPools = {
+        MeadowEgg = { order = { "Puppy", "Bunny", "Bear", "GoldenLion" }, weights = { Puppy = 55, Bunny = 28, Bear = 13, GoldenLion = 4 } },
+        FrostwoodEgg = { order = { "Cat", "Fox", "Wolf", "FrostWolf" }, weights = { Cat = 55, Fox = 28, Wolf = 13, FrostWolf = 4 } },
+        DragonEgg = { order = { "BabyDragon" }, weights = { BabyDragon = 100 } },
+        PhoenixEgg = { order = { "Phoenix" }, weights = { Phoenix = 100 } },
+    }
+    for eggType, exp in expectedForestPools do
+        local cfg, resolved = PetData.getEggConfig(1, eggType)
+        assert(cfg ~= nil and resolved == eggType)
+        local poolSum = 0
+        assert(#cfg.SpeciesOrder == #exp.order)
+        for i, sp in exp.order do
+            assert(cfg.SpeciesOrder[i] == sp and cfg.SpeciesWeights[sp] == exp.weights[sp])
+            poolSum += cfg.SpeciesWeights[sp]
+        end
+        assert(poolSum == 100)
+    end
+
+    -- 4. Stage 2 direct/untyped egg behavior (EggType == nil, EggOdds == nil, exact Luck weights)
+    assert(Stage2.EggMode == "Direct" and #Stage2.EggOrder == 0 and next(Stage2.Eggs) == nil)
+    local s2Pool, s2Type = PetData.getEggConfig(2, nil)
+    assert(s2Pool == Stage2.DirectPool and s2Type == nil)
+    assert(s2Pool.SpeciesOrder[1] == "SunFox" and s2Pool.SpeciesOrder[2] == "DawnStag" and s2Pool.SpeciesOrder[3] == "FrostFang")
+    assert(s2Pool.SpeciesWeights.SunFox == 70 and s2Pool.SpeciesWeights.DawnStag == 25 and s2Pool.SpeciesWeights.FrostFang == 5)
+    assert(Pets.ticketCount(2, 0) == 100 and Pets.ticketCount(2, 50) == 70 * 100 + 25 * 150 + 5 * 150)
+    local s2Counts = { SunFox = 0, DawnStag = 0, FrostFang = 0 }
+    for ticket = 1, 100 do
+        local rolled = Pets.add({ Pets = {} }, ticket, 1000000, 2, 0, 1)
+        assert(rolled.OriginStage == 2 and rolled.EggType == nil and rolled.EggOdds == nil)
+        s2Counts[rolled.Species] += 1
+    end
+    assert(s2Counts.SunFox == 70 and s2Counts.DawnStag == 25 and s2Counts.FrostFang == 5)
+    local grantedS2 = Pets.grant({ Pets = {} }, "FrostFang", nil)
+    assert(grantedS2.Species == "FrostFang" and grantedS2.OriginStage == 2 and grantedS2.EggType == nil and grantedS2.EggOdds == nil and grantedS2.Odds == 20)
+
+    -- 5. Starter Fennec & Tutorial selectable starters
+    assert(Stage0.EggMode == "None" and PetData.getDefaultStarterSpecies() == "Fennec")
+    local fennec = Pets.add({ Pets = {} })
+    assert(fennec.Species == "Fennec" and fennec.OriginStage == 0 and fennec.SellPrice == 0 and fennec.EggType == nil and fennec.Odds == nil)
+    local starterOpts = TutorialService.getStarterOptions()
+    assert(#starterOpts == 3 and starterOpts[1].Species == "Puppy" and starterOpts[2].Species == "Cat" and starterOpts[3].Species == "Bunny")
+    assert(starterOpts[1].HP == 110 and starterOpts[1].ATK == 22 and starterOpts[1].Money == 2)
+    assert(starterOpts[3].HP == 115 and starterOpts[3].ATK == 24 and starterOpts[3].Money == 3)
+
+    -- 6. Mutations, Rewards, MutationTicket, and Samples unchanged
+    assert(PetData.VariantOrder[1] == "Rainbow" and PetData.VariantOrder[4] == "Silver")
+    assert(PetData.Variants.Rainbow.Tickets == 5000 and PetData.Variants.Rainbow.HP == 3.20 and PetData.Variants.Rainbow.Income == 10)
+    assert(PetData.Variants.Diamond.Tickets == 20000 and PetData.Variants.Gold.Tickets == 100000 and PetData.Variants.Silver.Tickets == 300000)
+    assert(PetData.MutationTicket.Rainbow == 1 and PetData.MutationTicket.Diamond == 6000 and PetData.MutationTicket.Gold == 26000 and PetData.MutationTicket.Silver == 126000)
+    assert(PetData.Rewards.Starter.Coins == 25 and PetData.Rewards.Starter.Food == 1)
+    assert(PetData.Rewards.Common.Coins == 50 and PetData.Rewards.Uncommon.Coins == 80 and PetData.Rewards.Rare.Coins == 150)
+    assert(PetData.Rewards.Epic.Coins == 300 and PetData.Rewards.Legendary.Coins == 600 and PetData.Rewards.Legendary.Food == 10)
+    assert(#PetData.Samples == 4 and PetData.Samples[1].Species == "GoldenLion" and PetData.Samples[4].Species == "Puppy")
+
+    -- 7. Deep-freeze verification across registry and leaf static modules
+    local function assertFrozenRecursive(tbl, label)
+        assert(table.isfrozen(tbl), "Not frozen: " .. label)
+        for k, v in tbl do
+            if type(v) == "table" then
+                assertFrozenRecursive(v, label .. "." .. tostring(k))
+            end
+        end
+    end
+    assertFrozenRecursive(PetData, "PetData")
+    assertFrozenRecursive(SpeciesData, "SpeciesData")
+    assertFrozenRecursive(Stage0, "Stage0")
+    assertFrozenRecursive(Stage1, "Stage1")
+    assertFrozenRecursive(Stage2, "Stage2")
+    assert(not pcall(function() (PetData :: any).Injected = true end))
+    assert(not pcall(function() (Stage1.Eggs.MeadowEgg.SpeciesWeights :: any).Puppy = 99 end))
+    assert(not pcall(function() (SpeciesData.Species.Fennec :: any).HP = 999 end))
+end
+
 return function()
     local passed, failures = 0, {}
     for name, test in cases do
