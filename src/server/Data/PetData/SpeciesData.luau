@@ -1,25 +1,6 @@
--- Static pet configuration and balancing data. No gameplay logic.
--- Uses descriptive named fields (dictionary-based) with separate order arrays
--- where deterministic evaluation or catalog ordering is required.
+-- Static central pet species statistics and global balancing tables. No gameplay logic.
+-- Single source of truth for species stats; Stage modules reference species by name only.
 return table.freeze({
-    -- Preserves PetIndex catalog order (index 1 = Starter/Stage 0, 2-4 = Stage 2, 5-14 = Stage 1).
-    SpeciesOrder = table.freeze({
-        "Fennec",
-        "SunFox",
-        "DawnStag",
-        "FrostFang",
-        "Puppy",
-        "Cat",
-        "Bunny",
-        "Fox",
-        "Wolf",
-        "Bear",
-        "GoldenLion",
-        "FrostWolf",
-        "BabyDragon",
-        "Phoenix",
-    }),
-
     Species = table.freeze({
         Fennec = table.freeze({
             Rarity = "Starter",
@@ -135,31 +116,13 @@ return table.freeze({
         }),
     }),
 
-    -- Server rolls a Forest type at spawn. Each species pool totals 100 tickets.
-    ForestOrder = table.freeze({"MeadowEgg", "FrostwoodEgg", "DragonEgg", "PhoenixEgg"}),
-    ForestWeights = table.freeze({MeadowEgg=52, FrostwoodEgg=43, DragonEgg=3, PhoenixEgg=2}),
-    PoolOrder = table.freeze({
-        MeadowEgg = table.freeze({"Puppy","Bunny","Bear","GoldenLion"}),
-        FrostwoodEgg = table.freeze({"Cat","Fox","Wolf","FrostWolf"}),
-        DragonEgg = table.freeze({"BabyDragon"}),
-        PhoenixEgg = table.freeze({"Phoenix"}),
-        [2] = table.freeze({"SunFox","DawnStag","FrostFang"}),
-    }),
-    Pools = table.freeze({
-        MeadowEgg = table.freeze({Puppy=55, Bunny=28, Bear=13, GoldenLion=4}),
-        FrostwoodEgg = table.freeze({Cat=55, Fox=28, Wolf=13, FrostWolf=4}),
-        DragonEgg = table.freeze({BabyDragon=100}),
-        PhoenixEgg = table.freeze({Phoenix=100}),
-        [2] = table.freeze({SunFox=70, DawnStag=25, FrostFang=5}),
-    }),
-
     -- One independent roll per hatch, rarest first. Unused tickets are None.
-    VariantOrder = table.freeze({"Rainbow","Diamond","Gold","Silver"}),
+    VariantOrder = table.freeze({ "Rainbow", "Diamond", "Gold", "Silver" }),
     Variants = table.freeze({
-        Rainbow = table.freeze({Tickets=5000, HP=3.20, Damage=3, Income=10}),
-        Diamond = table.freeze({Tickets=20000, HP=2.20, Damage=2, Income=5}),
-        Gold = table.freeze({Tickets=100000, HP=1.60, Damage=1.50, Income=2.5}),
-        Silver = table.freeze({Tickets=300000, HP=1.25, Damage=1.20, Income=1.5}),
+        Rainbow = table.freeze({ Tickets = 5000, HP = 3.20, Damage = 3, Income = 10 }),
+        Diamond = table.freeze({ Tickets = 20000, HP = 2.20, Damage = 2, Income = 5 }),
+        Gold = table.freeze({ Tickets = 100000, HP = 1.60, Damage = 1.50, Income = 2.5 }),
+        Silver = table.freeze({ Tickets = 300000, HP = 1.25, Damage = 1.20, Income = 1.5 }),
     }),
 
     -- Collection index rewards by rarity.
@@ -172,11 +135,11 @@ return table.freeze({
         Legendary = table.freeze({ Coins = 600, Food = 10 }),
     }),
 
-    MutationTicket = table.freeze({Rainbow=1, Diamond=6000, Gold=26000, Silver=126000}),
+    MutationTicket = table.freeze({ Rainbow = 1, Diamond = 6000, Gold = 26000, Silver = 126000 }),
     Samples = table.freeze({
-        table.freeze({Mutation="Rainbow", Species="GoldenLion"}),
-        table.freeze({Mutation="Diamond", Species="FrostWolf"}),
-        table.freeze({Mutation="Gold", Species="Fox"}),
-        table.freeze({Mutation="Silver", Species="Puppy"}),
+        table.freeze({ Mutation = "Rainbow", Species = "GoldenLion" }),
+        table.freeze({ Mutation = "Diamond", Species = "FrostWolf" }),
+        table.freeze({ Mutation = "Gold", Species = "Fox" }),
+        table.freeze({ Mutation = "Silver", Species = "Puppy" }),
     }),
 })
