@@ -1286,6 +1286,179 @@ function cases.modularPetDataRegistry()
     assert(not pcall(function() (SpeciesData.Species.Fennec :: any).HP = 999 end))
 end
 
+function cases.stageSpeciesLimitsAndValidation()
+    local PetData = require(core.Data.PetData)
+    local SpeciesData = require(core.Data.PetData.SpeciesData)
+    local Stage0 = require(core.Data.PetData.Stages.Stage0)
+    local Stage1 = require(core.Data.PetData.Stages.Stage1)
+    local Stage2 = require(core.Data.PetData.Stages.Stage2)
+
+    local function freezeDeep(tbl)
+        for _, v in tbl do
+            if type(v) == "table" and not table.isfrozen(v) then freezeDeep(v) end
+        end
+        return if table.isfrozen(tbl) then tbl else table.freeze(tbl)
+    end
+
+    local function cloneSpeciesMap(extraNames)
+        local map = {}
+        for k, v in SpeciesData.Species do map[k] = v end
+        for _, name in extraNames or {} do
+            map[name] = table.freeze({ Rarity = "Common", Speed = 30, Damage = 20, HP = 100, IncomePerSecond = 2 })
+        end
+        return table.freeze({ Species = table.freeze(map) })
+    end
+
+    local function makeDirectPool(names)
+        local weights = {}
+        local base = math.floor(100 / #names)
+        local remainder = 100 - base * #names
+        for i, name in names do
+            weights[name] = base + (i == 1 and remainder or 0)
+        end
+        return freezeDeep({
+            SpeciesOrder = names,
+            SpeciesWeights = weights,
+        })
+    end
+
+    -- Verify exposed limit constants & effective limits per Stage
+    assert(PetData.MAX_SPECIES_PER_STAGE == 6)
+    assert(PetData.LEGACY_STAGE_MAX_SPECIES[1] == 10 and PetData.LEGACY_STAGE_MAX_SPECIES[0] == nil and PetData.LEGACY_STAGE_MAX_SPECIES[2] == nil)
+    assert(PetData.getMaxSpeciesForStage(0) == 6)
+    assert(PetData.getMaxSpeciesForStage(1) == 10)
+    assert(PetData.getMaxSpeciesForStage(2) == 6)
+    assert(PetData.getMaxSpeciesForStage(3) == 6)
+    assert(PetData.getMaxSpeciesForStage(99) == 6)
+
+    -- 9. All existing live Stage configurations remain valid via shared validateRegistry
+    local liveOk, liveRes = pcall(PetData.validateRegistry, SpeciesData, PetData.Stages, PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(liveOk and #liveRes.SpeciesOrder == 14)
+
+    -- 1. Stage 0 accepts up to 6 species (and rejects 7)
+    local s0Extras5 = { "StarterA", "StarterB", "StarterC", "StarterD", "StarterE" }
+    local s0Six = freezeDeep({
+        Stage = 0, Id = "Starter", Name = "Starter", EggMode = "None",
+        DefaultStarterSpecies = "Fennec",
+        SpeciesOrder = { "Fennec", "StarterA", "StarterB", "StarterC", "StarterD", "StarterE" },
+        EggOrder = {}, Eggs = {},
+    })
+    local okS0Six = pcall(PetData.validateRegistry, cloneSpeciesMap(s0Extras5), freezeDeep({ [0] = s0Six, [1] = Stage1, [2] = Stage2 }), PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(okS0Six, "Stage 0 should accept 6 species")
+
+    local s0Extras6 = { "StarterA", "StarterB", "StarterC", "StarterD", "StarterE", "StarterF" }
+    local s0Seven = freezeDeep({
+        Stage = 0, Id = "Starter", Name = "Starter", EggMode = "None",
+        DefaultStarterSpecies = "Fennec",
+        SpeciesOrder = { "Fennec", "StarterA", "StarterB", "StarterC", "StarterD", "StarterE", "StarterF" },
+        EggOrder = {}, Eggs = {},
+    })
+    local okS0Seven, errS0Seven = pcall(PetData.validateRegistry, cloneSpeciesMap(s0Extras6), freezeDeep({ [0] = s0Seven, [1] = Stage1, [2] = Stage2 }), PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(not okS0Seven and string.find(tostring(errS0Seven), "Stage 0 %(Starter%).*got 7, max 6") ~= nil, "Stage 0 must reject 7 species: " .. tostring(errS0Seven))
+
+    -- 2. Stage 1 accepts its existing 10 species
+    assert(#Stage1.SpeciesOrder == 10 and liveOk)
+
+    -- 3. Stage 1 rejects 11 species
+    local s1ElevenOrder = { "Puppy", "Cat", "Bunny", "Fox", "Wolf", "Bear", "GoldenLion", "FrostWolf", "BabyDragon", "Phoenix", "ExtraForest" }
+    local s1Eleven = freezeDeep({
+        Stage = 1, Id = "Forest", Name = "Forest", EggMode = "Typed",
+        DefaultEggType = "MeadowEgg", EggWeightTotal = 100, SpeciesWeightTotal = 100,
+        SpeciesOrder = s1ElevenOrder,
+        EggOrder = { "MeadowEgg", "FrostwoodEgg", "DragonEgg", "PhoenixEgg" },
+        Eggs = {
+            MeadowEgg = { Weight = 52, SpeciesOrder = { "Puppy", "Bunny", "Bear", "GoldenLion", "ExtraForest" }, SpeciesWeights = { Puppy = 51, Bunny = 28, Bear = 13, GoldenLion = 4, ExtraForest = 4 } },
+            FrostwoodEgg = Stage1.Eggs.FrostwoodEgg,
+            DragonEgg = Stage1.Eggs.DragonEgg,
+            PhoenixEgg = Stage1.Eggs.PhoenixEgg,
+        },
+    })
+    local okS1Eleven, errS1Eleven = pcall(PetData.validateRegistry, cloneSpeciesMap({ "ExtraForest" }), freezeDeep({ [0] = Stage0, [1] = s1Eleven, [2] = Stage2 }), PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(not okS1Eleven and string.find(tostring(errS1Eleven), "Stage 1 %(Forest%).*got 11, max 10") ~= nil, "Stage 1 must reject 11 species: " .. tostring(errS1Eleven))
+
+    -- 4. Stage 2 rejects 7 species (and accepts 6)
+    local s2SixNames = { "SunFox", "DawnStag", "FrostFang", "IceA", "IceB", "IceC" }
+    local s2Six = freezeDeep({
+        Stage = 2, Id = "Stage02", Name = "Stage 02", EggMode = "Direct",
+        SpeciesWeightTotal = 100, SpeciesOrder = s2SixNames, EggOrder = {}, Eggs = {},
+        DirectPool = makeDirectPool(s2SixNames),
+    })
+    local okS2Six = pcall(PetData.validateRegistry, cloneSpeciesMap({ "IceA", "IceB", "IceC" }), freezeDeep({ [0] = Stage0, [1] = Stage1, [2] = s2Six }), PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(okS2Six, "Stage 2 should accept 6 species")
+
+    local s2SevenNames = { "SunFox", "DawnStag", "FrostFang", "IceA", "IceB", "IceC", "IceD" }
+    local s2Seven = freezeDeep({
+        Stage = 2, Id = "Stage02", Name = "Stage 02", EggMode = "Direct",
+        SpeciesWeightTotal = 100, SpeciesOrder = s2SevenNames, EggOrder = {}, Eggs = {},
+        DirectPool = makeDirectPool(s2SevenNames),
+    })
+    local okS2Seven, errS2Seven = pcall(PetData.validateRegistry, cloneSpeciesMap({ "IceA", "IceB", "IceC", "IceD" }), freezeDeep({ [0] = Stage0, [1] = Stage1, [2] = s2Seven }), PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(not okS2Seven and string.find(tostring(errS2Seven), "Stage 2 %(Stage 02%).*got 7, max 6") ~= nil, "Stage 2 must reject 7 species: " .. tostring(errS2Seven))
+
+    -- 5. Future Stage (Stage 3) accepts 6 species and rejects 7 species
+    local s3Order = table.freeze({ 0, 1, 2, 3 })
+    local s3CatOrder = table.freeze({ 0, 2, 1, 3 })
+    local s3SixNames = { "FutureA", "FutureB", "FutureC", "FutureD", "FutureE", "FutureF" }
+    local s3Six = freezeDeep({
+        Stage = 3, Id = "Stage03", Name = "Stage 03", EggMode = "Direct",
+        SpeciesWeightTotal = 100, SpeciesOrder = s3SixNames, EggOrder = {}, Eggs = {},
+        DirectPool = makeDirectPool(s3SixNames),
+    })
+    local okS3Six = pcall(PetData.validateRegistry, cloneSpeciesMap(s3SixNames), freezeDeep({ [0] = Stage0, [1] = Stage1, [2] = Stage2, [3] = s3Six }), s3Order, s3CatOrder)
+    assert(okS3Six, "Future Stage 3 should accept 6 species")
+
+    local s3SevenNames = { "FutureA", "FutureB", "FutureC", "FutureD", "FutureE", "FutureF", "FutureG" }
+    local s3Seven = freezeDeep({
+        Stage = 3, Id = "Stage03", Name = "Stage 03", EggMode = "Direct",
+        SpeciesWeightTotal = 100, SpeciesOrder = s3SevenNames, EggOrder = {}, Eggs = {},
+        DirectPool = makeDirectPool(s3SevenNames),
+    })
+    local okS3Seven, errS3Seven = pcall(PetData.validateRegistry, cloneSpeciesMap(s3SevenNames), freezeDeep({ [0] = Stage0, [1] = Stage1, [2] = Stage2, [3] = s3Seven }), s3Order, s3CatOrder)
+    assert(not okS3Seven and string.find(tostring(errS3Seven), "Stage 3 %(Stage 03%).*got 7, max 6") ~= nil, "Future Stage 3 must reject 7 species: " .. tostring(errS3Seven))
+
+    -- 6. Duplicate species rejected (both within same Stage and across two Stages)
+    local s2DupSelf = freezeDeep({
+        Stage = 2, Id = "Stage02", Name = "Stage 02", EggMode = "Direct",
+        SpeciesWeightTotal = 100, SpeciesOrder = { "SunFox", "SunFox", "DawnStag", "FrostFang" },
+        EggOrder = {}, Eggs = {}, DirectPool = Stage2.DirectPool,
+    })
+    local okDupSelf = pcall(PetData.validateRegistry, SpeciesData, freezeDeep({ [0] = Stage0, [1] = Stage1, [2] = s2DupSelf }), PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(not okDupSelf, "Duplicate species inside same Stage must be rejected")
+
+    local s2DupCross = freezeDeep({
+        Stage = 2, Id = "Stage02", Name = "Stage 02", EggMode = "Direct",
+        SpeciesWeightTotal = 100, SpeciesOrder = { "SunFox", "DawnStag", "FrostFang", "Puppy" },
+        EggOrder = {}, Eggs = {}, DirectPool = Stage2.DirectPool,
+    })
+    local okDupCross = pcall(PetData.validateRegistry, SpeciesData, freezeDeep({ [0] = Stage0, [1] = Stage1, [2] = s2DupCross }), PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(not okDupCross, "Species shared across multiple Stages must be rejected")
+
+    -- 7. Unknown species rejected
+    local s2Unknown = freezeDeep({
+        Stage = 2, Id = "Stage02", Name = "Stage 02", EggMode = "Direct",
+        SpeciesWeightTotal = 100, SpeciesOrder = { "SunFox", "DawnStag", "FrostFang", "GhostPet" },
+        EggOrder = {}, Eggs = {}, DirectPool = Stage2.DirectPool,
+    })
+    local okUnknown = pcall(PetData.validateRegistry, SpeciesData, freezeDeep({ [0] = Stage0, [1] = Stage1, [2] = s2Unknown }), PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(not okUnknown, "Unknown species must be rejected")
+
+    -- 8. Cross-Stage egg pool references rejected
+    local s1CrossPool = freezeDeep({
+        Stage = 1, Id = "Forest", Name = "Forest", EggMode = "Typed",
+        DefaultEggType = "MeadowEgg", EggWeightTotal = 100, SpeciesWeightTotal = 100,
+        SpeciesOrder = Stage1.SpeciesOrder,
+        EggOrder = Stage1.EggOrder,
+        Eggs = {
+            MeadowEgg = { Weight = 52, SpeciesOrder = { "Puppy", "Bunny", "Bear", "GoldenLion", "SunFox" }, SpeciesWeights = { Puppy = 50, Bunny = 28, Bear = 13, GoldenLion = 4, SunFox = 5 } },
+            FrostwoodEgg = Stage1.Eggs.FrostwoodEgg,
+            DragonEgg = Stage1.Eggs.DragonEgg,
+            PhoenixEgg = Stage1.Eggs.PhoenixEgg,
+        },
+    })
+    local okCrossPool = pcall(PetData.validateRegistry, SpeciesData, freezeDeep({ [0] = Stage0, [1] = s1CrossPool, [2] = Stage2 }), PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(not okCrossPool, "Cross-Stage egg pool reference must be rejected")
+end
+
 return function()
     local passed, failures = 0, {}
     for name, test in cases do

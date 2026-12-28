@@ -8,6 +8,19 @@ local Stage0 = require(StagesFolder:WaitForChild("Stage0"))
 local Stage1 = require(StagesFolder:WaitForChild("Stage1"))
 local Stage2 = require(StagesFolder:WaitForChild("Stage2"))
 
+local MAX_SPECIES_PER_STAGE = 6
+
+-- Temporary legacy compatibility: Stage 1 (Forest) predates the 6-species cap
+-- and retains its 10 existing species/egg pools until a dedicated rebalance PR.
+-- Do NOT add other Stages to this table.
+local LEGACY_STAGE_MAX_SPECIES = table.freeze({
+    [1] = 10,
+})
+
+local function getMaxSpeciesForStage(stageId)
+    return LEGACY_STAGE_MAX_SPECIES[stageId] or MAX_SPECIES_PER_STAGE
+end
+
 local function assertDeepFrozen(value, path)
     if type(value) ~= "table" then return end
     assert(table.isfrozen(value), "Unfrozen static data table: " .. path)
@@ -33,7 +46,7 @@ local function countKeys(dict)
     return n
 end
 
-local function validatePool(pool, stageId, poolLabel, expectedTotal, stageSpeciesSet)
+local function validatePool(speciesMap, pool, stageId, poolLabel, expectedTotal, stageSpeciesSet)
     assert(type(pool) == "table", "Missing pool config: " .. poolLabel)
     assert(type(pool.SpeciesOrder) == "table" and #pool.SpeciesOrder > 0, "Empty SpeciesOrder: " .. poolLabel)
     assert(type(pool.SpeciesWeights) == "table", "Missing SpeciesWeights: " .. poolLabel)
@@ -43,7 +56,7 @@ local function validatePool(pool, stageId, poolLabel, expectedTotal, stageSpecie
     for _, speciesName in pool.SpeciesOrder do
         assert(not seen[speciesName], "Duplicate species in pool " .. poolLabel .. ": " .. tostring(speciesName))
         seen[speciesName] = true
-        assert(SpeciesData.Species[speciesName] ~= nil, "Pool " .. poolLabel .. " references unknown species: " .. tostring(speciesName))
+        assert(speciesMap[speciesName] ~= nil, "Pool " .. poolLabel .. " references unknown species: " .. tostring(speciesName))
         assert(stageSpeciesSet[speciesName] == true, "Pool " .. poolLabel .. " species not assigned to stage " .. tostring(stageId) .. ": " .. tostring(speciesName))
         local w = pool.SpeciesWeights[speciesName]
         assert(type(w) == "number" and w > 0 and w % 1 == 0, "Invalid species weight in " .. poolLabel .. ": " .. tostring(speciesName))
@@ -54,11 +67,157 @@ local function validatePool(pool, stageId, poolLabel, expectedTotal, stageSpecie
     assert(weightSum == expectedTotal, "Species weight total mismatch in " .. poolLabel .. ": expected " .. tostring(expectedTotal) .. ", got " .. tostring(weightSum))
 end
 
--- Verify all source static modules are deep-frozen before aggregation.
-assertDeepFrozen(SpeciesData, "SpeciesData")
-assertDeepFrozen(Stage0, "Stage0")
-assertDeepFrozen(Stage1, "Stage1")
-assertDeepFrozen(Stage2, "Stage2")
+-- Reusable pure validation function shared by module initialization and automated tests.
+local function validateRegistry(speciesData, stages, stageOrder, catalogStageOrder)
+    assertDeepFrozen(speciesData, "SpeciesData")
+    assert(type(speciesData.Species) == "table", "Missing SpeciesData.Species")
+    assert(type(stages) == "table", "Missing stages table")
+    assert(type(stageOrder) == "table" and #stageOrder > 0, "Missing stageOrder")
+    assert(type(catalogStageOrder) == "table" and #catalogStageOrder == #stageOrder, "catalogStageOrder length must match stageOrder")
+
+    local speciesMap = speciesData.Species
+    local speciesStage = {}
+    local eggStage = {}
+    local eggWeights = {}
+    local speciesSource = {}
+    local seenStageIds = {}
+
+    for _, stageId in stageOrder do
+        assert(not seenStageIds[stageId], "Duplicate stageId in stageOrder: " .. tostring(stageId))
+        seenStageIds[stageId] = true
+
+        local stageCfg = stages[stageId]
+        assert(type(stageCfg) == "table" and stageCfg.Stage == stageId, "Invalid stage config for stage " .. tostring(stageId))
+        assertDeepFrozen(stageCfg, "Stage" .. tostring(stageId))
+        assert(type(stageCfg.SpeciesOrder) == "table" and #stageCfg.SpeciesOrder > 0, "Stage missing SpeciesOrder: " .. tostring(stageId))
+
+        local stageName = tostring(stageCfg.Name or stageCfg.Id or "Unknown")
+        local stageSpeciesSet = {}
+        local uniqueCount = 0
+        for _, speciesName in stageCfg.SpeciesOrder do
+            assert(speciesMap[speciesName] ~= nil, "Stage " .. tostring(stageId) .. " (" .. stageName .. ") references unknown species: " .. tostring(speciesName))
+            assert(stageSpeciesSet[speciesName] == nil, "Duplicate species in stage " .. tostring(stageId) .. " (" .. stageName .. "): " .. tostring(speciesName))
+            assert(speciesStage[speciesName] == nil, "Duplicate stage assignment for species: " .. tostring(speciesName))
+            speciesStage[speciesName] = stageId
+            stageSpeciesSet[speciesName] = true
+            uniqueCount += 1
+        end
+
+        local maxAllowed = getMaxSpeciesForStage(stageId)
+        assert(
+            uniqueCount <= maxAllowed,
+            string.format(
+                "Stage %s (%s) exceeds maximum allowed species: got %d, max %d",
+                tostring(stageId),
+                stageName,
+                uniqueCount,
+                maxAllowed
+            )
+        )
+
+        local mode = stageCfg.EggMode
+        if mode == "None" then
+            assert(#stageCfg.EggOrder == 0 and countKeys(stageCfg.Eggs) == 0, "Stage " .. tostring(stageId) .. " EggMode=None must not define eggs")
+            assert(stageCfg.DirectPool == nil, "Stage " .. tostring(stageId) .. " EggMode=None must not define DirectPool")
+            assert(type(stageCfg.DefaultStarterSpecies) == "string" and stageSpeciesSet[stageCfg.DefaultStarterSpecies], "Stage 0 DefaultStarterSpecies must belong to Stage 0")
+        elseif mode == "Typed" then
+            assert(#stageCfg.EggOrder > 0, "Typed stage missing EggOrder: " .. tostring(stageId))
+            assert(countKeys(stageCfg.Eggs) == #stageCfg.EggOrder, "Stage " .. tostring(stageId) .. " Eggs keys do not match EggOrder")
+            assert(stageCfg.DirectPool == nil, "Typed stage must not define DirectPool: " .. tostring(stageId))
+
+            local seenEggs = {}
+            local eggWeightSum = 0
+            local coveredSpecies = {}
+            for _, eggType in stageCfg.EggOrder do
+                assert(not seenEggs[eggType], "Duplicate egg type in EggOrder: " .. tostring(eggType))
+                seenEggs[eggType] = true
+                assert(eggStage[eggType] == nil, "Egg type assigned to multiple stages: " .. tostring(eggType))
+
+                local eggCfg = stageCfg.Eggs[eggType]
+                assert(type(eggCfg) == "table", "Missing egg config: " .. tostring(eggType))
+                assert(type(eggCfg.Weight) == "number" and eggCfg.Weight > 0 and eggCfg.Weight % 1 == 0, "Invalid egg weight: " .. tostring(eggType))
+                eggWeightSum += eggCfg.Weight
+
+                validatePool(speciesMap, eggCfg, stageId, "Stage" .. tostring(stageId) .. "." .. eggType, stageCfg.SpeciesWeightTotal, stageSpeciesSet)
+
+                eggStage[eggType] = stageId
+                eggWeights[eggType] = eggCfg.Weight
+                for _, speciesName in eggCfg.SpeciesOrder do
+                    coveredSpecies[speciesName] = true
+                    if speciesSource[speciesName] == nil then
+                        speciesSource[speciesName] = table.freeze({
+                            Stage = stageId,
+                            EggType = eggType,
+                            Pool = eggCfg,
+                        })
+                    end
+                end
+            end
+
+            assert(eggWeightSum == stageCfg.EggWeightTotal, "Stage " .. tostring(stageId) .. " egg weight total mismatch: expected " .. tostring(stageCfg.EggWeightTotal) .. ", got " .. tostring(eggWeightSum))
+            if stageCfg.DefaultEggType ~= nil then
+                assert(stageCfg.Eggs[stageCfg.DefaultEggType] ~= nil, "Stage " .. tostring(stageId) .. " DefaultEggType not in Eggs: " .. tostring(stageCfg.DefaultEggType))
+            end
+            for _, speciesName in stageCfg.SpeciesOrder do
+                assert(coveredSpecies[speciesName], "Stage " .. tostring(stageId) .. " species missing from all egg pools: " .. tostring(speciesName))
+            end
+        elseif mode == "Direct" then
+            assert(#stageCfg.EggOrder == 0 and countKeys(stageCfg.Eggs) == 0, "Direct stage " .. tostring(stageId) .. " must not define typed eggs")
+            assert(stageCfg.DefaultEggType == nil, "Direct stage " .. tostring(stageId) .. " must not define DefaultEggType")
+            validatePool(speciesMap, stageCfg.DirectPool, stageId, "Stage" .. tostring(stageId) .. ".DirectPool", stageCfg.SpeciesWeightTotal, stageSpeciesSet)
+            local coveredSpecies = {}
+            for _, speciesName in stageCfg.DirectPool.SpeciesOrder do
+                coveredSpecies[speciesName] = true
+                speciesSource[speciesName] = table.freeze({
+                    Stage = stageId,
+                    EggType = nil,
+                    Pool = stageCfg.DirectPool,
+                })
+            end
+            for _, speciesName in stageCfg.SpeciesOrder do
+                assert(coveredSpecies[speciesName], "Stage " .. tostring(stageId) .. " species missing from DirectPool: " .. tostring(speciesName))
+            end
+        else
+            error("Unsupported EggMode in stage " .. tostring(stageId) .. ": " .. tostring(mode))
+        end
+    end
+
+    assert(countKeys(stages) == #stageOrder, "Stages table keys do not match stageOrder")
+
+    -- Explicitly verify Stage 2 stays direct/untyped whenever Stage 2 is present.
+    local stage2Cfg = stages[2]
+    if stage2Cfg ~= nil then
+        assert(stage2Cfg.EggMode == "Direct" and #stage2Cfg.EggOrder == 0 and countKeys(stage2Cfg.Eggs) == 0, "Stage 2 must remain direct/untyped")
+    end
+
+    -- Verify every species in SpeciesData belongs to exactly one Stage.
+    for speciesName in speciesMap do
+        assert(speciesStage[speciesName] ~= nil, "SpeciesData species not assigned to any stage: " .. tostring(speciesName))
+    end
+
+    -- Build deterministic catalog ordering and verify every registered species appears once.
+    local seenCatalogStages = {}
+    local speciesOrder = {}
+    local seenCatalogSpecies = {}
+    for _, stageId in catalogStageOrder do
+        assert(seenStageIds[stageId] and not seenCatalogStages[stageId], "Invalid catalogStageOrder entry: " .. tostring(stageId))
+        seenCatalogStages[stageId] = true
+        for _, speciesName in stages[stageId].SpeciesOrder do
+            assert(not seenCatalogSpecies[speciesName], "Duplicate species in catalog: " .. tostring(speciesName))
+            seenCatalogSpecies[speciesName] = true
+            table.insert(speciesOrder, speciesName)
+        end
+    end
+    assert(#speciesOrder == countKeys(speciesMap), "SpeciesOrder length does not match SpeciesData.Species count")
+
+    return {
+        SpeciesStage = table.freeze(speciesStage),
+        EggStage = table.freeze(eggStage),
+        EggWeights = table.freeze(eggWeights),
+        SpeciesSource = table.freeze(speciesSource),
+        SpeciesOrder = table.freeze(speciesOrder),
+    }
+end
 
 -- StageOrder preserves numeric progression; CatalogStageOrder preserves exact legacy PetIndex order (1..14).
 local StageOrder = table.freeze({ 0, 1, 2 })
@@ -69,108 +228,12 @@ local Stages = table.freeze({
     [2] = Stage2,
 })
 
-local SpeciesStage = {}
-local EggStage = {}
-local EggWeights = {}
-local SpeciesSource = {}
-
--- Validate every Stage module and build deterministic lookup tables.
-for _, stageId in StageOrder do
-    local stageCfg = Stages[stageId]
-    assert(type(stageCfg) == "table" and stageCfg.Stage == stageId, "Invalid stage config for stage " .. tostring(stageId))
-    assert(type(stageCfg.SpeciesOrder) == "table" and #stageCfg.SpeciesOrder > 0, "Stage missing SpeciesOrder: " .. tostring(stageId))
-
-    local stageSpeciesSet = {}
-    for _, speciesName in stageCfg.SpeciesOrder do
-        assert(SpeciesData.Species[speciesName] ~= nil, "Stage " .. tostring(stageId) .. " references unknown species: " .. tostring(speciesName))
-        assert(SpeciesStage[speciesName] == nil, "Duplicate stage assignment for species: " .. tostring(speciesName))
-        SpeciesStage[speciesName] = stageId
-        stageSpeciesSet[speciesName] = true
-    end
-
-    local mode = stageCfg.EggMode
-    if mode == "None" then
-        assert(#stageCfg.EggOrder == 0 and countKeys(stageCfg.Eggs) == 0, "Stage " .. tostring(stageId) .. " EggMode=None must not define eggs")
-        assert(stageCfg.DirectPool == nil, "Stage " .. tostring(stageId) .. " EggMode=None must not define DirectPool")
-        assert(type(stageCfg.DefaultStarterSpecies) == "string" and stageSpeciesSet[stageCfg.DefaultStarterSpecies], "Stage 0 DefaultStarterSpecies must belong to Stage 0")
-    elseif mode == "Typed" then
-        assert(#stageCfg.EggOrder > 0, "Typed stage missing EggOrder: " .. tostring(stageId))
-        assert(countKeys(stageCfg.Eggs) == #stageCfg.EggOrder, "Stage " .. tostring(stageId) .. " Eggs keys do not match EggOrder")
-        assert(stageCfg.DirectPool == nil, "Typed stage must not define DirectPool: " .. tostring(stageId))
-
-        local seenEggs = {}
-        local eggWeightSum = 0
-        local coveredSpecies = {}
-        for _, eggType in stageCfg.EggOrder do
-            assert(not seenEggs[eggType], "Duplicate egg type in EggOrder: " .. tostring(eggType))
-            seenEggs[eggType] = true
-            assert(EggStage[eggType] == nil, "Egg type assigned to multiple stages: " .. tostring(eggType))
-
-            local eggCfg = stageCfg.Eggs[eggType]
-            assert(type(eggCfg) == "table", "Missing egg config: " .. tostring(eggType))
-            assert(type(eggCfg.Weight) == "number" and eggCfg.Weight > 0 and eggCfg.Weight % 1 == 0, "Invalid egg weight: " .. tostring(eggType))
-            eggWeightSum += eggCfg.Weight
-
-            validatePool(eggCfg, stageId, "Stage" .. tostring(stageId) .. "." .. eggType, stageCfg.SpeciesWeightTotal, stageSpeciesSet)
-
-            EggStage[eggType] = stageId
-            EggWeights[eggType] = eggCfg.Weight
-            for _, speciesName in eggCfg.SpeciesOrder do
-                coveredSpecies[speciesName] = true
-                if SpeciesSource[speciesName] == nil then
-                    SpeciesSource[speciesName] = table.freeze({
-                        Stage = stageId,
-                        EggType = eggType,
-                        Pool = eggCfg,
-                    })
-                end
-            end
-        end
-
-        assert(eggWeightSum == stageCfg.EggWeightTotal, "Stage " .. tostring(stageId) .. " egg weight total mismatch: expected " .. tostring(stageCfg.EggWeightTotal) .. ", got " .. tostring(eggWeightSum))
-        if stageCfg.DefaultEggType ~= nil then
-            assert(stageCfg.Eggs[stageCfg.DefaultEggType] ~= nil, "Stage " .. tostring(stageId) .. " DefaultEggType not in Eggs: " .. tostring(stageCfg.DefaultEggType))
-        end
-        for _, speciesName in stageCfg.SpeciesOrder do
-            assert(coveredSpecies[speciesName], "Stage " .. tostring(stageId) .. " species missing from all egg pools: " .. tostring(speciesName))
-        end
-    elseif mode == "Direct" then
-        assert(#stageCfg.EggOrder == 0 and countKeys(stageCfg.Eggs) == 0, "Direct stage " .. tostring(stageId) .. " must not define typed eggs")
-        assert(stageCfg.DefaultEggType == nil, "Direct stage " .. tostring(stageId) .. " must not define DefaultEggType")
-        validatePool(stageCfg.DirectPool, stageId, "Stage" .. tostring(stageId) .. ".DirectPool", stageCfg.SpeciesWeightTotal, stageSpeciesSet)
-        local coveredSpecies = {}
-        for _, speciesName in stageCfg.DirectPool.SpeciesOrder do
-            coveredSpecies[speciesName] = true
-            SpeciesSource[speciesName] = table.freeze({
-                Stage = stageId,
-                EggType = nil,
-                Pool = stageCfg.DirectPool,
-            })
-        end
-        for _, speciesName in stageCfg.SpeciesOrder do
-            assert(coveredSpecies[speciesName], "Stage " .. tostring(stageId) .. " species missing from DirectPool: " .. tostring(speciesName))
-        end
-    else
-        error("Unsupported EggMode in stage " .. tostring(stageId) .. ": " .. tostring(mode))
-    end
-end
-
--- Explicitly verify Stage 2 stays direct/untyped as required.
-assert(Stage2.EggMode == "Direct" and #Stage2.EggOrder == 0 and countKeys(Stage2.Eggs) == 0, "Stage 2 must remain direct/untyped")
-
--- Verify every species in SpeciesData belongs to exactly one Stage.
-for speciesName in SpeciesData.Species do
-    assert(SpeciesStage[speciesName] ~= nil, "SpeciesData species not assigned to any stage: " .. tostring(speciesName))
-end
-
--- Build exact PetIndex catalog ordering (Fennec, SunFox..FrostFang, Puppy..Phoenix).
-local SpeciesOrder = {}
-for _, stageId in CatalogStageOrder do
-    for _, speciesName in Stages[stageId].SpeciesOrder do
-        table.insert(SpeciesOrder, speciesName)
-    end
-end
-assert(#SpeciesOrder == countKeys(SpeciesData.Species), "SpeciesOrder length does not match SpeciesData.Species count")
+local validated = validateRegistry(SpeciesData, Stages, StageOrder, CatalogStageOrder)
+local SpeciesStage = validated.SpeciesStage
+local EggStage = validated.EggStage
+local EggWeights = validated.EggWeights
+local SpeciesSource = validated.SpeciesSource
+local SpeciesOrder = validated.SpeciesOrder
 
 -- Derived legacy-compatible views built from Stage modules (zero duplicated values).
 local ForestWeights = {}
@@ -186,16 +249,15 @@ end
 PoolOrder[2] = Stage2.DirectPool.SpeciesOrder
 Pools[2] = Stage2.DirectPool.SpeciesWeights
 
-table.freeze(SpeciesStage)
-table.freeze(EggStage)
-table.freeze(EggWeights)
-table.freeze(SpeciesSource)
-table.freeze(SpeciesOrder)
 table.freeze(ForestWeights)
 table.freeze(PoolOrder)
 table.freeze(Pools)
 
 local PetData = {
+    -- Species limits
+    MAX_SPECIES_PER_STAGE = MAX_SPECIES_PER_STAGE,
+    LEGACY_STAGE_MAX_SPECIES = LEGACY_STAGE_MAX_SPECIES,
+
     -- Central species & global tables (exact legacy keys preserved)
     SpeciesOrder = SpeciesOrder,
     Species = SpeciesData.Species,
@@ -219,6 +281,9 @@ local PetData = {
     PoolOrder = PoolOrder,
     Pools = Pools,
 }
+
+PetData.getMaxSpeciesForStage = getMaxSpeciesForStage
+PetData.validateRegistry = validateRegistry
 
 function PetData.getStage(stageId)
     return Stages[stageId]
