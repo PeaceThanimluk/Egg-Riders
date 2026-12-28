@@ -49,9 +49,17 @@ local function scenery(parent,stageId,y,h)
     for i=1,7 do part((i%2==0 and -1 or 1)*(1+i*.13),.18,1+i*.65,.25,.4,.25,i%3==0 and "FFFFFF" or "FFB520") end
 end
 
-local function model(parent,entry,x,y,size)
-    local picture=icon(parent,"Pet:"..entry.Species,x,y,size,entry.Unlocked)
+local function model(parent,entry,x,y,size,noBurst)
+    local picture=icon(parent,"Pet:"..entry.Species,x,y,size,entry.Unlocked and not noBurst)
     if not entry.Unlocked then picture.ImageColor3=Color3.new(0,0,0) end
+end
+local function stripStuds(frame)
+    local face=frame:FindFirstChild("Face")
+    if not face then return nil end
+    for _,child in face:GetChildren() do
+        if child.Name=="Stud" then child:Destroy() end
+    end
+    return face
 end
 local function label(e)
     return e.Unlocked and e.Species:gsub("(%l)(%u)","%1 %2") or "???"
@@ -121,13 +129,28 @@ function P.index(body,p,rerender,claim)
         highlight.Parent=section
         highlight.Position=UDim2.fromOffset(x-3,y-3)
         details:ClearAllChildren()
-        local info=tile(details,"Profile",0,0,172,171,"D6D8E7",3)
-        local photo=tile(info,"Photo",38,6,96,91,entry.Unlocked and colors[entry.Rarity] or "52515A",2)
-        model(photo,entry,4,0,87)
+        local info=tile(details,"Profile",0,0,172,171,"2A2B30",3)
+        local infoFace=stripStuds(info)
+        if infoFace then
+            infoFace.BackgroundColor3=Color3.new(1,1,1)
+            local grad=infoFace:FindFirstChildOfClass("UIGradient")
+            if grad then
+                grad.Rotation=90
+                grad.Color=ColorSequence.new({
+                    ColorSequenceKeypoint.new(0,Color3.fromRGB(134,134,138)),
+                    ColorSequenceKeypoint.new(0.45,Color3.fromRGB(98,99,102)),
+                    ColorSequenceKeypoint.new(0.75,Color3.fromRGB(58,59,63)),
+                    ColorSequenceKeypoint.new(1,Color3.fromRGB(36,37,40)),
+                })
+            end
+        end
+        local photo=box(info,"Photo",38,4,96,92,3)
+        model(photo,entry,2,0,92,true)
         txt(info,"Name",label(entry),3,98,166,25)
         txt(info,"Rarity",entry.Rarity,6,122,160,20,colors[entry.Rarity])
         txt(info,"Income","$"..entry.Income.."/s",8,142,156,21,"66FF54")
         local rewards=tile(details,"Rewards",0,178,172,109,"201E31",3)
+        stripStuds(rewards)
         txt(rewards,"Caption","Rewards",7,2,158,19,"FFEC73")
         icon(rewards,"cash",5,20,35)
         txt(rewards,"Coins","+"..entry.Coins,39,25,50,22)
