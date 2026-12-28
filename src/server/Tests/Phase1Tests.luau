@@ -869,6 +869,109 @@ function cases.charmsAndLuck()
     end
 end
 
+function cases.neckCharmCatalog()
+    local Catalog=require(game.ReplicatedStorage.Shared.CharmCatalog)
+    local seen,price,strength={},0,0
+    for _,item in Catalog.List do
+        -- Ids travel through the Guard, so they must be plain tokens.
+        assert(not seen[item.Id] and Guard.new():check(1,0,"BuyNeckCharm","r",item.Id)=="OK")
+        seen[item.Id]=true
+        assert(Catalog.get(item.Id)==item and item.Price>price)
+        local expected=0
+        for _,kind in item.Dice do
+            local die=Catalog.Dice[kind]
+            local sum=0
+            for face=die.Min,die.Max do sum+=face end
+            expected+=math.log(sum/(die.Max-die.Min+1))
+        end
+        -- Paying more always buys better dice.
+        assert(expected>strength,item.Id)
+        price,strength=item.Price,expected
+    end
+    assert(not Catalog.get("Nope") and not Catalog.get(nil))
+    assert(Catalog.luck({6,6,4,3,2,3,5,3})==38880)
+    assert(Catalog.weightBoost(1)==1 and Catalog.mutationBoost(1)==1)
+    assert(Catalog.weightBoost(144)==12 and math.abs(Catalog.mutationBoost(36)-2)<1e-9)
+end
+
+function cases.neckCharmShop()
+    local w,_,cmd=setup()
+    local p=w.players[1]
+    assert(#p.NeckCharms==0 and not p.NeckCharm)
+    assert(cmd(1,1,"BuyNeckCharm","LuckyAcorn")=="NO_COINS" and #p.NeckCharms==0)
+    p.Coins=260
+    assert(cmd(1,1,"BuyNeckCharm","Nope")=="BAD_REQUEST" and p.Coins==260)
+    assert(cmd(1,1,"EquipNeckCharm","PawTag")=="NO_CHARM")
+    local before=w.revision
+    assert(cmd(1,1,"BuyNeckCharm","PawTag")=="OK" and p.Coins==160 and p.NeckCharm=="PawTag")
+    -- Everyone sees the neck, nobody else sees the wallet or the collection.
+    assert(w:needsSnapshot(2,before))
+    local other=w:snapshot(2,1)
+    assert(other.Riders[1].NeckCharm=="PawTag" and not other.Riders[1].NeckCharms and #other.Player.NeckCharms==0)
+    assert(cmd(1,2,"BuyNeckCharm","PawTag")=="ALREADY_OWNED" and p.Coins==160)
+    assert(cmd(1,2,"BuyNeckCharm","LuckyAcorn")=="OK" and p.Coins==110 and w:snapshot(1,2).Player.NeckCharm=="LuckyAcorn")
+    assert(cmd(1,3,"EquipNeckCharm","LuckyAcorn")=="UNCHANGED")
+    assert(cmd(1,3,"EquipNeckCharm","PawTag")=="OK" and p.NeckCharm=="PawTag" and #p.NeckCharms==2 and p.Coins==110)
+    local g=Guard.new()
+    assert(g:check(1,0,"BuyNeckCharm","a","PawTag",0)=="BAD_REQUEST" and g:check(1,0,"BuyNeckCharm","b",7)=="BAD_REQUEST")
+    assert(g:check(1,0,"EquipNeckCharm","c",{})=="BAD_REQUEST" and g:check(1,0,"EquipNeckCharm","d","PawTag")=="OK")
+end
+
+function cases.neckCharmDice()
+    local Catalog=require(game.ReplicatedStorage.Shared.CharmCatalog)
+    local NeckCharms=require(core.Services.NeckCharms)
+    -- Every die covers exactly its own faces.
+    for _,row in {{"LuckyAcorn",1,6},{"PawTag",2,6}} do
+        local faces={}
+        for ticket=1,row[3]-row[2]+1 do
+            local throw=NeckCharms.roll({NeckCharm=row[1]},function(limit)
+                assert(limit==row[3]-row[2]+1)
+                return ticket
+            end)
+            assert(#throw.Values==1 and throw.Luck==throw.Values[1])
+            faces[throw.Values[1]]=true
+        end
+        for face=1,6 do assert((faces[face]==true)==(face>=row[2] and face<=row[3])) end
+    end
+    local lowest=NeckCharms.roll({NeckCharm="DragonSoul"},function() return 1 end)
+    assert(#lowest.Values==8 and lowest.Luck==4*4*2^6 and lowest.CharmId=="DragonSoul")
+    assert(not NeckCharms.roll({},function() error("no charm, no throw") end))
+    -- Dice widen the Gold+ tickets, Silver keeps its 30%.
+    for _,luck in {1,36,38880} do
+        local boost=Catalog.mutationBoost(luck)
+        local edge=math.round(5000*boost)+math.round(20000*boost)+math.round(100000*boost)
+        local function draw(ticket) return Pets.add({Pets={}},1,ticket,1,0,1,"PhoenixEgg",boost).Mutation end
+        assert(draw(edge)=="Gold" and draw(edge+1)=="Silver" and draw(math.round(5000*boost))=="Rainbow")
+        assert(draw(edge+300000)=="Silver" and draw(edge+300001)==nil)
+    end
+    -- Past 100% only the common end is squeezed out.
+    assert(Pets.add({Pets={}},1,1000000,1,100,1,"PhoenixEgg",5).Mutation=="Gold")
+end
+
+function cases.neckCharmHatch()
+    local Catalog=require(game.ReplicatedStorage.Shared.CharmCatalog)
+    local w,_,cmd=setup()
+    local p=w.players[1]
+    local function hatch(now)
+        p.Nest.Eggs={{Id="egg_"..now,Slot=1,Stage=1,EggType="PhoenixEgg",EggOdds=50,WeightKg=25,HatchAt=0}}
+        assert(cmd(1,now,"HatchEgg","egg_"..now)=="OK")
+        return p.Pets[#p.Pets]
+    end
+    local plain=hatch(1)
+    assert(plain.WeightKg==25 and not p.LastRoll and not plain.Mutation)
+    p.Coins=350
+    assert(cmd(1,2,"BuyNeckCharm","CloverLeaf")=="OK")
+    -- The fixture always rolls the top face: 6 x 6.
+    local lucky=hatch(3)
+    assert(p.LastRoll.PetId==lucky.Id and p.LastRoll.CharmId=="CloverLeaf" and p.LastRoll.Luck==36)
+    assert(#p.LastRoll.Values==2 and p.LastRoll.Values[1]==6)
+    assert(lucky.WeightKg==25*Catalog.weightBoost(36) and lucky.PetScale>plain.PetScale)
+    assert(lucky.IncomePerSecond>plain.IncomePerSecond and lucky.Speed==plain.Speed)
+    assert(lucky.Odds==plain.Odds and w:snapshot(1,3).Player.LastRoll==p.LastRoll)
+    -- Private to the owner.
+    assert(not w:snapshot(2,3).Riders[1].LastRoll and not w:snapshot(2,3).Player.LastRoll)
+end
+
 function cases.adminTools()
     local Admin=require(core.Services.Admin)
     local dev=2417311913
@@ -910,7 +1013,10 @@ function cases.adminTools()
     assert(run(dev,"bossrespawn","-",2)=="OK" and w.stages[2].boss.HP==1200 and w.stages[2].boss.Round==2)
     assert(run(dev,"clearpets","-",0)=="OK")
     for _,pet in p.Pets do assert(pet.OriginStage==0) end
+    p.Coins=100
+    assert(w:command(dev,"BuyNeckCharm",12,function() return V(0,0,0) end,"PawTag")=="OK" and p.NeckCharm=="PawTag")
     assert(run(dev,"reset","-",0)=="OK" and p.StagesCleared==0 and p.Luck==0 and p.Nest.Capacity==1 and #p.Nest.Eggs==0)
+    assert(#p.NeckCharms==0 and not p.NeckCharm)
     assert(run(dev,"nonsense","-",0)=="BAD_REQUEST")
 end
 

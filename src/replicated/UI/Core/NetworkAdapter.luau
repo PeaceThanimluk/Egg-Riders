@@ -1,5 +1,5 @@
 --!strict
--- Egg Riders Client NetworkAdapter — synced to ReplicatedStorage/Shared/NetworkNames v0.13.1
+-- Egg Riders Client NetworkAdapter — synced to ReplicatedStorage/Shared/NetworkNames v0.14.0
 -- Remotes live in ReplicatedStorage/Shared/Remotes (created by server at runtime).
 -- All timestamps use Workspace:GetServerTimeNow().
 -- Falls back to Mock Mode only if the server Remotes folder is unavailable.
@@ -110,6 +110,7 @@ local currentSnapshot: Snapshot = {
 	Player = {
 		PetIndex = {},
 		Charms = {},
+		NeckCharms = {},
 		UserId = localPlayer and localPlayer.UserId or 1,
 		PenId = "Pen_01",
 		Coins = 0,
@@ -222,7 +223,7 @@ function NetworkAdapter.Init()
 	end
 end
 
--- C2S Commands (strictly positional arguments per NetworkNames v0.13.1)
+-- C2S Commands (strictly positional arguments per NetworkNames v0.14.0)
 function NetworkAdapter.TrainManual(petId: string)
 	local ev=getC2SEvent("TrainManual")
 	if ev then ev:FireServer(nextRequestId(),petId) end
@@ -248,6 +249,15 @@ end
 function NetworkAdapter.EquipCharm(tier: number)
 	local ev = getC2SEvent("EquipCharm")
 	if ev then ev:FireServer(nextRequestId(), tier) end
+end
+-- Plaza Charm Shop, ids from Shared.CharmCatalog. A bought charm is put on right away.
+function NetworkAdapter.BuyNeckCharm(charmId: string)
+	local ev = getC2SEvent("BuyNeckCharm")
+	if ev then ev:FireServer(nextRequestId(), charmId) end
+end
+function NetworkAdapter.EquipNeckCharm(charmId: string)
+	local ev = getC2SEvent("EquipNeckCharm")
+	if ev then ev:FireServer(nextRequestId(), charmId) end
 end
 
 function NetworkAdapter.MountPet(petId: string)

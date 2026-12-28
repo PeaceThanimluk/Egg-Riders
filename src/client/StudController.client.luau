@@ -26,6 +26,9 @@ local zoneBanner=require(uiPanels:WaitForChild("ZoneBanner"))
 local bossPath=require(RS:WaitForChild("Shared"):WaitForChild("BossPath"))
 local adminPanel=require(uiPanels:WaitForChild("AdminPanel"))
 local attackFX=require(uiFX:WaitForChild("AttackFX"))
+local diceShow=require(uiPanels:WaitForChild("DiceShow"))
+local charmShop=require(uiWorld:WaitForChild("CharmShop"))
+local neckCharms=require(uiWorld:WaitForChild("NeckCharmVisuals"))
 local U,A=UDim2.fromOffset,Vector2.new
 local box,tile,txt,icon,button,bar=D.box,D.tile,D.text,D.icon,D.button,D.bar
 gui.ResetOnSpawn=false gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
@@ -551,9 +554,10 @@ local winScale=Instance.new("UIScale",win)
 local header=tile(win,"Header",-3,-6,592,63,"blue",5)
 local heading=txt(header,"Title","",19,6,467,43,"white",true)
 local body=box(win,"Body",0,60,586,310,3)
-local animalsWin, renderHotbar, settingsPanel
+local animalsWin, renderHotbar, settingsPanel, shopPanel
 local function close()
     settingsPanel.window.Visible=false
+    shopPanel.setVisible(false)
     modal=nil shade.Visible=false win.Visible=false if animalsWin then animalsWin.Visible=false end hud.Visible=true; if renderHotbar then renderHotbar() end
     layout()
     refresh(snap)
@@ -561,6 +565,7 @@ end
 button(header,"Close","X",529,4,53,50,"red",close)
 shade.Activated:Connect(close)
 settingsPanel=require(uiPanels:WaitForChild("SettingsPanel")).new(root,close,require(uiCore:WaitForChild("Sfx")),world)
+shopPanel=require(uiPanels:WaitForChild("CharmShopPanel")).new(root,{buy=net.BuyNeckCharm,equip=net.EquipNeckCharm,close=close})
 
 ----------------------------------------------------------------------
 -- MY ANIMALS PANEL (Image 1) & BOTTOM CARRY HOTBAR (Image 2)
@@ -831,7 +836,7 @@ local petColors={Starter="blue",Common="teal",Uncommon="green",Rare="purple",Epi
 local function setChoice(id) selected=id render() end
 local lastKey=""
 local function modalKey()
-    if modal=="Settings" then return "Settings" end
+    if modal=="Settings" or modal=="CharmShop" then return modal end
     local p=snap.Player local pet=petById(selected) or active()
     if modal=="Index" or modal=="Inventory" then return panels.key(modal,p) end
     return table.concat({modal or "",tostring(selected),#p.Pets,p.Food,p.Nest.Status,
@@ -851,7 +856,7 @@ end
 render=function()
     if not modal then return end
     lastKey=modalKey()
-    if modal=="Settings" then return end
+    if modal=="Settings" or modal=="CharmShop" then return end
     body:ClearAllChildren()
     local data=snap.Player local nest=data.Nest
     local pet=petById(selected) or active()
@@ -1029,7 +1034,7 @@ end
 open=function(name)
     if revealing then return end
     if not modal and name~="Hatch" then local pet=active() selected=pet and pet.Id end
-    modal=name shade.Visible=true; local isPets=(name=="Pets"); settingsPanel.window.Visible=name=="Settings"; win.Visible=not isPets and name~="Settings"; animalsWin.Visible=isPets; hud.Visible=false; renderHotbar()
+    modal=name shade.Visible=true; local isPets=(name=="Pets"); settingsPanel.window.Visible=name=="Settings"; shopPanel.setVisible(name=="CharmShop"); win.Visible=not isPets and name~="Settings" and name~="CharmShop"; animalsWin.Visible=isPets; hud.Visible=false; renderHotbar()
     layout()
     render()
 end
@@ -1114,6 +1119,8 @@ refresh=function(nextSnap)
     live()
     renderHotbar(newlyPickedId)
     world.Sync(snap)
+    neckCharms.sync(snap.Riders)
+    shopPanel.sync(p)
     syncAdmin(snap)
     tutorialPanel.sync(snap.Player.Tutorial)
 end
@@ -1138,11 +1145,13 @@ layout=function()
         groups[mount].Scale=math.min(.78,s)
     end
     settingsPanel.scale.Scale=math.min((w-22)/590,(h-20)/536,1.2)
+    shopPanel.scale.Scale=math.min((w-24)/680,(h-36)/430,1.5)
     winScale.Scale=math.min((w-24)/600,(h-36)/392,1.16)
     toast.Size=U(math.min(w-28,490*s),30*s)
     local toastY=top+math.ceil(16*s)
     if modal then
-        toastY=math.max(0,math.floor((h-390*winScale.Scale)*.5-32*s-5))
+        local tall=modal=="CharmShop" and shopPanel.window.Size.Y.Offset*shopPanel.scale.Scale or 390*winScale.Scale
+        toastY=math.max(0,math.floor((h-tall)*.5-32*s-5))
         win.Position=UDim2.new(.5,0,.5,toastY==0 and 6 or 0)
     end
     toast.Position=U(w*.5,toastY)
@@ -1186,8 +1195,12 @@ net.On("PetHatched",function(pet)
     pendingHatch=nil
     task.defer(function()
         settingsPanel.window.Visible=false
+        shopPanel.setVisible(false)
         modal=nil shade.Visible=false win.Visible=false if animalsWin then animalsWin.Visible=false end hud.Visible=false
         if renderHotbar then renderHotbar() end
+        -- The neck charm's dice come first. The server threw them when it hatched the egg.
+        local roll=snap.Player.LastRoll
+        if roll and roll.PetId==pet.Id then diceShow(root,roll) end
         hatchShow(root,pet,fullName(pet).."  •  "..(pet.WeightKg or 1).." kg",odds(pet.Odds))
         selected=pet.Id
         revealing=false
@@ -1221,6 +1234,7 @@ local RESULT_MESSAGES: { [string]: string } = {
 	NOT_IN_PEN = "Walk into your own pen to place this pet",
 	NOT_HOLDING = "You are not holding a pet",
 	NO_CHARM = "You do not own that charm yet",
+	ALREADY_OWNED = "You already own that charm",
 	RATE_LIMIT = "Slow down — sending actions too fast",
 	INVALID_STARTER = "Invalid starter animal",
 	ALREADY_SELECTED = "You already chose your starter animal",
@@ -1240,6 +1254,8 @@ local success={
     FeedPet="Fed pet! +25 XP, +35 HP",
     AdminCommand="Admin: done",
     EquipCharm="Charm changed",
+    BuyNeckCharm="New charm! Its dice roll every time you hatch an egg",
+    EquipNeckCharm="Charm changed",
     AttackCarrier="Egg dropped!",
     ChooseStarterPet="Welcome! Your starter companion is ready!",
 }
@@ -1258,11 +1274,23 @@ net.On("ActionResult",function(res)
         if res.Action=="StrikeDummy" and res.Code=="COOLDOWN" then return end
         if res.Action=="HatchEgg" then pendingHatch=nil end
         if res.Action=="ChooseStarterPet" then tutorialPanel.unlock() end
+        if res.Action=="BuyNeckCharm" or res.Action=="EquipNeckCharm" then shopPanel.unlock() end
         if res.Action=="TrainManual" or res.Action=="TrainPet" then world.CancelPendingFirstStrike() end
         if res.Code~="UNCHANGED" then notify(RESULT_MESSAGES[res.Code] or res.Code,true) end
         return
     end
     if success[res.Action] then notify(success[res.Action]) end
+end)
+-- Walking up to the plaza stall opens its window, walking away closes it.
+charmShop.start(function()
+    return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+end,function()
+    local p=snap.Player
+    if modal or revealing or tutorialPanel.isOpen() or p.CarriedEggId or p.Training then return false end
+    open("CharmShop")
+    return true
+end,function()
+    if modal=="CharmShop" then close() end
 end)
 gui.Enabled=true
 layout()

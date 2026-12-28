@@ -48,6 +48,7 @@ function SnapshotService.snapshot(world, id, now)
             MountSpecies = pet and pet.Species, MountHP = pet and pet.HP, MountMaxHP = pet and pet.MaxHP,
             PenSpecies = placed, PenPetIds = ids, PenDrops = drops, PenRarities = rarities, PenWeights = weights,
             HeldSpecies = held and held.Species, HeldMutation = held and held.Mutation,
+            NeckCharm = owner.NeckCharm,
             Training = owner.Training, MountMutation = pet and pet.Mutation, PenMutations = mutations,
         })
     end

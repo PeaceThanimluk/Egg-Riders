@@ -1,5 +1,5 @@
 --!strict
--- v0.13.1 | ReplicatedStorage/Shared/Remotes (created by the server)
+-- v0.14.0 | ReplicatedStorage/Shared/Remotes (created by the server)
 -- All times are seconds on Workspace:GetServerTimeNow(), distances in studs.
 -- IDs are opaque. No Player, position, amount, damage or result supplied by clients.
 -- Free Forest drops per site: MeadowEgg 52%, FrostwoodEgg 43%, DragonEgg 3%, PhoenixEgg 2%.
@@ -8,6 +8,8 @@
 -- Base inverse odds (before Luck): Odds = EggOdds * SpeciesOdds (conditional) * MutationOdds.
 -- Missing factors count as 1. None=nil 57.5%, Silver 30%, Gold 10%, Diamond 2%, Rainbow 0.5%.
 -- Luck increases Gold and above at the expense of None. Speed is unchanged.
+-- Neck charms (Shared.CharmCatalog): the worn one throws its dice at every hatch. Dice multiply into LastRoll.Luck,
+-- which raises the pet's WeightKg and the Gold+ odds. The displayed Odds stay the base ones.
 -- AdminCommand(requestId, "egg", eggType or "-", stage). "-" rolls normally. Stage 02 requires "-".
 -- OWNER REQUIREMENT: training strikes by itself every 0.75 s without clicks. Clicks only speed it up.
 -- Training.Manual always true. Play one strike per fresh Rider.BiteAt towards BiteTarget.
@@ -56,6 +58,8 @@ export type TutorialState = {
     Active: boolean, Completed: boolean, CurrentStepId: string?,
     Title: string?, Description: string?, StarterOptions: {TutorialOption}?,
 }
+-- One throw of the neck charm. Values line up with CharmCatalog.get(CharmId).Dice; PetId is the pet it was thrown for.
+export type DiceRoll = { CharmId: string, Values: {number}, Luck: number, PetId: string }
 export type PlayerData = {
     Tutorial: TutorialState?,
     PetIndex: {IndexEntry}, -- per species, remains unlocked after sale, current session
@@ -65,6 +69,8 @@ export type PlayerData = {
     Training: TrainingData?, Pets: {PetData}, MountedPetId: string?, HeldPetId: string?, CarriedEggId: string?,
     Charms: {{Rarity: string, Luck: number, Count: number, Worn: number}}, Luck: number, -- percent, from the one worn charm (Worn = 1)
     LastCharm: {Id: number, Rarity: string, Luck: number, Stage: number}?, -- newest drop, Id grows by one
+    NeckCharms: {string}, NeckCharm: string?, -- owned and worn CharmCatalog ids, current session
+    LastRoll: DiceRoll?, -- newest throw, nil until a hatch with a neck charm
     StagesCleared: number, -- bosses beaten so far, opens the gate behind each one
     BossDamage: {number}, BossDamagePercent: {number}, Nest: NestData, -- damage indexed by stage
 }
@@ -89,6 +95,7 @@ export type Rider = {
     PenWeightKg: {number}, PenScales: {number}, -- same indices as PenPetIds, including duplicates of a species
     BiteAt: number?, BiteTarget: Vector3?, PenIncome: {number}?, FaintAt: number?, -- mounted pet ran out of HP
     HeldSpecies: string?, HeldMutation: string?, PenPetIds: {string}?, PenDrops: {any}?,
+    NeckCharm: string?, -- CharmCatalog id hanging from the rider's neck
     UserId: number, PenId: string, Training: TrainingData?, MountMutation: string?, PenMutations: {string}?, MountSpecies: string?, PenSpecies: {string}, Nest: NestData,
 }
 export type Snapshot = {
@@ -115,6 +122,8 @@ local C2S = table.freeze({
     UpgradeHouse = "UpgradeHouse", -- requestId, current capacity
     UpgradeDummy = "UpgradeDummy", -- requestId, current level
     EquipCharm = "EquipCharm", -- (requestId: string, tier: number) wear one owned charm, 0 takes it off
+    BuyNeckCharm = "BuyNeckCharm", -- (requestId: string, charmId: string) CharmCatalog id; pays its Price and wears it
+    EquipNeckCharm = "EquipNeckCharm", -- (requestId: string, charmId: string) wear one owned neck charm
     HoldPet = "HoldPet",         -- (requestId: string, petId: string) lift own pet; a penned pet needs the owner in the pen
     PlaceHeld = "PlaceHeld",     -- (requestId: string, x10: number, z10: number) put the held pet down at that point of own pen
     StowPet = "StowPet",         -- (requestId: string) held pet back to the bag
@@ -127,7 +136,7 @@ local S2C = table.freeze({
     ActionResult = "ActionResult", -- (result: Result) caller only, codes in MAP_PLAN.md
 })
 local NetworkNames = {
-    Version = "0.13.1",
+    Version = "0.14.0",
     FolderName = "Remotes", -- sibling of NetworkNames
     Events = table.freeze({ ClientToServer = C2S, ServerToClient = S2C }),
     Functions = table.freeze({
