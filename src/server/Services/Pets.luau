@@ -16,38 +16,43 @@ local speciesIndex = {}
 for i, name in speciesOrder do
     speciesIndex[name] = i
 end
-local pools = PetData.Pools
-local poolOrder = PetData.PoolOrder
+
 function Pets.forestEgg(ticket)
-    assert(ticket >= 1 and ticket <= 100 and ticket%1 == 0)
-    for _, kind in PetData.ForestOrder do
-        ticket -= PetData.ForestWeights[kind]
+    local stage1 = PetData.getStage(1)
+    assert(stage1 and ticket >= 1 and ticket <= stage1.EggWeightTotal and ticket%1 == 0)
+    for _, kind in stage1.EggOrder do
+        ticket -= stage1.Eggs[kind].Weight
         if ticket <= 0 then return kind end
     end
     error("Incomplete Forest weights")
 end
 
 function Pets.eggOdds(kind)
-    local tickets = PetData.ForestWeights[kind]
-    return tickets and 100 / tickets
+    local tickets, total = PetData.getEggWeight(kind)
+    return tickets and total / tickets
 end
 
-local function poolKey(stage, kind)
-    if stage == 2 then return 2 end
-    assert(stage == 1 and (kind == nil or PetData.ForestWeights[kind]), "Unknown egg")
-    return kind or "MeadowEgg"
+local function resolvePool(stage, kind)
+    local stageCfg = PetData.getStage(stage)
+    assert(stageCfg ~= nil, "Unknown stage")
+    if stageCfg.EggMode == "Direct" then
+        return stageCfg.DirectPool, stageCfg.SpeciesWeightTotal
+    end
+    local pool = PetData.getEggConfig(stage, kind)
+    assert(pool ~= nil, "Unknown egg")
+    return pool, stageCfg.SpeciesWeightTotal
 end
 
-local function weight(key, amount, luck)
+local function weight(pool, amount, luck)
     if not luck or luck <= 0 then return amount end
-    local common = pools[key][poolOrder[key][1]]
+    local common = pool.SpeciesWeights[pool.SpeciesOrder[1]]
     return amount * (amount < common and 100 + luck or 100)
 end
 
 function Pets.ticketCount(stage, luck, kind)
-    local key = poolKey(stage, kind)
+    local pool = resolvePool(stage, kind)
     local sum = 0
-    for _, amount in pools[key] do sum += weight(key, amount, luck) end
+    for _, amount in pool.SpeciesWeights do sum += weight(pool, amount, luck) end
     return sum
 end
 
@@ -64,12 +69,12 @@ local function variant(ticket, luck)
 end
 
 local function pick(stage, ticket, luck, kind)
-    local key = poolKey(stage, kind)
+    local pool, total = resolvePool(stage, kind)
     assert(ticket >= 1 and ticket%1 == 0, "Invalid egg ticket")
-    for _, name in poolOrder[key] do
-        local amount = pools[key][name]
-        ticket -= weight(key, amount, luck)
-        if ticket <= 0 then return name, 100 / amount end
+    for _, name in pool.SpeciesOrder do
+        local amount = pool.SpeciesWeights[name]
+        ticket -= weight(pool, amount, luck)
+        if ticket <= 0 then return name, total / amount end
     end
     error("Invalid egg ticket")
 end
@@ -82,7 +87,7 @@ local function catalog()
         local s = species[speciesName]
         local reward = rewards[s.Rarity]
         entries[i] = {
-            Species = speciesName, Rarity = s.Rarity, Stage = if i == 1 then 0 elseif i <= 4 then 2 else 1,
+            Species = speciesName, Rarity = s.Rarity, Stage = PetData.getStageForSpecies(speciesName),
             Income = s.IncomePerSecond, Coins = reward.Coins, Food = reward.Food, Unlocked = false, Claimed = false,
         }
     end
@@ -116,10 +121,12 @@ function Pets.claim(player, key)
 end
 
 function Pets.add(player, roll, mutationRoll, stage, luck, weightKg, eggType)
-    eggType = roll and (stage or 1) == 1 and (eggType or "MeadowEgg") or nil
+    local resolvedStage = stage or 1
+    local stageCfg = roll and PetData.getStage(resolvedStage) or nil
+    eggType = (stageCfg and stageCfg.EggMode == "Typed") and (eggType or stageCfg.DefaultEggType) or nil
     local eggOdds = Pets.eggOdds(eggType)
-    local speciesName, speciesOdds = speciesOrder[1], nil
-    if roll then speciesName, speciesOdds = pick(stage or 1, roll, luck, eggType) end
+    local speciesName, speciesOdds = PetData.getDefaultStarterSpecies(), nil
+    if roll then speciesName, speciesOdds = pick(resolvedStage, roll, luck, eggType) end
     local mutation, odds = variant(roll and mutationRoll, luck)
     local s = species[speciesName]
     local m = PetData.Variants[mutation]
@@ -165,15 +172,15 @@ end
 local mutationTicket = PetData.MutationTicket
 function Pets.grant(player, name, mutation)
     if not species[name] then return nil end
-    for key, order in poolOrder do
-        local pool = pools[key]
+    local stageId, eggType, pool = PetData.findSpeciesSource(name)
+    if pool then
         local before = 0
-        for _, speciesName in order do
+        for _, speciesName in pool.SpeciesOrder do
             if speciesName == name then
                 return Pets.add(player, before + 1, mutationTicket[mutation] or 1000000,
-                    key == 2 and 2 or 1, 0, 1, type(key) == "string" and key or nil)
+                    stageId, 0, 1, eggType)
             end
-            before += pool[speciesName]
+            before += pool.SpeciesWeights[speciesName]
         end
     end
     return Pets.add(player)
