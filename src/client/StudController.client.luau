@@ -545,7 +545,7 @@ local bossBar=BossHealthBar.new(hud)
 groups[bossBar.group]=bossBar.scale
 local shade=box(root,"Shade",0,0,0,0,10,"TextButton")
 shade.Size=UDim2.fromScale(1,1) shade.BackgroundColor3=Color3.new() shade.BackgroundTransparency=.45 shade.Visible=false
-local win=tile(root,"Window",0,0,586,377,"navy",11)
+local win=tile(root,"index_body",0,0,586,377,"navy",11)
 win.AnchorPoint=A(.5,.5) win.Position=UDim2.fromScale(.5,.5) win.Visible=false win.Active=true
 local winScale=Instance.new("UIScale",win)
 local header=tile(win,"Header",-3,-6,592,63,"blue",5)
