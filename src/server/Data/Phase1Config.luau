@@ -8,7 +8,10 @@ return table.freeze({
     IdleEggSeconds = 90, CarrySeconds = 120, RecoverySeconds = 8,
     BonusEvery = 5, MaxBonuses = 30, PenCapacity = 4,
     Sale = table.freeze({ IncomeSeconds = 60, PerLevel = 10, PerBonus = 5 }),
-    HousePrices = {100, 450, 1500}, DummyPrices = {60, 250, 800, 2400},
+    -- Coins to leave house level 1, 2, 3. Aimed at roughly 4, 7 and 15 minutes into a session: the first
+    -- forest round, a pen full of forest pets, then a long-term goal. Coins are not saved between sessions.
+    HousePrices = {500, 5000, 25000},
+    DummyPrices = {60, 250, 800, 2400},
     DummyGains = {5, 8, 12, 18, 26},
     DevUsers = { [394135916]=true, [2417311913]=true, [888485988]=true },
     ActionBurst = 12, ActionsPerSecond = 6, QueryDelay = 0.5,

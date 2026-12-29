@@ -495,12 +495,16 @@ end
 function cases.penBoundaryAndSlots()
     local w,pos,cmd=won()
     local p=w.players[1]
-    p.Coins=2500
+    local price=Config.HousePrices
+    assert(#price==3 and price[1]<price[2] and price[2]<price[3])
+    p.Coins=price[1]-1
+    assert(cmd(1,16,"UpgradeHouse",1)=="NO_COINS" and p.Nest.Capacity==1)
+    p.Coins=price[1]+price[2]+price[3]
     local pen=w.pens[1]
     pen.Bounds=CFrame.new(pen.Position)*CFrame.Angles(0,.77,0)
     pen.Size=V(86,5,74)
-    assert(cmd(1,16,"UpgradeHouse",1)=="OK" and p.Coins==2400)
-    assert(cmd(1,16,"UpgradeHouse",1)=="UNCHANGED" and p.Coins==2400)
+    assert(cmd(1,16,"UpgradeHouse",1)=="OK" and p.Coins==price[2]+price[3])
+    assert(cmd(1,16,"UpgradeHouse",1)=="UNCHANGED" and p.Coins==price[2]+price[3])
     local first=w.stages[1].eggs[1].Id
     assert(cmd(1,16,"PickUpEgg",first)=="OK")
     assert(cmd(1,16,"TrainPet","pet_1")=="CARRYING")
@@ -520,7 +524,7 @@ function cases.penBoundaryAndSlots()
     w:advance(52)
     assert(cmd(1,52,"HatchEgg",second)=="OK" and #p.Pets==3)
     assert(cmd(1,52,"UpgradeHouse",2)=="OK" and cmd(1,52,"UpgradeHouse",3)=="OK")
-    assert(p.Nest.Capacity==4 and cmd(1,52,"UpgradeHouse",4)=="MAX_LEVEL")
+    assert(p.Nest.Capacity==4 and p.Coins==0 and cmd(1,52,"UpgradeHouse",4)=="MAX_LEVEL")
 end
 
 function cases.developerPen()
