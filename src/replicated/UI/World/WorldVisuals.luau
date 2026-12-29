@@ -25,7 +25,6 @@ local Bite = require(fxDir:WaitForChild("BiteFX"))
 local FX = require(fxDir:WaitForChild("AttackFX"))
 local Sfx = require(coreDir:WaitForChild("Sfx"))
 local House = require(script.Parent:WaitForChild("HouseVisuals"))
-local HouseSign = require(script.Parent:WaitForChild("HouseSign"))
 local Gates = require(script.Parent:WaitForChild("StageGates"))
 local DummyStyles = require(modelsDir:WaitForChild("DummyStyles"))
 local TrainRing = require(script.Parent:WaitForChild("TrainRing"))
@@ -46,7 +45,6 @@ function WorldVisuals.SetLayerVisible(key: string, visible: boolean)
 	layers.set(key, visible)
 end
 House.setup(container)
-HouseSign.setup(container, NetworkAdapter.UpgradeHouse)
 Gates.setup(container)
 TrainRing.setup(container)
 
@@ -1548,10 +1546,6 @@ function WorldVisuals.Sync(snapshot: any)
 
 	-- Keep all 7 front-yard dummies synced with per-player ownership
 	ensureAllFrontYardDummies(owner and owner.PenId, owner and owner.Nest and owner.Nest.DummyLevel)
-	local yard = owner and trainingDummies[owner.PenId]
-	if yard then
-		HouseSign.sync(owner, yard.pos, yard.outward)
-	end
 
 	local training = (session ~= nil and session.Manual == true)
 	if localTrainingActive ~= training then
