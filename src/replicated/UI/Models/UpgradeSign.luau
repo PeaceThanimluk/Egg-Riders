@@ -1,4 +1,4 @@
--- Studded navy signpost: title, a level line and a price button, the same on both sides.
+-- Studded navy signpost: title, a level line and a price button on the front side.
 -- Model and looks only. Whoever builds it connects the buttons (see World/HouseSign).
 local Sign = {}
 local V, cf = Vector3.new, CFrame.new
@@ -114,7 +114,6 @@ function Sign.build(info)
         Model = model, Board = board, Height = 2.1 + BOARD.Y,
         Sides = {
             display(board, Enum.NormalId.Front, info.Title, info.GuiParent),
-            display(board, Enum.NormalId.Back, info.Title, info.GuiParent),
         },
     }
 end
