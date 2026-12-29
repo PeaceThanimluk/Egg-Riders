@@ -1,15 +1,17 @@
 -- Static Stage 1 (Forest) pet and egg configuration. No gameplay logic.
 -- References species by name only; central statistics live in PetData/SpeciesData.luau.
--- Server rolls a Forest egg type at spawn (total 100 tickets). Each species pool totals 100 tickets.
-return table.freeze({
+local StageBuilder = require(script.Parent.Parent:WaitForChild("StageBuilder"))
+
+return StageBuilder.create({
     Stage = 1,
     Id = "Forest",
     Name = "Forest",
     EggMode = "Typed",
     DefaultEggType = "MeadowEgg",
-    EggWeightTotal = 100,
-    SpeciesWeightTotal = 100,
-    SpeciesOrder = table.freeze({
+    WeightPolicy = "Percentage",
+
+    -- Explicit PetIndex/catalog ordering for Stage 1 (independent of Egg Pool order).
+    SpeciesOrder = {
         "Puppy",
         "Cat",
         "Bunny",
@@ -20,33 +22,42 @@ return table.freeze({
         "FrostWolf",
         "BabyDragon",
         "Phoenix",
-    }),
-    EggOrder = table.freeze({
-        "MeadowEgg",
-        "FrostwoodEgg",
-        "DragonEgg",
-        "PhoenixEgg",
-    }),
-    Eggs = table.freeze({
-        MeadowEgg = table.freeze({
+    },
+
+    Eggs = {
+        {
+            Id = "MeadowEgg",
             Weight = 52,
-            SpeciesOrder = table.freeze({ "Puppy", "Bunny", "Bear", "GoldenLion" }),
-            SpeciesWeights = table.freeze({ Puppy = 55, Bunny = 28, Bear = 13, GoldenLion = 4 }),
-        }),
-        FrostwoodEgg = table.freeze({
+            Pool = {
+                { Species = "Puppy", Weight = 55 },
+                { Species = "Bunny", Weight = 28 },
+                { Species = "Bear", Weight = 13 },
+                { Species = "GoldenLion", Weight = 4 },
+            },
+        },
+        {
+            Id = "FrostwoodEgg",
             Weight = 43,
-            SpeciesOrder = table.freeze({ "Cat", "Fox", "Wolf", "FrostWolf" }),
-            SpeciesWeights = table.freeze({ Cat = 55, Fox = 28, Wolf = 13, FrostWolf = 4 }),
-        }),
-        DragonEgg = table.freeze({
+            Pool = {
+                { Species = "Cat", Weight = 55 },
+                { Species = "Fox", Weight = 28 },
+                { Species = "Wolf", Weight = 13 },
+                { Species = "FrostWolf", Weight = 4 },
+            },
+        },
+        {
+            Id = "DragonEgg",
             Weight = 3,
-            SpeciesOrder = table.freeze({ "BabyDragon" }),
-            SpeciesWeights = table.freeze({ BabyDragon = 100 }),
-        }),
-        PhoenixEgg = table.freeze({
+            Pool = {
+                { Species = "BabyDragon", Weight = 100 },
+            },
+        },
+        {
+            Id = "PhoenixEgg",
             Weight = 2,
-            SpeciesOrder = table.freeze({ "Phoenix" }),
-            SpeciesWeights = table.freeze({ Phoenix = 100 }),
-        }),
-    }),
+            Pool = {
+                { Species = "Phoenix", Weight = 100 },
+            },
+        },
+    },
 })

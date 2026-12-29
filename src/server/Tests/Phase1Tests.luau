@@ -1286,6 +1286,317 @@ function cases.modularPetDataRegistry()
     assert(not pcall(function() (SpeciesData.Species.Fennec :: any).HP = 999 end))
 end
 
+function cases.stageBuilderAndValidation()
+    local PetData = require(core.Data.PetData)
+    local SpeciesData = require(core.Data.PetData.SpeciesData)
+    local StageBuilder = require(core.Data.PetData.StageBuilder)
+    local Stage0 = require(core.Data.PetData.Stages.Stage0)
+    local Stage1 = require(core.Data.PetData.Stages.Stage1)
+    local Stage2 = require(core.Data.PetData.Stages.Stage2)
+
+    local function cloneSpeciesData(extraNames)
+        local map = {}
+        for k, v in SpeciesData.Species do map[k] = v end
+        for _, name in extraNames or {} do
+            map[name] = table.freeze({ Rarity = "Common", Speed = 30, Damage = 20, HP = 100, IncomePerSecond = 2 })
+        end
+        return table.freeze({ Species = table.freeze(map) })
+    end
+
+    local function makePool(names, total)
+        local target = total or 100
+        local base = math.floor(target / #names)
+        local rem = target - base * #names
+        local pool = {}
+        for i, name in names do
+            table.insert(pool, { Species = name, Weight = base + (i == 1 and rem or 0) })
+        end
+        return pool
+    end
+
+    -- 1-6. Typed, Direct, and No-Egg Stage generation + automatic EggOrder, SpeciesWeights, WeightTotal
+    local typedInput = {
+        Stage = 3,
+        Id = "Canyon",
+        Name = "Canyon",
+        EggMode = "Typed",
+        DefaultEggType = "AlphaEgg",
+        WeightPolicy = "Percentage",
+        SpeciesOrder = { "MockC", "MockA", "MockD", "MockB" }, -- deliberately different from Egg pool order
+        Eggs = {
+            {
+                Id = "AlphaEgg",
+                Weight = 65,
+                Pool = {
+                    { Species = "MockA", Weight = 75 },
+                    { Species = "MockB", Weight = 25 },
+                },
+            },
+            {
+                Id = "BetaEgg",
+                Weight = 35,
+                Pool = {
+                    { Species = "MockC", Weight = 40 },
+                    { Species = "MockD", Weight = 60 },
+                },
+            },
+        },
+    }
+    local mockSp4 = cloneSpeciesData({ "MockA", "MockB", "MockC", "MockD" })
+    local builtTyped = StageBuilder.create(typedInput, { speciesData = mockSp4 })
+    assert(builtTyped.Stage == 3 and builtTyped.Id == "Canyon" and builtTyped.Name == "Canyon")
+    assert(builtTyped.EggMode == "Typed" and builtTyped.DefaultEggType == "AlphaEgg")
+    assert(builtTyped.EggWeightTotal == 100 and builtTyped.SpeciesWeightTotal == 100)
+    assert(builtTyped.EggOrder[1] == "AlphaEgg" and builtTyped.EggOrder[2] == "BetaEgg" and #builtTyped.EggOrder == 2)
+    assert(builtTyped.Eggs.AlphaEgg.Weight == 65 and builtTyped.Eggs.AlphaEgg.WeightTotal == 100)
+    assert(builtTyped.Eggs.AlphaEgg.SpeciesOrder[1] == "MockA" and builtTyped.Eggs.AlphaEgg.SpeciesOrder[2] == "MockB")
+    assert(builtTyped.Eggs.AlphaEgg.SpeciesWeights.MockA == 75 and builtTyped.Eggs.AlphaEgg.SpeciesWeights.MockB == 25)
+    assert(builtTyped.Eggs.BetaEgg.Weight == 35 and builtTyped.Eggs.BetaEgg.WeightTotal == 100)
+    assert(builtTyped.Eggs.BetaEgg.SpeciesWeights.MockC == 40 and builtTyped.Eggs.BetaEgg.SpeciesWeights.MockD == 60)
+    -- 7. Explicit SpeciesOrder preserved verbatim (not derived from Egg pool sequence)
+    assert(builtTyped.SpeciesOrder[1] == "MockC" and builtTyped.SpeciesOrder[2] == "MockA" and builtTyped.SpeciesOrder[3] == "MockD" and builtTyped.SpeciesOrder[4] == "MockB")
+    -- Source input table must NOT be mutated or frozen by StageBuilder.create
+    assert(not table.isfrozen(typedInput) and not table.isfrozen(typedInput.Eggs) and not table.isfrozen(typedInput.SpeciesOrder))
+    -- 16. Generated Typed Stage is recursively deep-frozen
+    StageBuilder.assertDeepFrozen(builtTyped, "builtTyped")
+    assert(not pcall(function() (builtTyped.Eggs.AlphaEgg.SpeciesWeights :: any).MockA = 1 end))
+    assert(not pcall(function() (builtTyped.EggOrder :: any)[3] = "Extra" end))
+
+    -- Direct / Untyped Stage generation
+    local builtDirect = StageBuilder.create({
+        Stage = 4,
+        Id = "Tundra",
+        Name = "Tundra",
+        EggMode = "Direct",
+        WeightPolicy = "Percentage",
+        SpeciesOrder = { "MockA", "MockB" },
+        Pool = {
+            { Species = "MockA", Weight = 80 },
+            { Species = "MockB", Weight = 20 },
+        },
+    }, { speciesData = mockSp4 })
+    assert(builtDirect.EggMode == "Direct" and builtDirect.DefaultEggType == nil and builtDirect.EggWeightTotal == nil)
+    assert(#builtDirect.EggOrder == 0 and next(builtDirect.Eggs) == nil)
+    assert(builtDirect.SpeciesWeightTotal == 100 and builtDirect.DirectPool.WeightTotal == 100)
+    assert(builtDirect.DirectPool.SpeciesOrder[1] == "MockA" and builtDirect.DirectPool.SpeciesWeights.MockA == 80 and builtDirect.DirectPool.SpeciesWeights.MockB == 20)
+    StageBuilder.assertDeepFrozen(builtDirect, "builtDirect")
+
+    -- No-Egg Stage generation
+    local builtNone = StageBuilder.create({
+        Stage = 0,
+        Id = "Starter",
+        Name = "Starter",
+        EggMode = "None",
+        DefaultStarterSpecies = "Fennec",
+        SpeciesOrder = { "Fennec", "MockA" },
+    }, { speciesData = mockSp4 })
+    assert(builtNone.EggMode == "None" and builtNone.DefaultStarterSpecies == "Fennec" and builtNone.DirectPool == nil)
+    assert(#builtNone.EggOrder == 0 and next(builtNone.Eggs) == nil and builtNone.EggWeightTotal == nil and builtNone.SpeciesWeightTotal == nil)
+    StageBuilder.assertDeepFrozen(builtNone, "builtNone")
+
+    -- Omitted SpeciesOrder must be rejected
+    local okNoOrder = pcall(StageBuilder.create, {
+        Stage = 3, Id = "Bad", Name = "Bad", EggMode = "Direct",
+        Pool = { { Species = "MockA", Weight = 100 } },
+    }, { speciesData = mockSp4 })
+    assert(not okNoOrder, "Omitted SpeciesOrder must be rejected")
+
+    -- 8. Duplicate Egg ID rejected
+    local okDupEgg = pcall(StageBuilder.create, {
+        Stage = 3, Id = "DupEgg", Name = "DupEgg", EggMode = "Typed", WeightPolicy = "Percentage",
+        SpeciesOrder = { "MockA", "MockB" },
+        Eggs = {
+            { Id = "SameEgg", Weight = 50, Pool = { { Species = "MockA", Weight = 100 } } },
+            { Id = "SameEgg", Weight = 50, Pool = { { Species = "MockB", Weight = 100 } } },
+        },
+    }, { speciesData = mockSp4 })
+    assert(not okDupEgg, "Duplicate Egg ID must be rejected")
+
+    -- 9. Duplicate Species rejected (in SpeciesOrder, in Pool, and across Stages)
+    local okDupOrder = pcall(StageBuilder.create, {
+        Stage = 3, Id = "DupSp", Name = "DupSp", EggMode = "Direct",
+        SpeciesOrder = { "MockA", "MockA" },
+        Pool = { { Species = "MockA", Weight = 100 } },
+    }, { speciesData = mockSp4 })
+    assert(not okDupOrder, "Duplicate SpeciesOrder entry must be rejected")
+
+    local okDupPool = pcall(StageBuilder.create, {
+        Stage = 3, Id = "DupPool", Name = "DupPool", EggMode = "Direct",
+        SpeciesOrder = { "MockA", "MockB" },
+        Pool = { { Species = "MockA", Weight = 50 }, { Species = "MockA", Weight = 50 } },
+    }, { speciesData = mockSp4 })
+    assert(not okDupPool, "Duplicate species in Pool must be rejected")
+
+    local crossStageDup = StageBuilder.create({
+        Stage = 3, Id = "CrossDup", Name = "CrossDup", EggMode = "Direct",
+        SpeciesOrder = { "Puppy" },
+        Pool = { { Species = "Puppy", Weight = 100 } },
+    }, { speciesData = SpeciesData })
+    local okCrossStageDup = pcall(
+        PetData.validateRegistry,
+        SpeciesData,
+        table.freeze({ [0] = Stage0, [1] = Stage1, [2] = Stage2, [3] = crossStageDup }),
+        table.freeze({ 0, 1, 2, 3 }),
+        table.freeze({ 0, 2, 1, 3 })
+    )
+    assert(not okCrossStageDup, "Species assigned to multiple Stages must be rejected by validateRegistry")
+
+    -- 10. Unknown Species rejected (in SpeciesOrder and in Pool)
+    local okUnknownOrder = pcall(StageBuilder.create, {
+        Stage = 3, Id = "Unk", Name = "Unk", EggMode = "Direct",
+        SpeciesOrder = { "GhostPet" },
+        Pool = { { Species = "GhostPet", Weight = 100 } },
+    }, { speciesData = SpeciesData })
+    assert(not okUnknownOrder, "Unknown species in SpeciesOrder must be rejected")
+
+    local okUnknownPool = pcall(StageBuilder.create, {
+        Stage = 3, Id = "UnkPool", Name = "UnkPool", EggMode = "Direct",
+        SpeciesOrder = { "MockA" },
+        Pool = { { Species = "MockA", Weight = 50 }, { Species = "GhostPet", Weight = 50 } },
+    }, { speciesData = mockSp4 })
+    assert(not okUnknownPool, "Unknown species in Pool must be rejected")
+
+    -- 11. Cross-Stage Species rejected (Pool referencing a valid SpeciesData species owned by another Stage)
+    local okCrossPool = pcall(StageBuilder.create, {
+        Stage = 3, Id = "CrossPool", Name = "CrossPool", EggMode = "Typed",
+        SpeciesOrder = { "MockA" },
+        Eggs = {
+            {
+                Id = "BadEgg",
+                Weight = 100,
+                Pool = {
+                    { Species = "MockA", Weight = 50 },
+                    { Species = "SunFox", Weight = 50 }, -- SunFox belongs to Stage 2, not Stage 3
+                },
+            },
+        },
+    }, { speciesData = mockSp4 })
+    assert(not okCrossPool, "Cross-Stage species in Egg Pool must be rejected")
+
+    -- 12. Invalid weights rejected (negative, zero, decimal, NaN, +inf, -inf, non-number)
+    for _, badWeight in { -5, 0, 12.5, 0 / 0, math.huge, -math.huge, "50" :: any } do
+        local okBadPoolW = pcall(StageBuilder.create, {
+            Stage = 3, Id = "BadW", Name = "BadW", EggMode = "Direct", WeightPolicy = "Ticket",
+            SpeciesOrder = { "MockA" },
+            Pool = { { Species = "MockA", Weight = badWeight } },
+        }, { speciesData = mockSp4 })
+        assert(not okBadPoolW, "Invalid pool weight must be rejected: " .. tostring(badWeight))
+
+        local okBadEggW = pcall(StageBuilder.create, {
+            Stage = 3, Id = "BadEW", Name = "BadEW", EggMode = "Typed", WeightPolicy = "Ticket",
+            SpeciesOrder = { "MockA" },
+            Eggs = { { Id = "E1", Weight = badWeight, Pool = { { Species = "MockA", Weight = 10 } } } },
+        }, { speciesData = mockSp4 })
+        assert(not okBadEggW, "Invalid egg weight must be rejected: " .. tostring(badWeight))
+    end
+
+    -- 13. Incorrect percentage total rejected when Percentage policy is enabled
+    local okBadPctEggs, errBadPctEggs = pcall(StageBuilder.create, {
+        Stage = 3, Id = "BadPctE", Name = "BadPctE", EggMode = "Typed", WeightPolicy = "Percentage",
+        SpeciesOrder = { "MockA", "MockB" },
+        Eggs = {
+            { Id = "E1", Weight = 60, Pool = { { Species = "MockA", Weight = 100 } } },
+            { Id = "E2", Weight = 30, Pool = { { Species = "MockB", Weight = 100 } } },
+        },
+    }, { speciesData = mockSp4 })
+    assert(not okBadPctEggs and string.find(tostring(errBadPctEggs), "expected 100, got 90") ~= nil, "Bad percentage egg total must be rejected")
+
+    local okBadPctPool, errBadPctPool = pcall(StageBuilder.create, {
+        Stage = 3, Id = "BadPctP", Name = "BadPctP", EggMode = "Direct", WeightPolicy = "Percentage",
+        SpeciesOrder = { "MockA", "MockB" },
+        Pool = { { Species = "MockA", Weight = 50 }, { Species = "MockB", Weight = 30 } },
+    }, { speciesData = mockSp4 })
+    assert(not okBadPctPool and string.find(tostring(errBadPctPool), "expected 100, got 80") ~= nil, "Bad percentage pool total must be rejected")
+
+    -- 14. Arbitrary positive ticket totals accepted when Ticket policy is enabled
+    local builtTicketUniform = StageBuilder.create({
+        Stage = 3, Id = "TicketUniform", Name = "TicketUniform", EggMode = "Direct", WeightPolicy = "Ticket",
+        SpeciesOrder = { "MockA", "MockB" },
+        Pool = { { Species = "MockA", Weight = 75 }, { Species = "MockB", Weight = 175 } },
+    }, { speciesData = mockSp4 })
+    assert(builtTicketUniform.DirectPool.WeightTotal == 250 and builtTicketUniform.SpeciesWeightTotal == 250)
+
+    local builtTicketTyped = StageBuilder.create({
+        Stage = 3, Id = "TicketTyped", Name = "TicketTyped", EggMode = "Typed", WeightPolicy = "Ticket",
+        DefaultEggType = "CommonCrate",
+        SpeciesOrder = { "MockA", "MockB", "MockC", "MockD" },
+        Eggs = {
+            { Id = "CommonCrate", Weight = 70, Pool = { { Species = "MockA", Weight = 3 }, { Species = "MockB", Weight = 7 } } },
+            { Id = "RareCrate", Weight = 180, Pool = { { Species = "MockC", Weight = 12 }, { Species = "MockD", Weight = 38 } } },
+        },
+    }, { speciesData = mockSp4 })
+    assert(builtTicketTyped.EggWeightTotal == 250)
+    assert(builtTicketTyped.Eggs.CommonCrate.WeightTotal == 10 and builtTicketTyped.Eggs.RareCrate.WeightTotal == 50)
+    assert(builtTicketTyped.SpeciesWeightTotal == nil) -- non-uniform per-egg totals
+
+    -- 15. Maximum Species-per-Stage validation (6 default, temporary 10 for Stage 1)
+    assert(PetData.MAX_SPECIES_PER_STAGE == 6 and StageBuilder.MAX_SPECIES_PER_STAGE == 6)
+    assert(PetData.getMaxSpeciesForStage(0) == 6 and PetData.getMaxSpeciesForStage(1) == 10 and PetData.getMaxSpeciesForStage(2) == 6 and PetData.getMaxSpeciesForStage(3) == 6)
+
+    -- Stage 0 accepts 6, rejects 7
+    local s0SixNames = { "Fennec", "S0A", "S0B", "S0C", "S0D", "S0E" }
+    local okS0Six = pcall(StageBuilder.create, {
+        Stage = 0, Id = "Starter", Name = "Starter", EggMode = "None", DefaultStarterSpecies = "Fennec", SpeciesOrder = s0SixNames,
+    }, { speciesData = cloneSpeciesData({ "S0A", "S0B", "S0C", "S0D", "S0E" }) })
+    assert(okS0Six, "Stage 0 should accept 6 species")
+
+    local s0SevenNames = { "Fennec", "S0A", "S0B", "S0C", "S0D", "S0E", "S0F" }
+    local okS0Seven, errS0Seven = pcall(StageBuilder.create, {
+        Stage = 0, Id = "Starter", Name = "Starter", EggMode = "None", DefaultStarterSpecies = "Fennec", SpeciesOrder = s0SevenNames,
+    }, { speciesData = cloneSpeciesData({ "S0A", "S0B", "S0C", "S0D", "S0E", "S0F" }) })
+    assert(not okS0Seven and string.find(tostring(errS0Seven), "Stage 0 %(Starter%).*got 7, max 6") ~= nil)
+
+    -- Stage 1 accepts 10 (live Stage1), rejects 11
+    assert(#Stage1.SpeciesOrder == 10)
+    local s1ElevenNames = { "Puppy", "Cat", "Bunny", "Fox", "Wolf", "Bear", "GoldenLion", "FrostWolf", "BabyDragon", "Phoenix", "ExtraF" }
+    local okS1Eleven, errS1Eleven = pcall(StageBuilder.create, {
+        Stage = 1, Id = "Forest", Name = "Forest", EggMode = "Typed", DefaultEggType = "MeadowEgg",
+        SpeciesOrder = s1ElevenNames,
+        Eggs = {
+            { Id = "MeadowEgg", Weight = 100, Pool = makePool(s1ElevenNames, 100) },
+        },
+    }, { speciesData = cloneSpeciesData({ "ExtraF" }) })
+    assert(not okS1Eleven and string.find(tostring(errS1Eleven), "Stage 1 %(Forest%).*got 11, max 10") ~= nil)
+
+    -- Stage 2 accepts 6, rejects 7
+    local s2SixNames = { "SunFox", "DawnStag", "FrostFang", "IceA", "IceB", "IceC" }
+    local okS2Six = pcall(StageBuilder.create, {
+        Stage = 2, Id = "Stage02", Name = "Stage 02", EggMode = "Direct",
+        SpeciesOrder = s2SixNames, Pool = makePool(s2SixNames, 100),
+    }, { speciesData = cloneSpeciesData({ "IceA", "IceB", "IceC" }) })
+    assert(okS2Six, "Stage 2 should accept 6 species")
+
+    local s2SevenNames = { "SunFox", "DawnStag", "FrostFang", "IceA", "IceB", "IceC", "IceD" }
+    local okS2Seven, errS2Seven = pcall(StageBuilder.create, {
+        Stage = 2, Id = "Stage02", Name = "Stage 02", EggMode = "Direct",
+        SpeciesOrder = s2SevenNames, Pool = makePool(s2SevenNames, 100),
+    }, { speciesData = cloneSpeciesData({ "IceA", "IceB", "IceC", "IceD" }) })
+    assert(not okS2Seven and string.find(tostring(errS2Seven), "Stage 2 %(Stage 02%).*got 7, max 6") ~= nil)
+
+    -- Future Stage 3 accepts 6, rejects 7
+    local s3SixNames = { "F1", "F2", "F3", "F4", "F5", "F6" }
+    local okS3Six = pcall(StageBuilder.create, {
+        Stage = 3, Id = "Stage03", Name = "Stage 03", EggMode = "Direct",
+        SpeciesOrder = s3SixNames, Pool = makePool(s3SixNames, 100),
+    }, { speciesData = cloneSpeciesData(s3SixNames) })
+    assert(okS3Six, "Future Stage 3 should accept 6 species")
+
+    local s3SevenNames = { "F1", "F2", "F3", "F4", "F5", "F6", "F7" }
+    local okS3Seven, errS3Seven = pcall(StageBuilder.create, {
+        Stage = 3, Id = "Stage03", Name = "Stage 03", EggMode = "Direct",
+        SpeciesOrder = s3SevenNames, Pool = makePool(s3SevenNames, 100),
+    }, { speciesData = cloneSpeciesData(s3SevenNames) })
+    assert(not okS3Seven and string.find(tostring(errS3Seven), "Stage 3 %(Stage 03%).*got 7, max 6") ~= nil)
+
+    -- 17. Existing live Stages & PetIndex ordering preserved identically
+    local liveOk, liveRes = pcall(PetData.validateRegistry, SpeciesData, PetData.Stages, PetData.StageOrder, PetData.CatalogStageOrder)
+    assert(liveOk and #liveRes.SpeciesOrder == 14)
+    assert(liveRes.SpeciesOrder[1] == "Fennec" and liveRes.SpeciesOrder[2] == "SunFox" and liveRes.SpeciesOrder[5] == "Puppy" and liveRes.SpeciesOrder[14] == "Phoenix")
+    assert(Stage0.EggMode == "None" and Stage1.EggMode == "Typed" and Stage2.EggMode == "Direct")
+    assert(Stage1.Eggs.MeadowEgg.WeightTotal == 100 and Stage1.Eggs.FrostwoodEgg.WeightTotal == 100 and Stage1.Eggs.DragonEgg.WeightTotal == 100 and Stage1.Eggs.PhoenixEgg.WeightTotal == 100)
+    assert(Stage2.DirectPool.WeightTotal == 100)
+end
+
 return function()
     local passed, failures = 0, {}
     for name, test in cases do

@@ -1,14 +1,15 @@
 -- Static Stage 0 (Starter) pet configuration. No gameplay logic.
 -- References species by name only; central statistics live in PetData/SpeciesData.luau.
-return table.freeze({
+local StageBuilder = require(script.Parent.Parent:WaitForChild("StageBuilder"))
+
+return StageBuilder.create({
     Stage = 0,
     Id = "Starter",
     Name = "Starter",
     EggMode = "None",
     DefaultStarterSpecies = "Fennec",
-    SpeciesOrder = table.freeze({
+
+    SpeciesOrder = {
         "Fennec",
-    }),
-    EggOrder = table.freeze({}),
-    Eggs = table.freeze({}),
+    },
 })
