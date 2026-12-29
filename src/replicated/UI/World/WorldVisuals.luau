@@ -29,6 +29,7 @@ local Gates = require(script.Parent:WaitForChild("StageGates"))
 local DummyStyles = require(modelsDir:WaitForChild("DummyStyles"))
 local TrainRing = require(script.Parent:WaitForChild("TrainRing"))
 local PlaceGuide = require(script.Parent:WaitForChild("PlaceGuide"))
+local DummySign = require(script.Parent:WaitForChild("DummySign"))
 local CharmDrop = require(fxDir:WaitForChild("CharmDrop"))
 local BossPath = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BossPath"))
 local WorldVisuals = {}
@@ -47,6 +48,7 @@ end
 House.setup(container)
 Gates.setup(container)
 TrainRing.setup(container)
+DummySign.setup(container, NetworkAdapter.UpgradeDummy)
 
 local function makeBillboard(adornee: BasePart, offset: Vector3, text: string, color: Color3): (BillboardGui, TextLabel)
 	local bb = Instance.new("BillboardGui")
@@ -1626,6 +1628,10 @@ function WorldVisuals.Sync(snapshot: any)
 		end
 	end
 	Gates.sync(owner and owner.StagesCleared or 0, #snapshot.Bosses, synced)
+	local ownDummy = trainingDummies[owner.PenId]
+	if ownDummy then
+		DummySign.sync(owner, ownDummy.pos, ownDummy.outward)
+	end
 
 	-- Own pet took a blow: number, red pulse, shake.
 	local mounted = nil
