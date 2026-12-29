@@ -6,17 +6,27 @@ local RunService = game:GetService("RunService")
 local ui = script.Parent.Parent
 local Models = require(ui:WaitForChild("Models"):WaitForChild("CharmModels"))
 local FX = require(ui:WaitForChild("FX"):WaitForChild("AttackFX"))
+local CharmFX = require(ui:WaitForChild("FX"):WaitForChild("CharmFX"))
 local Sfx = require(ui:WaitForChild("Core"):WaitForChild("Sfx"))
 local Catalog = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("CharmCatalog"))
 local Necks = {}
 local V, cf, rot = Vector3.new, CFrame.new, CFrame.Angles
 
-local SIZE = .5 -- against the pendant on the shop shelf
+local SIZE = .54 -- against the pendant on the shop shelf
 local NEAR = 140 -- pendants further from the camera than this stay still
-local SPARKLES = { Epic = 3, Legendary = 5, Mythic = 9 } -- per second
+local FANFARE = { Epic = true, Legendary = true, Mythic = true } -- these ring when they are put on
+local METAL = { Rare = true, Epic = true, Legendary = true, Mythic = true } -- a chain with beads instead of a leather cord
 
-local worn = {} -- [UserId] = { id, fresh, tryAt, torso, weld, rest, x, z, wx, wz, velocity }
+local worn = {} -- [UserId] = { id, fresh, tryAt, torso, weld, rest, x, z, wx, wz, velocity, fx }
 local synced = false
+
+local function piece(shape, name, size, at, color)
+    local p = Instance.new("Part")
+    p.Name, p.Shape, p.Size, p.CFrame = name, shape, size, at
+    p.Color, p.Material = Color3.fromHex(color), Enum.Material.SmoothPlastic
+    p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+    return p
+end
 
 -- Welds a part where it is.
 local function hang(to, part)
@@ -33,10 +43,12 @@ local function attach(n, character)
     if not item or not torso or not torso:IsA("BasePart") then return end
     local tone = Models.Rarity[item.Rarity]
     local half = torso.Size / 2
-    local rest = cf(0, half.Y * .34, -half.Z - .13)
     local model = Models.build(n.id)
     model.Name = "NeckCharm"
     model:ScaleTo(SIZE)
+    -- Round charms hang further out, so they are not half inside the chest.
+    local depth = math.min(model:GetExtentsSize().Z / 2, .45)
+    local rest = cf(0, half.Y * .34, -half.Z - .02 - depth * .8)
     model:PivotTo(torso.CFrame * rest)
     local bail = model.PrimaryPart
     for _, p in model:GetChildren() do
@@ -48,30 +60,36 @@ local function attach(n, character)
         V(-x * .7, half.Y + .02, half.Z * .5), V(-x, half.Y + .04, -half.Z * .35), V(-x * .84, half.Y - .16, -half.Z - .05), rest.Position,
         V(x * .84, half.Y - .16, -half.Z - .05), V(x, half.Y + .04, -half.Z * .35), V(x * .7, half.Y + .02, half.Z * .5),
     }
+    local metal = METAL[item.Rarity]
     for i, from in loop do
         local to = loop[i % #loop + 1]
-        local cord = Instance.new("Part")
-        cord.Name, cord.Size = "Cord", V(.1, .1, (to - from).Magnitude + .05)
-        cord.Color, cord.Material = Color3.fromHex(tone.cord), Enum.Material.SmoothPlastic
-        cord.CanCollide, cord.CanQuery, cord.CanTouch, cord.CastShadow = false, false, false, false
-        cord.CFrame = torso.CFrame * CFrame.lookAt((from + to) / 2, to)
+        local cord = piece(Enum.PartType.Cylinder, "Cord", V((to - from).Magnitude, .1, .1),
+            torso.CFrame * CFrame.lookAt((from + to) / 2, to) * rot(0, math.pi / 2, 0), tone.cord)
+        cord.Reflectance = metal and .2 or 0
         hang(torso, cord)
         cord.Parent = model
+        -- A ball in every bend keeps the cord round there; metal ones carry beads down the chest too.
+        local beads = { { from, metal and .17 or .1, tone.cord } }
+        if metal and (i == 3 or i == 4) then
+            table.insert(beads, { from:Lerp(to, .36), .19, tone.accent })
+            table.insert(beads, { from:Lerp(to, .68), .19, tone.accent })
+        end
+        for _, bead in beads do
+            local p = piece(Enum.PartType.Ball, "Bead", Vector3.one * bead[2], torso.CFrame * cf(bead[1]), bead[3])
+            hang(torso, p)
+            p.Parent = model
+        end
     end
-    if SPARKLES[item.Rarity] then
-        local spark = Instance.new("ParticleEmitter")
-        spark.Texture, spark.Color = "rbxasset://textures/particles/sparkles_main.dds", ColorSequence.new(Color3.new(1, 1, 1), Color3.fromHex(tone.accent))
-        spark.Size, spark.Lifetime = NumberSequence.new(.22, 0), NumberRange.new(.4, .8)
-        spark.Rate, spark.Speed, spark.SpreadAngle, spark.LightEmission = SPARKLES[item.Rarity], NumberRange.new(.6, 1.6), Vector2.new(180, 180), 1
-        spark.Parent = bail
-    end
+    n.fx = CharmFX.attach(model, bail, torso, item, hang)
     n.torso, n.rest, n.weld = torso, rest, hang(torso, bail)
     n.x, n.z, n.wx, n.wz, n.velocity = 0, 0, 0, 0, Vector3.zero
     model.Parent = character
     if n.fresh then
         n.fresh = false
         FX.poof((torso.CFrame * rest).Position, Color3.fromHex(tone.accent))
+        n.fx.burst()
         Sfx.at(torso.Position, "pop", 1.35, .45)
+        if FANFARE[item.Rarity] then Sfx.chime(torso.Position, .28, 1.1) end
     end
 end
 
@@ -102,7 +120,8 @@ end
 RunService.Heartbeat:Connect(function(dt)
     dt = math.min(dt, 1 / 30)
     local camera = workspace.CurrentCamera
-    local beat = os.clock() * 9
+    local now = os.clock()
+    local beat = now * 9
     for userId, n in worn do
         if not n.weld or not n.weld.Parent or not n.torso:IsDescendantOf(workspace) then
             -- No character yet, a new one after a respawn, or one that streamed out.
@@ -112,6 +131,7 @@ RunService.Heartbeat:Connect(function(dt)
                 if who and who.Character and who.Character:IsDescendantOf(workspace) then attach(n, who.Character) end
             end
         elseif camera and (camera.CFrame.Position - n.torso.Position).Magnitude < NEAR then
+            n.fx.step(now, (camera.CFrame.Position - n.torso.Position).Magnitude < 2.6)
             -- Two damped springs: out from the chest, and side to side. The pendant lags behind the body.
             local v = n.torso.CFrame:VectorToObjectSpace(n.torso.AssemblyLinearVelocity)
             local push = v - n.velocity
