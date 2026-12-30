@@ -1,11 +1,12 @@
--- Studded navy signpost: title, a level line and a price button on the front side.
+-- Studded navy signpost: title, a level line and a price button on the front. The back is plain.
 -- Model and looks only. Whoever builds it connects the buttons (see World/HouseSign).
 local Sign = {}
 local V, cf = Vector3.new, CFrame.new
 local U = UDim2.fromScale
 local INK, WHITE = Color3.new(0, 0, 0), Color3.new(1, 1, 1)
 local NAVY, NAVY_POST = Color3.fromHex("16264A"), Color3.fromHex("13213F")
-local BOARD = V(6.6, 3.9, .9)
+local SCALE = .7 -- size of the whole sign; the text shrinks with it
+local BOARD, POST = V(6.6, 3.9, .9) * SCALE, V(1.6, 2.1, 1) * SCALE
 local function fade(top, bottom) return ColorSequence.new(Color3.fromHex(top), Color3.fromHex(bottom)) end
 local BUTTON = {
     Ready = fade("8CF58C", "1FD91F"), -- enough coins
@@ -78,7 +79,7 @@ local function display(board, face, title, guiParent)
     local gui = Instance.new("SurfaceGui")
     gui.Name, gui.Adornee, gui.Face = board.Parent.Name .. face.Name, board, face
     gui.LightInfluence, gui.ResetOnSpawn = 0, false
-    gui.SizingMode, gui.PixelsPerStud = Enum.SurfaceGuiSizingMode.PixelsPerStud, 80
+    gui.SizingMode, gui.PixelsPerStud = Enum.SurfaceGuiSizingMode.PixelsPerStud, 80 / SCALE
     gui.MaxDistance, gui.ZIndexBehavior = 120, Enum.ZIndexBehavior.Sibling
     text(gui, "Title", title, U(.5, .18), U(.86, .25), WHITE, 7)
     local level = text(gui, "Level", "", U(.5, .435), U(.8, .17), Color3.fromHex("5CF65A"), 6)
@@ -106,15 +107,13 @@ end
 function Sign.build(info)
     local model = Instance.new("Model")
     model.Name = info.Name
-    local board = block(model, "Board", BOARD, cf(0, 2.1 + BOARD.Y / 2, 0), NAVY)
-    block(model, "Post", V(1.6, 2.1, 1), cf(0, 1.05, 0), NAVY_POST)
+    local board = block(model, "Board", BOARD, cf(0, POST.Y + BOARD.Y / 2, 0), NAVY)
+    block(model, "Post", POST, cf(0, POST.Y / 2, 0), NAVY_POST)
     -- No PrimaryPart: it would move the pivot to the middle of the board and sink the sign.
     model.WorldPivot = CFrame.identity
     return {
-        Model = model, Board = board, Height = 2.1 + BOARD.Y,
-        Sides = {
-            display(board, Enum.NormalId.Front, info.Title, info.GuiParent),
-        },
+        Model = model, Board = board,
+        Sides = { display(board, Enum.NormalId.Front, info.Title, info.GuiParent) },
     }
 end
 

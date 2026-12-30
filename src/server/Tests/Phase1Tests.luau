@@ -478,18 +478,24 @@ function cases.upgradeDummy()
     local w,pos,cmd=setup()
     local p=w.players[1]
     assert(cmd(1,0,"UpgradeHouse",1)=="NO_COINS")
-    p.Coins=10000
+    local price=Config.DummyPrices
+    assert(#price==#Config.DummyGains-1)
+    for i=2,#price do assert(price[i]>price[i-1]) end
+    p.Coins=price[1]-1
+    assert(cmd(1,0,"UpgradeDummy",1)=="NO_COINS" and p.Nest.DummyLevel==1)
+    p.Coins=price[1]+price[2]+price[3]+price[4]
+    local left=p.Coins-price[1]
     pos[1]=p.Nest.DummyPosition
     assert(cmd(1,0,"TrainPet","pet_1")=="OK")
-    assert(cmd(1,0,"UpgradeDummy",1)=="OK" and p.Coins==9940)
-    assert(cmd(1,0,"UpgradeDummy",1)=="UNCHANGED" and p.Coins==9940)
+    assert(cmd(1,0,"UpgradeDummy",1)=="OK" and p.Coins==left)
+    assert(cmd(1,0,"UpgradeDummy",1)=="UNCHANGED" and p.Coins==left)
     pos[1]=p.Training.Spot
     assert(cmd(1,.9,"StrikeDummy")=="OK")
     assert(p.Pets[1].XP==8)
     assert(cmd(1,10.25,"StrikeDummy")=="OK")
     assert(p.Pets[1].XP==16)
     for i=2,4 do assert(cmd(1,31,"UpgradeDummy",i)=="OK") end
-    assert(p.DummyGain==26 and not p.NextGain and cmd(1,32,"UpgradeDummy",5)=="MAX_LEVEL")
+    assert(p.Coins==0 and p.DummyGain==26 and not p.NextGain and cmd(1,32,"UpgradeDummy",5)=="MAX_LEVEL")
 end
 
 function cases.penBoundaryAndSlots()
