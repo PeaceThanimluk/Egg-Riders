@@ -57,12 +57,15 @@ function Pets.ticketCount(stage, luck, kind)
 end
 
 -- Only the None share funds Luck bonuses. Silver stays at 30% even at maximum Luck.
-local function variant(ticket, luck)
+-- boost: the neck charm's dice, on top of Luck. Rarest first, so an extreme throw runs out of None
+-- and then eats into Silver, never into the rare end.
+local function variant(ticket, luck, boost)
     if not ticket then return nil end
     local bonus = math.clamp(luck or 0, 0, 100)
     for _, name in PetData.VariantOrder do
         local row = PetData.Variants[name]
-        ticket -= row.Tickets + (name == "Silver" and 0 or math.round(row.Tickets * bonus / 100))
+        ticket -= name == "Silver" and row.Tickets
+            or math.round((row.Tickets + math.round(row.Tickets * bonus / 100)) * (boost or 1))
         if ticket <= 0 then return name, 1000000 / row.Tickets end
     end
     return nil
@@ -120,14 +123,14 @@ function Pets.claim(player, key)
     return "OK",coins,food
 end
 
-function Pets.add(player, roll, mutationRoll, stage, luck, weightKg, eggType)
+function Pets.add(player, roll, mutationRoll, stage, luck, weightKg, eggType, mutationBoost)
     local resolvedStage = stage or 1
     local stageCfg = roll and PetData.getStage(resolvedStage) or nil
     eggType = (stageCfg and stageCfg.EggMode == "Typed") and (eggType or stageCfg.DefaultEggType) or nil
     local eggOdds = Pets.eggOdds(eggType)
     local speciesName, speciesOdds = PetData.getDefaultStarterSpecies(), nil
     if roll then speciesName, speciesOdds = pick(resolvedStage, roll, luck, eggType) end
-    local mutation, odds = variant(roll and mutationRoll, luck)
+    local mutation, odds = variant(roll and mutationRoll, luck, mutationBoost)
     local s = species[speciesName]
     local m = PetData.Variants[mutation]
     local hp = math.round(s.HP * (m and m.HP or 1))

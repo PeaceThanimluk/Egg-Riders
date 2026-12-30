@@ -3,8 +3,10 @@
 local Config = require(script.Parent.Parent.Parent.Data.Phase1Config)
 local BossData = require(script.Parent.Parent.Parent.Data.BossData)
 local Pets = require(script.Parent.Parent.Pets)
+local NeckCharms = require(script.Parent.Parent.NeckCharms)
 
 local EggWeight = require(game:GetService("ReplicatedStorage").Shared.EggWeight)
+local Catalog = require(game:GetService("ReplicatedStorage").Shared.CharmCatalog)
 local EggService = {}
 
 local function near(a, b, radius)
@@ -193,8 +195,16 @@ function EggService.hatchEgg(world, p, now, eggId)
     for index, item in nest.Eggs do
         if item.Id == eggId then
             if now < item.HatchAt then return "INCUBATING" end
+            -- The neck charm's dice are thrown first. Without a charm nothing below changes.
+            local throw = NeckCharms.roll(p, world.roll)
+            local kg = throw and math.round(item.WeightKg * Catalog.weightBoost(throw.Luck)) or item.WeightKg
             local tickets = Pets.ticketCount(item.Stage, p.Luck, item.EggType)
-            Pets.add(p, world.roll(tickets), world.roll(1000000), item.Stage, p.Luck, item.WeightKg, item.EggType)
+            local pet = Pets.add(p, world.roll(tickets), world.roll(1000000), item.Stage, p.Luck, kg, item.EggType,
+                throw and Catalog.mutationBoost(throw.Luck))
+            if throw then
+                throw.PetId = pet.Id
+                p.LastRoll = throw
+            end
             table.remove(nest.Eggs, index)
             EggService.updateNest(nest)
             world:markChanged()

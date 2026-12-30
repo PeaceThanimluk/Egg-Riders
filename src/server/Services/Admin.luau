@@ -4,6 +4,7 @@
 local Config = require(script.Parent.Parent.Data.Phase1Config)
 local Pets = require(script.Parent.Pets)
 local Charms = require(script.Parent.Charms)
+local NeckCharms = require(script.Parent.NeckCharms)
 local Admin = {}
 local MAX_COINS, MAX_FOOD, MAX_PETS = 1e12, 1e6, 80
 local MUTATIONS = { "Silver", "Gold", "Diamond", "Rainbow" }
@@ -82,7 +83,10 @@ function commands.charm(ctx, _, n)
     Charms.give(ctx.p, n, 1)
 end
 -- LastCharm stays: its Id only ever grows, so the next drop still counts as new on the client.
-function commands.clearcharms(ctx) Charms.setup(ctx.p) end
+function commands.clearcharms(ctx)
+    Charms.setup(ctx.p)
+    NeckCharms.setup(ctx.p)
+end
 function commands.house(ctx, _, n)
     ctx.p.Nest.Capacity = math.clamp(n, 1, #Config.HousePrices + 1)
     ctx.world.prices(ctx.p)
@@ -126,6 +130,7 @@ function commands.reset(ctx)
     ctx.world.updateNest(p.Nest)
     ctx.world.prices(p)
     Charms.setup(p)
+    NeckCharms.setup(p)
 end
 
 -- teleport(position, lookAt) is supplied by the host and returns a result code.

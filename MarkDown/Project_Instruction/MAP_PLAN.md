@@ -1,6 +1,6 @@
-# Egg Riders • feature/stage2 • Backend v0.13.1
+# Egg Riders • feature/stage2 • Backend v0.14.0
 
-แก้เฉพาะ `src/server` และ `src/shared` ของโปรเจกต์ Antigravity ตาม Rojo mapping เดิม ดูชนิดข้อมูลและพารามิเตอร์ทั้งหมดใน `src/shared/NetworkNames.luau` ไม่มี Remote ใหม่
+แก้เฉพาะ `src/server` และ `src/shared` ของโปรเจกต์ Antigravity ตาม Rojo mapping เดิม ดูชนิดข้อมูลและพารามิเตอร์ทั้งหมดใน `src/shared/NetworkNames.luau` Remote ที่เพิ่มใน v0.14.0 มีสองตัว ดูหัวข้อ Charm ที่ห้อยคอและลูกเต๋า
 
 ## เริ่มเกมและตำแหน่งเกิด
 
@@ -41,8 +41,18 @@
 - ใช้ Shared/EggWeight.scale(kg, originalBounds, clearance?) และ baseScale(kg, originalBounds) กับขนาดดั้งเดิม MaxHeight 7.45, MaxDiameter 9.20, MaxBaseDiameter 13.1 studs และ MaxPetScale 2.25 กรณีไม่มีช่องว่างเหลือ scale คืน 0 ให้ปรับตำแหน่งก่อนใช้ ScaleTo
 - ใช้ PetScale จาก PetData หรือ MountScale, HeldScale, PenScales[j] จาก Rider ส่งน้ำหนักคู่กันด้วย MountWeightKg, HeldWeightKg, PenWeightKg[j] จับคู่ด้วย PenPetIds[j] คง PenWeights, PenRarities, MountHP และ MountMaxHP ให้ Client เดิม ไม่ต้องขยายซ้ำด้วยตัวคูณชั่วคราว
 
+## Charm ที่ห้อยคอและลูกเต๋า
+
+- ร้าน Charm Shop ตั้งกลางลานหมู่บ้าน สร้างฝั่ง Client ใน `UI/World/CharmShop` เดินเข้ากรอบเส้นประแล้วหน้าต่าง `UI/Panels/CharmShopPanel` เปิดเอง เดินออกแล้วปิดเอง
+- ชื่อ ราคา และลูกเต๋าของทั้ง 18 แบบอยู่ใน `Shared/CharmCatalog` ที่เดียว เซิร์ฟเวอร์อ่านราคาจากสำเนาของตัวเอง Client ส่งเฉพาะ charmId
+- `BuyNeckCharm(requestId, charmId)` หักเงินแล้วใส่ให้ทันที ได้รหัส OK, NO_COINS, ALREADY_OWNED หรือ BAD_REQUEST ส่วน `EquipNeckCharm(requestId, charmId)` ใส่ชิ้นที่มีอยู่แล้ว ได้รหัส OK, NO_CHARM หรือ UNCHANGED
+- `Player.NeckCharms` คือที่มี `Player.NeckCharm` คือที่ใส่อยู่ ส่วน `Riders[i].NeckCharm` ให้ `UI/World/NeckCharmVisuals` แสดงที่คอของทุกคน
+- ตอน HatchEgg เซิร์ฟเวอร์ทอยลูกเต๋าของ charm ที่ใส่อยู่ ลูกขาวออก 1 ถึง 6 ลูกทอง 2 ถึง 6 ลูกรุ้ง 4 ถึง 6 แล้วคูณทุกหน้าเป็น Luck ผลอยู่ใน `Player.LastRoll` (CharmId, Values, Luck, PetId) ให้ `UI/Panels/DiceShow` เล่นก่อน HatchShow
+- น้ำหนักสัตว์ = น้ำหนักไข่ × √Luck และโอกาส Gold ขึ้นไป × (1 + 0.5 × log6(Luck)) ค่า Odds ที่แสดงยังเป็นเรทฐาน ถ้าไม่ใส่ charm ผลการฟักเหมือนเดิมทุกอย่าง
+- แยกจาก Lucky Charm ที่ดรอปจากบอสซึ่งเพิ่ม Luck % ของสายพันธุ์ ใส่พร้อมกันได้อย่างละหนึ่งชิ้น ของที่ซื้อเป็นรายรอบเหมือนเงินและสัตว์ ยังไม่บันทึกใน NestStore
+
 ## ข้อมูลคงอยู่และการทดสอบ
 
 - Data/NestStore ใช้ EggRiders_Nest_v1 คีย์ u_<UserId> เฉพาะเซิร์ฟเวอร์ที่เผยแพร่ บันทึก Capacity และ Eggs ที่ฝากแล้ว แต่ละใบมี Slot, Stage, EggType, WeightKg, HatchAt กำหนด Id ใหม่ตอนโหลด ข้อมูลอื่นรวมถึงสัตว์ที่ฟักแล้วและเงินยังเป็นรายรอบ
 - ใช้ UpdateAsync ตรวจ Session และ Until ล็อก 120 วินาที ต่ออายุทุก 40 วินาที ตั้งบันทึกภายในประมาณ 5 วินาทีหลังรังเปลี่ยน และบันทึกเมื่อออกหรือปิดเซิร์ฟเวอร์ หากเปิดรังไม่ได้ใน 4 ครั้งจะขอให้ผู้เล่นเข้าใหม่เพื่อหลีกเลี่ยงการเขียนทับ
-- Tests/Phase1Tests มี 47 กรณี ทั้ง Tutorial, สกิลบอส, การชิงไข่ 6 รัง, ด่าน 2 ข้ามรอบ, น้ำหนัก, Mutation, ราคาขาย และ DataStore จำลอง ตรวจในหน่วยความจำโดยไม่แก้ไฟล์ Studio ไม่ได้ทดสอบการบันทึกบนเซิร์ฟเวอร์จริง
+- Tests/Phase1Tests มี 51 กรณี ทั้ง Tutorial, Charm ที่ห้อยคอ, สกิลบอส, การชิงไข่ 6 รัง, ด่าน 2 ข้ามรอบ, น้ำหนัก, Mutation, ราคาขาย และ DataStore จำลอง ตรวจในหน่วยความจำโดยไม่แก้ไฟล์ Studio ไม่ได้ทดสอบการบันทึกบนเซิร์ฟเวอร์จริง

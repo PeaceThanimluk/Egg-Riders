@@ -3,6 +3,7 @@
 local Config = require(script.Parent.Parent.Parent.Data.Phase1Config)
 local Pets = require(script.Parent.Parent.Pets)
 local Charms = require(script.Parent.Parent.Charms)
+local NeckCharms = require(script.Parent.Parent.NeckCharms)
 
 local PlayerService = {}
 
@@ -33,6 +34,7 @@ function PlayerService.join(world, id, now)
             }
             world.prices(p)
             Charms.setup(p)
+            NeckCharms.setup(p)
             Pets.initIndex(p)
             p.IsAdmin = Config.DevUsers[id] == true
             world.players[id], world.slots[i] = p, id
