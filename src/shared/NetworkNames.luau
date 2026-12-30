@@ -8,8 +8,8 @@
 -- Base inverse odds (before Luck): Odds = EggOdds * SpeciesOdds (conditional) * MutationOdds.
 -- Missing factors count as 1. None=nil 57.5%, Silver 30%, Gold 10%, Diamond 2%, Rainbow 0.5%.
 -- Luck increases Gold and above at the expense of None. Speed is unchanged.
--- Neck charms (Shared.CharmCatalog): the worn one throws its dice at every hatch. Dice multiply into LastRoll.Luck,
--- which raises the pet's WeightKg and the Gold+ odds. The displayed Odds stay the base ones.
+-- Neck charms (Shared.CharmCatalog): the worn charm grants a fixed Luck Bonus % (Multiplier = 1 + Luck/100),
+-- raising the hatched pet's WeightKg and Gold+ mutation odds once. Displayed Odds stay the base ones.
 -- AdminCommand(requestId, "egg", eggType or "-", stage). "-" rolls normally. Stage 02 requires "-".
 -- OWNER REQUIREMENT: training strikes by itself every 0.75 s without clicks. Clicks only speed it up.
 -- Training.Manual always true. Play one strike per fresh Rider.BiteAt towards BiteTarget.
@@ -58,8 +58,6 @@ export type TutorialState = {
     Active: boolean, Completed: boolean, CurrentStepId: string?,
     Title: string?, Description: string?, StarterOptions: {TutorialOption}?,
 }
--- One throw of the neck charm. Values line up with CharmCatalog.get(CharmId).Dice; PetId is the pet it was thrown for.
-export type DiceRoll = { CharmId: string, Values: {number}, Luck: number, PetId: string }
 export type PlayerData = {
     Tutorial: TutorialState?,
     PetIndex: {IndexEntry}, -- per species, remains unlocked after sale, current session
@@ -70,7 +68,6 @@ export type PlayerData = {
     Charms: {{Rarity: string, Luck: number, Count: number, Worn: number}}, Luck: number, -- percent, from the one worn charm (Worn = 1)
     LastCharm: {Id: number, Rarity: string, Luck: number, Stage: number}?, -- newest drop, Id grows by one
     NeckCharms: {string}, NeckCharm: string?, -- owned and worn CharmCatalog ids, current session
-    LastRoll: DiceRoll?, -- newest throw, nil until a hatch with a neck charm
     StagesCleared: number, -- bosses beaten so far, opens the gate behind each one
     BossDamage: {number}, BossDamagePercent: {number}, Nest: NestData, -- damage indexed by stage
 }

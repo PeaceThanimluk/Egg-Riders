@@ -1,5 +1,5 @@
 -- The neck charms as little 3D pendants, one builder per Shared.CharmCatalog id.
--- Used by the shop cards, the booth shelves, the riders' necks and the dice show.
+-- Used by the shop cards, the booth shelves and the riders' necks.
 -- Every pendant hangs from the origin: the gold bail is at (0,0,0), the charm reaches down to about
 -- y = -2.2, is about 2 studs wide and faces -Z, the same way a character does.
 local Models = {}

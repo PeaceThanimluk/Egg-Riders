@@ -26,7 +26,6 @@ local zoneBanner=require(uiPanels:WaitForChild("ZoneBanner"))
 local bossPath=require(RS:WaitForChild("Shared"):WaitForChild("BossPath"))
 local adminPanel=require(uiPanels:WaitForChild("AdminPanel"))
 local attackFX=require(uiFX:WaitForChild("AttackFX"))
-local diceShow=require(uiPanels:WaitForChild("DiceShow"))
 local charmShop=require(uiWorld:WaitForChild("CharmShop"))
 local neckCharms=require(uiWorld:WaitForChild("NeckCharmVisuals"))
 local U,A=UDim2.fromOffset,Vector2.new
@@ -1198,9 +1197,6 @@ net.On("PetHatched",function(pet)
         shopPanel.setVisible(false)
         modal=nil shade.Visible=false win.Visible=false if animalsWin then animalsWin.Visible=false end hud.Visible=false
         if renderHotbar then renderHotbar() end
-        -- The neck charm's dice come first. The server threw them when it hatched the egg.
-        local roll=snap.Player.LastRoll
-        if roll and roll.PetId==pet.Id then diceShow(root,roll) end
         hatchShow(root,pet,fullName(pet).."  •  "..(pet.WeightKg or 1).." kg",odds(pet.Odds))
         selected=pet.Id
         revealing=false
@@ -1254,7 +1250,7 @@ local success={
     FeedPet="Fed pet! +25 XP, +35 HP",
     AdminCommand="Admin: done",
     EquipCharm="Charm changed",
-    BuyNeckCharm="New charm! Its dice roll every time you hatch an egg",
+    BuyNeckCharm="New charm! Increases pet weight & mutation chances",
     EquipNeckCharm="Charm changed",
     AttackCarrier="Egg dropped!",
     ChooseStarterPet="Welcome! Your starter companion is ready!",

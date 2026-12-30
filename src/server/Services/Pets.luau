@@ -51,16 +51,17 @@ function Pets.ticketCount(stage, luck, kind)
     return sum
 end
 
--- Only the None share funds Luck bonuses. Silver stays at 30% even at maximum Luck.
--- boost: the neck charm's dice, on top of Luck. Rarest first, so an extreme throw runs out of None
--- and then eats into Silver, never into the rare end.
+-- Only the None share funds Luck bonuses. Silver stays at 30% even at maximum Boss-Drop Luck.
+-- boost: fixed Neck Charm Luck multiplier (1 + Luck/100), on top of Boss-Drop Luck.
+-- Rarest first without normalization, so very high multipliers run out of None and then Silver, never rare tiers.
 local function variant(ticket, luck, boost)
     if not ticket then return nil end
     local bonus = math.clamp(luck or 0, 0, 100)
+    local mult = (type(boost) == "number" and boost == boost and boost ~= math.huge and boost > 1) and boost or 1
     for _, name in PetData.VariantOrder do
         local row = PetData.Variants[name]
         ticket -= name == "Silver" and row.Tickets
-            or math.round((row.Tickets + math.round(row.Tickets * bonus / 100)) * (boost or 1))
+            or math.round((row.Tickets + math.round(row.Tickets * bonus / 100)) * mult)
         if ticket <= 0 then return name, 1000000 / row.Tickets end
     end
     return nil

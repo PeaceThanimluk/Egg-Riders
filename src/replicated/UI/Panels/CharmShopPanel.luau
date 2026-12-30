@@ -5,7 +5,6 @@ local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 local ui = script.Parent.Parent
 local D = require(ui:WaitForChild("Stud"):WaitForChild("Draw"))
-local Dice = require(ui:WaitForChild("Stud"):WaitForChild("Dice"))
 local Models = require(ui:WaitForChild("Models"):WaitForChild("CharmModels"))
 local Sfx = require(ui:WaitForChild("Core"):WaitForChild("Sfx"))
 local theme = require(ui:WaitForChild("Core"):WaitForChild("UITheme"))
@@ -45,6 +44,39 @@ local function gloss(f, x, w, h)
 end
 local function price(n)
     return "$" .. (theme.FormatNumber(n):gsub("%.0(%a)$", "%1"))
+end
+-- Four-leaf clover drawn with plain frames for the Luck bonus badges and shop hint.
+local function makeClover(parent, size)
+    local f = Instance.new("Frame")
+    f.Name = "Clover"
+    f.BackgroundTransparency, f.BorderSizePixel, f.ZIndex = 1, 0, 6
+    f.Size = U(size, size)
+    f.Parent = parent
+    local function px(x, y, w, h, color, z, transparency)
+        local p = Instance.new("Frame")
+        p.BackgroundColor3, p.BackgroundTransparency, p.BorderSizePixel = color, transparency or 0, 0
+        p.Position, p.Size = UDim2.fromScale(x / 16, y / 16), UDim2.fromScale(w / 16, h / 16)
+        p.ZIndex = z
+        p.Parent = f
+        return p
+    end
+    local function leaf(x, y, w, h, color, z)
+        local l = px(x, y, w, h, color, z)
+        local c = Instance.new("UICorner")
+        c.CornerRadius = UDim.new(.3, 0)
+        c.Parent = l
+        return l
+    end
+    local green = Color3.fromHex("6BEB57")
+    px(7, 9, 3.4, 7, INK, 1).Rotation = -14
+    for _, x in { 0, 7.4 } do for _, y in { 0, 6.4 } do
+        leaf(x, y, 8.6, 8.2, INK, 1)
+        leaf(x + 1.3, y + 1.3, 6, 5.6, green, 2)
+        px(x + 2.6, y + 2.4, 1.8, 1.4, WHITE, 4, .35)
+    end end
+    px(6, 5.4, 4, 4, green, 3)
+    px(8, 10, 1.4, 5, green, 2).Rotation = -14
+    return f
 end
 local function pressable(button, action)
     local scale = Instance.new("UIScale", button)
@@ -98,9 +130,9 @@ function Panel.new(root, actions)
     list.Parent = win
 
     local hint = D.box(win, "Hint", 0, 372, Panel.Width, 30, 3)
-    local clover = Dice.clover(hint, 21)
-    clover.Position = U(146, 3)
-    D.text(hint, "Text", "Better dice = bigger pets & better mutations!", 174, 4, 372, 21, "white", true)
+    local clover = makeClover(hint, 21)
+    clover.Position = U(124, 3)
+    D.text(hint, "Text", "Better charms = bigger pets & better mutations!", 152, 4, 412, 21, "white", true)
 
     local cards = {}
     local state: any = { Coins = 0, NeckCharms = {} }
@@ -158,16 +190,12 @@ function Panel.new(root, actions)
         round(core, 42)
         local _, orbit = Models.view(f, item.Id, (CARD_W - 142) / 2, 53, 142)
         card.orbit = orbit
-        local tray = D.box(f, "Dice", 10, 189, CARD_W - 20, 26, 5)
-        tray.BackgroundColor3, tray.BackgroundTransparency = Color3.new(), .58
-        round(tray, 9) edge(tray, 2, INK)
-        local size = 15
-        local step = size + 4
-        local left = (CARD_W - 20 - (#item.Dice * step - 4)) / 2
-        for n, kind in item.Dice do
-            local die = Dice.mini(tray, kind, size)
-            die.Position = U(left + (n - 1) * step, 5.5)
-        end
+        local badge = D.box(f, "LuckBadge", 10, 189, CARD_W - 20, 26, 5)
+        badge.BackgroundColor3, badge.BackgroundTransparency = Color3.new(), .58
+        round(badge, 9) edge(badge, 2, INK)
+        local badgeIcon = makeClover(badge, 16)
+        badgeIcon.Position = U(12, 5)
+        D.text(badge, "Luck", string.format("+%d%% Luck", item.Luck), 32, 3, CARD_W - 64, 20, "7DFF6B")
         card.button = D.box(f, "Action", CARD_W / 2, 243, CARD_W - 20, 38, 5, "TextButton")
         card.button.AnchorPoint = A(.5, .5)
         round(card.button, 11) edge(card.button, 3, INK)

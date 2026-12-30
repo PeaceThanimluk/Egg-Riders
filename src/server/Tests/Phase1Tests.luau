@@ -871,81 +871,110 @@ end
 
 function cases.neckCharmCatalog()
     local Catalog=require(game.ReplicatedStorage.Shared.CharmCatalog)
-    local seen,price,strength={},0,0
-    for _,item in Catalog.List do
+    local expected={
+        {"LuckyAcorn","Lucky Acorn","Common",50,10},
+        {"CloverLeaf","Clover Leaf","Common",350,25},
+        {"LuckyBone","Lucky Bone","Uncommon",600,50},
+        {"HoneyComb","Honeycomb","Uncommon",3000,85},
+        {"SeaShell","Sea Shell","Rare",5000,130},
+        {"StormBolt","Storm Bolt","Rare",15000,180},
+        {"MoonCrescent","Moon Crescent","Epic",27000,240},
+        {"NovaStar","Nova Star","Epic",80000,290},
+        {"SunCrest","Sun Crest","Legendary",250000,320},
+        {"DragonSoul","Dragon Soul","Mythic",800000,350},
+    }
+    assert(#Catalog.List==#expected and table.isfrozen(Catalog) and table.isfrozen(Catalog.List))
+    assert(Catalog.Dice==nil and Catalog.luck==nil and Catalog.weightBoost==nil and Catalog.mutationBoost==nil)
+    local seen,price,luck={},0,0
+    for i,item in Catalog.List do
+        local row=expected[i]
         -- Ids travel through the Guard, so they must be plain tokens.
         assert(not seen[item.Id] and Guard.new():check(1,0,"BuyNeckCharm","r",item.Id)=="OK")
         seen[item.Id]=true
-        assert(Catalog.get(item.Id)==item and item.Price>price)
-        local expected=0
-        for _,kind in item.Dice do
-            local die=Catalog.Dice[kind]
-            local sum=0
-            for face=die.Min,die.Max do sum+=face end
-            expected+=math.log(sum/(die.Max-die.Min+1))
-        end
-        -- Paying more always buys better dice.
-        assert(expected>strength,item.Id)
-        price,strength=item.Price,expected
+        assert(item.Id==row[1] and item.Name==row[2] and item.Rarity==row[3] and item.Price==row[4] and item.Luck==row[5])
+        assert(Catalog.get(item.Id)==item and table.isfrozen(item) and item.Price>price and item.Luck>luck)
+        price,luck=item.Price,item.Luck
     end
-    assert(not Catalog.get("Nope") and not Catalog.get(nil))
-    assert(Catalog.luck({6,6,4,3,2,3,5,3})==38880)
-    assert(Catalog.weightBoost(1)==1 and Catalog.mutationBoost(1)==1)
-    assert(Catalog.weightBoost(144)==12 and math.abs(Catalog.mutationBoost(36)-2)<1e-9)
+    for _,removed in {"Nope","PawTag","CatBell","SpeckledEgg","Horseshoe","FrostFlake","MysticEye","GolemHeart","PhoenixPlume"} do
+        assert(Catalog.get(removed)==nil,removed)
+    end
+    assert(Catalog.get(nil)==nil)
+    assert(Catalog.multiplier(nil)==1 and Catalog.multiplier(0)==1)
+    assert(math.abs(Catalog.multiplier(10)-1.1)<1e-9 and math.abs(Catalog.multiplier(50)-1.5)<1e-9)
+    assert(math.abs(Catalog.multiplier(100)-2.0)<1e-9 and math.abs(Catalog.multiplier(200)-3.0)<1e-9)
+    assert(math.abs(Catalog.multiplier(350)-4.5)<1e-9)
+    assert(Catalog.multiplier(-50)==1 and Catalog.multiplier(0/0)==1 and Catalog.multiplier(math.huge)==1 and Catalog.multiplier(-math.huge)==1)
 end
 
 function cases.neckCharmShop()
     local w,_,cmd=setup()
     local p=w.players[1]
-    assert(#p.NeckCharms==0 and not p.NeckCharm)
+    assert(#p.NeckCharms==0 and not p.NeckCharm and not p.LastRoll)
     assert(cmd(1,1,"BuyNeckCharm","LuckyAcorn")=="NO_COINS" and #p.NeckCharms==0)
-    p.Coins=260
-    assert(cmd(1,1,"BuyNeckCharm","Nope")=="BAD_REQUEST" and p.Coins==260)
-    assert(cmd(1,1,"EquipNeckCharm","PawTag")=="NO_CHARM")
+    p.Coins=500
+    assert(cmd(1,1,"BuyNeckCharm","Nope")=="BAD_REQUEST" and p.Coins==500)
+    assert(cmd(1,1,"BuyNeckCharm","PawTag")=="BAD_REQUEST" and p.Coins==500)
+    assert(cmd(1,1,"EquipNeckCharm","Nope")=="BAD_REQUEST" and cmd(1,1,"EquipNeckCharm","PawTag")=="BAD_REQUEST")
+    assert(cmd(1,1,"EquipNeckCharm","CloverLeaf")=="NO_CHARM")
     local before=w.revision
-    assert(cmd(1,1,"BuyNeckCharm","PawTag")=="OK" and p.Coins==160 and p.NeckCharm=="PawTag")
+    assert(cmd(1,1,"BuyNeckCharm","CloverLeaf")=="OK" and p.Coins==150 and p.NeckCharm=="CloverLeaf")
     -- Everyone sees the neck, nobody else sees the wallet or the collection.
     assert(w:needsSnapshot(2,before))
     local other=w:snapshot(2,1)
-    assert(other.Riders[1].NeckCharm=="PawTag" and not other.Riders[1].NeckCharms and #other.Player.NeckCharms==0)
-    assert(cmd(1,2,"BuyNeckCharm","PawTag")=="ALREADY_OWNED" and p.Coins==160)
-    assert(cmd(1,2,"BuyNeckCharm","LuckyAcorn")=="OK" and p.Coins==110 and w:snapshot(1,2).Player.NeckCharm=="LuckyAcorn")
+    assert(other.Riders[1].NeckCharm=="CloverLeaf" and not other.Riders[1].NeckCharms and #other.Player.NeckCharms==0)
+    assert(cmd(1,2,"BuyNeckCharm","CloverLeaf")=="ALREADY_OWNED" and p.Coins==150)
+    assert(cmd(1,2,"BuyNeckCharm","LuckyAcorn")=="OK" and p.Coins==100 and w:snapshot(1,2).Player.NeckCharm=="LuckyAcorn")
     assert(cmd(1,3,"EquipNeckCharm","LuckyAcorn")=="UNCHANGED")
-    assert(cmd(1,3,"EquipNeckCharm","PawTag")=="OK" and p.NeckCharm=="PawTag" and #p.NeckCharms==2 and p.Coins==110)
+    assert(cmd(1,3,"EquipNeckCharm","CloverLeaf")=="OK" and p.NeckCharm=="CloverLeaf" and #p.NeckCharms==2 and p.Coins==100)
     local g=Guard.new()
-    assert(g:check(1,0,"BuyNeckCharm","a","PawTag",0)=="BAD_REQUEST" and g:check(1,0,"BuyNeckCharm","b",7)=="BAD_REQUEST")
-    assert(g:check(1,0,"EquipNeckCharm","c",{})=="BAD_REQUEST" and g:check(1,0,"EquipNeckCharm","d","PawTag")=="OK")
+    assert(g:check(1,0,"BuyNeckCharm","a","CloverLeaf",0)=="BAD_REQUEST" and g:check(1,0,"BuyNeckCharm","b",7)=="BAD_REQUEST")
+    assert(g:check(1,0,"EquipNeckCharm","c",{})=="BAD_REQUEST" and g:check(1,0,"EquipNeckCharm","d","CloverLeaf")=="OK")
 end
 
-function cases.neckCharmDice()
+function cases.neckCharmLuck()
     local Catalog=require(game.ReplicatedStorage.Shared.CharmCatalog)
     local NeckCharms=require(core.Services.NeckCharms)
-    -- Every die covers exactly its own faces.
-    for _,row in {{"LuckyAcorn",1,6},{"PawTag",2,6}} do
-        local faces={}
-        for ticket=1,row[3]-row[2]+1 do
-            local throw=NeckCharms.roll({NeckCharm=row[1]},function(limit)
-                assert(limit==row[3]-row[2]+1)
-                return ticket
-            end)
-            assert(#throw.Values==1 and throw.Luck==throw.Values[1])
-            faces[throw.Values[1]]=true
-        end
-        for face=1,6 do assert((faces[face]==true)==(face>=row[2] and face<=row[3])) end
+    assert(NeckCharms.roll==nil)
+    -- No equipped charm or invalid/legacy charm ID safely falls back to 0% Luck / 1.0x without deleting owned data.
+    assert(NeckCharms.getLuck(nil)==0 and NeckCharms.getMultiplier(nil)==1)
+    assert(NeckCharms.getLuck({})==0 and NeckCharms.getMultiplier({})==1)
+    local legacy={NeckCharms={"PawTag","LuckyAcorn"},NeckCharm="PawTag"}
+    assert(NeckCharms.getLuck(legacy)==0 and NeckCharms.getMultiplier(legacy)==1)
+    assert(NeckCharms.equip(legacy,"PawTag")=="BAD_REQUEST" and #legacy.NeckCharms==2 and legacy.NeckCharms[1]=="PawTag")
+    -- Equipped valid charms return exact fixed Luck % and Multiplier.
+    for _,row in {{"LuckyAcorn",10,1.1},{"CloverLeaf",25,1.25},{"HoneyComb",85,1.85},{"DragonSoul",350,4.5}} do
+        local holder={NeckCharm=row[1]}
+        assert(NeckCharms.getLuck(holder)==row[2] and math.abs(NeckCharms.getMultiplier(holder)-row[3])<1e-9,row[1])
     end
-    local lowest=NeckCharms.roll({NeckCharm="DragonSoul"},function() return 1 end)
-    assert(#lowest.Values==8 and lowest.Luck==4*4*2^6 and lowest.CharmId=="DragonSoul")
-    assert(not NeckCharms.roll({},function() error("no charm, no throw") end))
-    -- Dice widen the Gold+ tickets, Silver keeps its 30%.
-    for _,luck in {1,36,38880} do
-        local boost=Catalog.mutationBoost(luck)
-        local edge=math.round(5000*boost)+math.round(20000*boost)+math.round(100000*boost)
+    -- Existing mutation ticket behavior: Gold+ scales once by multiplier, Silver stays at 300,000, unnormalized.
+    for _,luckPct in {0,10,100,200,350} do
+        local boost=Catalog.multiplier(luckPct)
+        local rb=math.round(5000*boost)
+        local dm=math.round(20000*boost)
+        local gd=math.round(100000*boost)
+        local edge=rb+dm+gd
         local function draw(ticket) return Pets.add({Pets={}},1,ticket,1,0,1,"PhoenixEgg",boost).Mutation end
-        assert(draw(edge)=="Gold" and draw(edge+1)=="Silver" and draw(math.round(5000*boost))=="Rainbow")
+        assert(draw(rb)=="Rainbow" and draw(rb+1)=="Diamond")
+        assert(draw(rb+dm)=="Diamond" and draw(rb+dm+1)=="Gold")
+        assert(draw(edge)=="Gold" and draw(edge+1)=="Silver")
         assert(draw(edge+300000)=="Silver" and draw(edge+300001)==nil)
     end
-    -- Past 100% only the common end is squeezed out.
-    assert(Pets.add({Pets={}},1,1000000,1,100,1,"PhoenixEgg",5).Mutation=="Gold")
+    -- High combined Luck (DragonSoul 350% = 4.5x + Boss-Drop Luck 60%): Gold+ = 900,000, Silver takes remaining 100,000, None = 0%.
+    local function drawHigh(ticket) return Pets.add({Pets={}},1,ticket,1,60,1,"PhoenixEgg",4.5).Mutation end
+    assert(drawHigh(36000)=="Rainbow" and drawHigh(36001)=="Diamond")
+    assert(drawHigh(180000)=="Diamond" and drawHigh(180001)=="Gold")
+    assert(drawHigh(900000)=="Gold" and drawHigh(900001)=="Silver" and drawHigh(1000000)=="Silver")
+    -- Extreme saturation (boost >= 8.0 or 4.5x + 100% Boss-Drop Luck): Gold+ exceeds 1,000,000; Silver/None drop to 0% with no invalid arithmetic.
+    local function drawSat(ticket) return Pets.add({Pets={}},1,ticket,1,100,1,"PhoenixEgg",4.5).Mutation end
+    assert(drawSat(45000)=="Rainbow" and drawSat(45001)=="Diamond" and drawSat(225000)=="Diamond")
+    assert(drawSat(225001)=="Gold" and drawSat(1000000)=="Gold")
+    assert(Pets.add({Pets={}},1,1000000,1,0,1,"PhoenixEgg",Catalog.multiplier(700)).Mutation=="Gold")
+    -- Invalid/negative boosts safely clamp to 1.0x (never cause negative ticket subtraction).
+    for _,bad in {-5,0,0.5,0/0,math.huge} do
+        assert(Pets.add({Pets={}},1,125000,1,0,1,"PhoenixEgg",bad).Mutation=="Gold")
+        assert(Pets.add({Pets={}},1,125001,1,0,1,"PhoenixEgg",bad).Mutation=="Silver")
+        assert(Pets.add({Pets={}},1,425001,1,0,1,"PhoenixEgg",bad).Mutation==nil)
+    end
 end
 
 function cases.neckCharmHatch()
@@ -961,15 +990,52 @@ function cases.neckCharmHatch()
     assert(plain.WeightKg==25 and not p.LastRoll and not plain.Mutation)
     p.Coins=350
     assert(cmd(1,2,"BuyNeckCharm","CloverLeaf")=="OK")
-    -- The fixture always rolls the top face: 6 x 6.
+    local cloverMult=Catalog.multiplier(25)
     local lucky=hatch(3)
-    assert(p.LastRoll.PetId==lucky.Id and p.LastRoll.CharmId=="CloverLeaf" and p.LastRoll.Luck==36)
-    assert(#p.LastRoll.Values==2 and p.LastRoll.Values[1]==6)
-    assert(lucky.WeightKg==25*Catalog.weightBoost(36) and lucky.PetScale>plain.PetScale)
-    assert(lucky.IncomePerSecond>plain.IncomePerSecond and lucky.Speed==plain.Speed)
-    assert(lucky.Odds==plain.Odds and w:snapshot(1,3).Player.LastRoll==p.LastRoll)
-    -- Private to the owner.
-    assert(not w:snapshot(2,3).Riders[1].LastRoll and not w:snapshot(2,3).Player.LastRoll)
+    assert(not p.LastRoll and not w:snapshot(1,3).Player.LastRoll and not w:snapshot(2,3).Riders[1].LastRoll)
+    -- Weight boost is applied exactly once (25 * 1.25 -> 31, not squared to 39).
+    assert(lucky.WeightKg==math.round(25*cloverMult) and lucky.WeightKg==31 and lucky.PetScale>plain.PetScale)
+    assert(lucky.MaxHP>plain.MaxHP and lucky.IncomePerSecond>=plain.IncomePerSecond and lucky.Speed==plain.Speed)
+    assert(lucky.Odds==plain.Odds)
+    -- Deterministic hatch check: DragonSoul (350% -> 4.5x) applies Weight once and Mutation once, leaving Species unchanged.
+    local rolls,idx={},0
+    local cw=Game.new({{Id="Pen_01",Position=V(0,0,120)}},{V(0,0,0),V(0,0,-160)},function(limit)
+        idx+=1
+        return math.min(rolls[idx] or limit,limit)
+    end)
+    local cp=joinWithPet(cw,1,0)
+    local function controlledHatch(stage,eggType,speciesRoll,mutRoll,tag)
+        rolls,idx={speciesRoll,mutRoll},0
+        cp.Nest.Eggs={{Id="c_"..tag,Slot=1,Stage=stage,EggType=eggType,EggOdds=eggType and Pets.eggOdds(eggType) or nil,WeightKg=25,HatchAt=0}}
+        assert(cw:command(1,"HatchEgg",10,function() return V(0,0,0) end,"c_"..tag)=="OK")
+        return cp.Pets[#cp.Pets]
+    end
+    -- Baseline species boundaries without Neck Charm.
+    local baseSpecies={}
+    for i,row in {{1,"MeadowEgg",55},{1,"MeadowEgg",56},{1,"MeadowEgg",83},{1,"MeadowEgg",84},{1,"MeadowEgg",96},{1,"MeadowEgg",97},{2,nil,55},{2,nil,56},{2,nil,85},{2,nil,86}} do
+        local pet=controlledHatch(row[1],row[2],row[3],1000000,"b"..i)
+        baseSpecies[i]={pet.Species,pet.SpeciesOdds}
+    end
+    -- Equip DragonSoul (350% -> 4.5x) and verify Species selection is identical across every boundary.
+    cp.Coins=800000
+    assert(cw:command(1,"BuyNeckCharm",10,function() return V(0,0,0) end,"DragonSoul")=="OK")
+    for i,row in {{1,"MeadowEgg",55},{1,"MeadowEgg",56},{1,"MeadowEgg",83},{1,"MeadowEgg",84},{1,"MeadowEgg",96},{1,"MeadowEgg",97},{2,nil,55},{2,nil,56},{2,nil,85},{2,nil,86}} do
+        local pet=controlledHatch(row[1],row[2],row[3],1000000,"d"..i)
+        assert(pet.Species==baseSpecies[i][1] and pet.SpeciesOdds==baseSpecies[i][2],"species changed at "..i)
+        -- Weight applied once: round(25 * 4.5) == 113 (not 506).
+        assert(pet.WeightKg==113)
+    end
+    -- Higher Luck charm increases Phoenix income & scale while preserving base Speed and Odds.
+    local heavyPhoenix=controlledHatch(1,"PhoenixEgg",1,1000000,"hp")
+    assert(heavyPhoenix.WeightKg==113 and heavyPhoenix.PetScale>plain.PetScale and heavyPhoenix.IncomePerSecond>plain.IncomePerSecond)
+    assert(heavyPhoenix.Speed==plain.Speed and heavyPhoenix.Odds==plain.Odds)
+    -- Mutation applied once at 4.5x (p.Luck = 0): Gold ends at 562,500, Silver is 562,501..862,500, None starts at 862,501.
+    assert(controlledHatch(1,"PhoenixEgg",1,22500,"m1").Mutation=="Rainbow")
+    assert(controlledHatch(1,"PhoenixEgg",1,22501,"m2").Mutation=="Diamond")
+    assert(controlledHatch(1,"PhoenixEgg",1,562500,"m3").Mutation=="Gold")
+    assert(controlledHatch(1,"PhoenixEgg",1,562501,"m4").Mutation=="Silver")
+    assert(controlledHatch(1,"PhoenixEgg",1,862500,"m5").Mutation=="Silver")
+    assert(controlledHatch(1,"PhoenixEgg",1,862501,"m6").Mutation==nil)
 end
 
 function cases.adminTools()
@@ -1013,8 +1079,8 @@ function cases.adminTools()
     assert(run(dev,"bossrespawn","-",2)=="OK" and w.stages[2].boss.HP==1200 and w.stages[2].boss.Round==2)
     assert(run(dev,"clearpets","-",0)=="OK")
     for _,pet in p.Pets do assert(pet.OriginStage==0) end
-    p.Coins=100
-    assert(w:command(dev,"BuyNeckCharm",12,function() return V(0,0,0) end,"PawTag")=="OK" and p.NeckCharm=="PawTag")
+    p.Coins=350
+    assert(w:command(dev,"BuyNeckCharm",12,function() return V(0,0,0) end,"CloverLeaf")=="OK" and p.NeckCharm=="CloverLeaf")
     assert(run(dev,"reset","-",0)=="OK" and p.StagesCleared==0 and p.Luck==0 and p.Nest.Capacity==1 and #p.Nest.Eggs==0)
     assert(#p.NeckCharms==0 and not p.NeckCharm)
     assert(run(dev,"nonsense","-",0)=="BAD_REQUEST")
