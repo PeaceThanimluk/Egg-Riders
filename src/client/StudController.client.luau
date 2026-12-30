@@ -1273,8 +1273,8 @@ open=function(name)
     if not modal and name~="Hatch" then local pet=active() selected=pet and pet.Id end
     modal=name
     local isPets=(name=="Pets")
-    shade.Visible=true
-    shade.BackgroundTransparency=isPets and 0.85 or 0.45
+    shade.Visible=not isPets
+    shade.BackgroundTransparency=0.45
     settingsPanel.window.Visible=name=="Settings"
     shopPanel.setVisible(name=="CharmShop")
     win.Visible=not isPets and name~="Settings" and name~="CharmShop"
