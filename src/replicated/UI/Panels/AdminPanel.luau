@@ -144,13 +144,8 @@ function Panel.start(root, getPet, notify)
         }, 3)
         grid({ { "Finish timers", "green", send("hatchnow") } }, 1)
 
-        title("Lucky charms")
-        local charms = {}
-        for i, name in { "Common", "Uncommon", "Rare", "Epic", "Legendary" } do
-            charms[i] = { name, rarityColor[name], send("charm", "-", i) }
-        end
-        charms[6] = { "Clear", "navy", send("clearcharms") }
-        grid(charms, 3)
+        title("Neck charms")
+        grid({ { "Clear neck charms", "navy", send("clearcharms") } }, 1)
 
         title("House level")
         local house, dummy = {}, {}

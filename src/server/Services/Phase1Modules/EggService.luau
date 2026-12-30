@@ -198,8 +198,8 @@ function EggService.hatchEgg(world, p, now, eggId)
             -- The neck charm's dice are thrown first. Without a charm nothing below changes.
             local throw = NeckCharms.roll(p, world.roll)
             local kg = throw and math.round(item.WeightKg * Catalog.weightBoost(throw.Luck)) or item.WeightKg
-            local tickets = Pets.ticketCount(item.Stage, p.Luck, item.EggType)
-            local pet = Pets.add(p, world.roll(tickets), world.roll(1000000), item.Stage, p.Luck, kg, item.EggType,
+            local tickets = Pets.ticketCount(item.Stage, 0, item.EggType)
+            local pet = Pets.add(p, world.roll(tickets), world.roll(1000000), item.Stage, 0, kg, item.EggType,
                 throw and Catalog.mutationBoost(throw.Luck))
             if throw then
                 throw.PetId = pet.Id

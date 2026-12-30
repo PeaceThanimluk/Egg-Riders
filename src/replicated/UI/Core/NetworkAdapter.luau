@@ -109,7 +109,6 @@ local currentSnapshot: Snapshot = {
 	ServerTime = Workspace:GetServerTimeNow(),
 	Player = {
 		PetIndex = {},
-		Charms = {},
 		NeckCharms = {},
 		UserId = localPlayer and localPlayer.UserId or 1,
 		PenId = "Pen_01",
@@ -119,7 +118,6 @@ local currentSnapshot: Snapshot = {
 		MountedPetId = nil,
 		CarriedEggId = nil,
 		StagesCleared = 0,
-		Luck = 0,
 		BossDamage = { 0, 0 },
 		BossDamagePercent = { 0, 0 },
 		Nest = {
@@ -244,11 +242,6 @@ end
 function NetworkAdapter.UpgradeDummy(level: number)
 	local ev = getC2SEvent("UpgradeDummy")
 	if ev then ev:FireServer(nextRequestId(),level) end
-end
--- 0 takes the worn charm off
-function NetworkAdapter.EquipCharm(tier: number)
-	local ev = getC2SEvent("EquipCharm")
-	if ev then ev:FireServer(nextRequestId(), tier) end
 end
 -- Plaza Charm Shop, ids from Shared.CharmCatalog. A bought charm is put on right away.
 function NetworkAdapter.BuyNeckCharm(charmId: string)

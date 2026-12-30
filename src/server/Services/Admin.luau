@@ -3,7 +3,6 @@
 -- except the boss ones, which touch the shared arena.
 local Config = require(script.Parent.Parent.Data.Phase1Config)
 local Pets = require(script.Parent.Pets)
-local Charms = require(script.Parent.Charms)
 local NeckCharms = require(script.Parent.NeckCharms)
 local Admin = {}
 local MAX_COINS, MAX_FOOD, MAX_PETS = 1e12, 1e6, 80
@@ -78,13 +77,7 @@ function commands.hatchnow(ctx)
     for _, item in ctx.p.Nest.Eggs do item.HatchAt = math.min(item.HatchAt, ctx.now) end
     ctx.world.updateNest(ctx.p.Nest)
 end
-function commands.charm(ctx, _, n)
-    if not ctx.p.Charms[n] then return "BAD_REQUEST" end
-    Charms.give(ctx.p, n, 1)
-end
--- LastCharm stays: its Id only ever grows, so the next drop still counts as new on the client.
 function commands.clearcharms(ctx)
-    Charms.setup(ctx.p)
     NeckCharms.setup(ctx.p)
 end
 function commands.house(ctx, _, n)
@@ -129,7 +122,6 @@ function commands.reset(ctx)
     table.clear(p.Nest.Eggs)
     ctx.world.updateNest(p.Nest)
     ctx.world.prices(p)
-    Charms.setup(p)
     NeckCharms.setup(p)
 end
 

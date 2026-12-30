@@ -4,7 +4,6 @@
 local Config = require(script.Parent.Parent.Parent.Data.Phase1Config)
 local BossData = require(script.Parent.Parent.Parent.Data.BossData)
 local Pets = require(script.Parent.Parent.Pets)
-local Charms = require(script.Parent.Parent.Charms)
 
 local EggService = require(script.Parent.EggService)
 local EconomyService = {}
@@ -42,7 +41,6 @@ function EconomyService.reward(world, st, now)
             end
             if dealt * 100 >= BossData.Rewards.UnlockPercent * st.boss.MaxHP then
                 owner.StagesCleared = math.max(owner.StagesCleared, st.index)
-                Charms.drop(owner, st.index, world.roll)
             end
             -- A single XP budget per participant, split by their pets' real damage.
             for petId, amount in byPet do

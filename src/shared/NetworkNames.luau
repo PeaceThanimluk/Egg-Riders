@@ -67,8 +67,6 @@ export type PlayerData = {
     HouseCost: number?, DummyCost: number?, DummyGain: number?, NextGain: number?,
     SamplesGranted: boolean?, IsAdmin: boolean?,
     Training: TrainingData?, Pets: {PetData}, MountedPetId: string?, HeldPetId: string?, CarriedEggId: string?,
-    Charms: {{Rarity: string, Luck: number, Count: number, Worn: number}}, Luck: number, -- percent, from the one worn charm (Worn = 1)
-    LastCharm: {Id: number, Rarity: string, Luck: number, Stage: number}?, -- newest drop, Id grows by one
     NeckCharms: {string}, NeckCharm: string?, -- owned and worn CharmCatalog ids, current session
     LastRoll: DiceRoll?, -- newest throw, nil until a hatch with a neck charm
     StagesCleared: number, -- bosses beaten so far, opens the gate behind each one
@@ -121,7 +119,6 @@ local C2S = table.freeze({
     HatchEgg = "HatchEgg", -- requestId, incubated boss egg ID
     UpgradeHouse = "UpgradeHouse", -- requestId, current capacity
     UpgradeDummy = "UpgradeDummy", -- requestId, current level
-    EquipCharm = "EquipCharm", -- (requestId: string, tier: number) wear one owned charm, 0 takes it off
     BuyNeckCharm = "BuyNeckCharm", -- (requestId: string, charmId: string) CharmCatalog id; pays its Price and wears it
     EquipNeckCharm = "EquipNeckCharm", -- (requestId: string, charmId: string) wear one owned neck charm
     HoldPet = "HoldPet",         -- (requestId: string, petId: string) lift own pet; a penned pet needs the owner in the pen

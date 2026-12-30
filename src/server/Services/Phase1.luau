@@ -1,6 +1,5 @@
 local BossData = require(script.Parent.Parent.Data.BossData)
 local Pets = require(script.Parent.Pets)
-local Charms = require(script.Parent.Charms)
 local NeckCharms = require(script.Parent.NeckCharms)
 local EggWeight = require(game:GetService("ReplicatedStorage").Shared.EggWeight)
 local SnapshotService = require(script.Parent.Phase1Modules.SnapshotService)
@@ -152,10 +151,6 @@ function Game:command(id, action, now, positions, a, b)
         return PetService.strikeDummy(self, id, p, now, pos)
     elseif action == "HatchEgg" then
         return EggService.hatchEgg(self, p, now, a)
-    elseif action == "EquipCharm" then
-        local code = Charms.wear(p, a)
-        if code == "OK" then self:markChanged(id) end
-        return code
     elseif action == "BuyNeckCharm" or action == "EquipNeckCharm" then
         -- Everyone sees the charm on the neck, so this is a public change.
         local code

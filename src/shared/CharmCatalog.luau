@@ -2,8 +2,7 @@
 -- Neck charms sold at the plaza Charm Shop, and the lucky dice each one carries.
 -- Shared so the client can draw names, prices and dice. The server reads its own copy:
 -- no price, die or result is ever taken from a client.
--- Not the same as the boss-drop lucky charms in Data/CharmData. Those add Luck % to species odds;
--- a neck charm rolls its dice at every hatch for a bigger pet and a better mutation.
+-- A neck charm rolls its dice at every hatch for a bigger pet and a better mutation.
 export type DieKind = "White" | "Gold" | "Rainbow"
 export type Die = { Min: number, Max: number }
 export type Charm = { Id: string, Name: string, Rarity: string, Price: number, Dice: { DieKind } }
