@@ -46,6 +46,21 @@ end
 local function price(n)
     return "$" .. (theme.FormatNumber(n):gsub("%.0(%a)$", "%1"))
 end
+local function expectedLuck(item)
+    local means = {}
+    for i, kind in item.Dice do
+        local die = Catalog.Dice[kind]
+        means[i] = (die.Min + die.Max) / 2
+    end
+    return Catalog.luck(means)
+end
+local function luckText(item)
+    local value = expectedLuck(item)
+    local mult = if value >= 1e3
+        then "x" .. (theme.FormatNumber(value):gsub("%.0(%a)$", "%1"))
+        else "x" .. (string.format("%.1f", value):gsub("%.0$", ""))
+    return string.format('<font color="#1BFF1B">%s</font> Luck', mult)
+end
 local function pressable(button, action)
     local scale = Instance.new("UIScale", button)
     local function to(v) TweenService:Create(scale, TweenInfo.new(.08), { Scale = v }):Play() end
@@ -158,16 +173,16 @@ function Panel.new(root, actions)
         round(core, 42)
         local _, orbit = Models.view(f, item.Id, (CARD_W - 142) / 2, 53, 142)
         card.orbit = orbit
-        local tray = D.box(f, "Dice", 10, 189, CARD_W - 20, 26, 5)
-        tray.BackgroundColor3, tray.BackgroundTransparency = Color3.new(), .58
-        round(tray, 9) edge(tray, 2, INK)
-        local size = 15
-        local step = size + 4
-        local left = (CARD_W - 20 - (#item.Dice * step - 4)) / 2
-        for n, kind in item.Dice do
-            local die = Dice.mini(tray, kind, size)
-            die.Position = U(left + (n - 1) * step, 5.5)
-        end
+        local tray = D.box(f, "LuckTray", 10, 189, CARD_W - 20, 26, 5)
+        tray.BackgroundColor3, tray.BackgroundTransparency = Color3.fromHex("1E242D"), .46
+        round(tray, 7) edge(tray, 2.5, Color3.fromHex("2B3038"))
+        local luckLabel = D.text(tray, "Luck", luckText(item), 8, 2, CARD_W - 36, 22, "white")
+        luckLabel.RichText = true
+        luckLabel.Font = Enum.Font.GothamBlack
+        luckLabel.KitStroke.Color = Color3.new(0, 0, 0)
+        luckLabel.KitStroke.Thickness = 2.6
+        luckLabel.TextXAlignment = Enum.TextXAlignment.Center
+        luckLabel.TextYAlignment = Enum.TextYAlignment.Center
         card.button = D.box(f, "Action", CARD_W / 2, 243, CARD_W - 20, 38, 5, "TextButton")
         card.button.AnchorPoint = A(.5, .5)
         round(card.button, 11) edge(card.button, 3, INK)
