@@ -1,5 +1,4 @@
 -- Neck charms from the plaza Charm Shop. The server owns them, charges for them and rolls their dice.
--- Independent of Services/Charms (boss drops, Luck %): a player can use one of each.
 local Catalog = require(game:GetService("ReplicatedStorage").Shared.CharmCatalog)
 local NeckCharms = {}
 

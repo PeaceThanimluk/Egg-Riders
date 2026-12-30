@@ -214,97 +214,6 @@ foodStroke.Color=Color3.new(0,0,0)
 foodStroke.Thickness=3.4
 foodStroke.LineJoinMode=Enum.LineJoinMode.Round
 
-local luckGroup=group("Luck",186,44,1,0,-12,8)
-local luck2=Instance.new("Frame")
-luck2.Name="LuckFrame"
-luck2.Size=UDim2.fromScale(1,1)
-luck2.BackgroundTransparency=1
-luck2.BorderSizePixel=0
-luck2.ZIndex=2
-luck2.Parent=luckGroup
-local luckLayout=Instance.new("UIListLayout",luck2)
-luckLayout.FillDirection=Enum.FillDirection.Horizontal
-luckLayout.HorizontalAlignment=Enum.HorizontalAlignment.Right
-luckLayout.VerticalAlignment=Enum.VerticalAlignment.Center
-luckLayout.SortOrder=Enum.SortOrder.LayoutOrder
-luckLayout.Padding=UDim.new(0,6)
-local luckIconHolder=box(luck2,"Icon",0,0,30,30,4)
-luckIconHolder.LayoutOrder=1
-do
-    local leaves={
-        {dx=-1,dy=-1},
-        {dx=1,dy=-1},
-        {dx=-1,dy=1},
-        {dx=1,dy=1},
-    }
-    local leafGradColor=ColorSequence.new(Color3.fromRGB(128,255,108),Color3.fromRGB(32,165,42))
-    local outlineCol=Color3.fromRGB(10,46,18)
-    for i,lf in ipairs(leaves) do
-        local cx,cy=15+lf.dx*5,13+lf.dy*5
-        local a=Instance.new("Frame",luckIconHolder)
-        a.Name="Leaf"..i.."A"
-        a.AnchorPoint=A(0.5,0.5)
-        a.Size=U(10,10)
-        a.Position=U(cx-lf.dx*1.8,cy+lf.dy*1.2)
-        a.BackgroundColor3=Color3.new(1,1,1)
-        a.BorderSizePixel=0
-        a.ZIndex=5
-        Instance.new("UICorner",a).CornerRadius=UDim.new(1,0)
-        local ga=Instance.new("UIGradient",a) ga.Rotation=90 ga.Color=leafGradColor
-        local sa=Instance.new("UIStroke",a) sa.Color=outlineCol sa.Thickness=1.6
-
-        local b=Instance.new("Frame",luckIconHolder)
-        b.Name="Leaf"..i.."B"
-        b.AnchorPoint=A(0.5,0.5)
-        b.Size=U(10,10)
-        b.Position=U(cx+lf.dx*1.2,cy-lf.dy*1.8)
-        b.BackgroundColor3=Color3.new(1,1,1)
-        b.BorderSizePixel=0
-        b.ZIndex=5
-        Instance.new("UICorner",b).CornerRadius=UDim.new(1,0)
-        local gb=Instance.new("UIGradient",b) gb.Rotation=90 gb.Color=leafGradColor
-        local sb=Instance.new("UIStroke",b) sb.Color=outlineCol sb.Thickness=1.6
-
-        local mid=Instance.new("Frame",luckIconHolder)
-        mid.Name="Leaf"..i.."Mid"
-        mid.AnchorPoint=A(0.5,0.5)
-        mid.Size=U(8,8)
-        mid.Position=U(15+lf.dx*3.2,13+lf.dy*3.2)
-        mid.Rotation=45
-        mid.BackgroundColor3=Color3.fromRGB(64,212,68)
-        mid.BorderSizePixel=0
-        mid.ZIndex=6
-    end
-    local stem=Instance.new("Frame",luckIconHolder)
-    stem.Name="Stem"
-    stem.AnchorPoint=A(0.5,0)
-    stem.Size=U(3,10)
-    stem.Position=U(15,18)
-    stem.Rotation=-18
-    stem.BackgroundColor3=Color3.fromRGB(36,160,44)
-    stem.BorderSizePixel=0
-    stem.ZIndex=4
-    Instance.new("UICorner",stem).CornerRadius=UDim.new(1,0)
-    local ss=Instance.new("UIStroke",stem) ss.Color=outlineCol ss.Thickness=1.4
-end
-local luckText=Instance.new("TextLabel")
-luckText.Name="Percent"
-luckText.LayoutOrder=2
-luckText.Size=U(0,30)
-luckText.AutomaticSize=Enum.AutomaticSize.X
-luckText.BackgroundTransparency=1
-luckText.Font=Enum.Font.FredokaOne
-luckText.RichText=true
-luckText.Text='<font color="#FFFFFF">LUCK </font><font color="#7DFF6B">+0%</font>'
-luckText.TextColor3=Color3.new(1,1,1)
-luckText.TextXAlignment=Enum.TextXAlignment.Left
-luckText.TextSize=23
-luckText.ZIndex=4
-luckText.Parent=luck2
-local luckStroke=Instance.new("UIStroke",luckText)
-luckStroke.Color=Color3.fromRGB(10,38,16)
-luckStroke.Thickness=3
-luckStroke.LineJoinMode=Enum.LineJoinMode.Round
 local wallet2=box(resources2,"Wallet",0,0,320,66,2)
 wallet2.LayoutOrder=2
 local walletLayout=Instance.new("UIListLayout",wallet2)
@@ -874,7 +783,7 @@ render=function()
     if modal=="Index" then
         panels.index(body,data,render,claimIndex)
     elseif modal=="Inventory" then
-        panels.inventory(body,data,hatch,goHome,render,net.EquipCharm)
+        panels.inventory(body,data,hatch,goHome)
     elseif modal=="Pets" then
         for _,c in animalsList:GetChildren() do
             if not c:IsA("UIListLayout") then c:Destroy() end
@@ -1092,11 +1001,6 @@ refresh=function(nextSnap)
         local cleared=nextSnap.Player.StagesCleared
         notify(cleared<#nextSnap.Bosses and string.format("STAGE %02d CLEARED!  The gate is opening",cleared) or string.format("STAGE %02d CLEARED!",cleared))
     end
-    luckText.Text='<font color="#FFFFFF">LUCK </font><font color="#7DFF6B">+'..(nextSnap.Player.Luck or 0)..'%</font>'
-    local charm=nextSnap.Player.LastCharm
-    if charm and before.Charms and charm.Id~=(before.LastCharm and before.LastCharm.Id or 0) then
-        task.delay(4.2,function() notify(charm.Rarity.." charm!  Wear it in Inventory for +"..charm.Luck.."% luck") end)
-    end
     if before.HeldPetId and not nextSnap.Player.HeldPetId then
         for _,v in nextSnap.Player.Pets do
             if v.Id==before.HeldPetId and v.InPen then notify(fullName(v).." is farming +$"..v.IncomePerSecond.." / sec") end
@@ -1253,7 +1157,6 @@ local success={
     SetPetInPen="Pen updated",
     FeedPet="Fed pet! +25 XP, +35 HP",
     AdminCommand="Admin: done",
-    EquipCharm="Charm changed",
     BuyNeckCharm="New charm! Its dice roll every time you hatch an egg",
     EquipNeckCharm="Charm changed",
     AttackCarrier="Egg dropped!",

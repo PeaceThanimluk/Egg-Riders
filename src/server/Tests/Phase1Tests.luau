@@ -853,21 +853,7 @@ function cases.bossWalksAndStrikes()
     assert(p.Pets[1].HP==100-BossData.Stages[1].Hit)
 end
 
-function cases.charmsAndLuck()
-    local Charms=require(core.Services.Charms)
-    local p={}
-    Charms.setup(p)
-    assert(p.Luck==0 and #p.Charms==5)
-    Charms.drop(p,1,function() return 66 end)
-    assert(not p.LastCharm)
-    Charms.drop(p,1,function() return 1 end)
-    assert(p.Luck==0 and p.LastCharm.Id==1 and p.LastCharm.Rarity=="Common" and p.Charms[1].Count==1)
-    for _,tier in {5,3,3,2} do Charms.give(p,tier,2) end
-    -- One charm at a time, only if owned.
-    assert(p.Luck==0 and Charms.wear(p,4)=="NO_CHARM" and Charms.wear(p,9)=="NO_CHARM")
-    assert(Charms.wear(p,3)=="OK" and p.Luck==20 and Charms.wear(p,5)=="OK" and p.Luck==60)
-    assert(p.Charms[5].Worn==1 and p.Charms[3].Worn==0 and p.Charms[3].Count==2)
-    assert(Charms.wear(p,0)=="OK" and p.Luck==0 and p.Charms[5].Worn==0)
+function cases.petsLuckMath()
     assert(Pets.ticketCount(1)==100 and Pets.ticketCount(1,100)==55*100+45*200)
     local pet=Pets.add({Pets={}},Pets.ticketCount(1,100),1000000,1,100)
     assert(pet.Species=="GoldenLion" and pet.SpeciesOdds==25)
@@ -990,7 +976,7 @@ function cases.adminTools()
     local moved
     local function run(who,...) return Admin.run(w,who,10,function(spot) moved=spot return "OK" end,...) end
     -- Guests get nothing from any command.
-    for _,op in {"coins","food","pet","egg","charm","house","dummy","stage","bosshp","bossrespawn","tp","reset","clearpets"} do
+    for _,op in {"coins","food","pet","egg","house","dummy","stage","bosshp","bossrespawn","tp","reset","clearpets"} do
         assert(run(5,op,"add",1)=="NOT_ADMIN")
     end
     assert(guest.Coins==0 and not guest.IsAdmin and #guest.Pets==1 and w.stages[1].boss.HP==300)
@@ -1016,8 +1002,6 @@ function cases.adminTools()
         assert(w:command(dev,"HatchEgg",11,function() return V(0,0,0) end,egg.Id)=="OK")
         assert(p.Pets[#p.Pets].EggType==kind)
     end
-    assert(run(dev,"charm","-",5)=="OK" and p.Luck==0)
-    assert(w:command(dev,"EquipCharm",11,function() return V(0,0,0) end,5)=="OK" and p.Luck==60)
     assert(run(dev,"tp","boss2",0)=="STAGE_LOCKED" and run(dev,"stage","-",1)=="OK" and run(dev,"tp","boss2",0)=="OK" and moved.Z==-133)
     assert(run(dev,"bosshp","-",2)=="OK" and w.stages[2].boss.HP==1)
     assert(run(dev,"bossrespawn","-",2)=="OK" and w.stages[2].boss.HP==1200 and w.stages[2].boss.Round==2)
@@ -1025,7 +1009,7 @@ function cases.adminTools()
     for _,pet in p.Pets do assert(pet.OriginStage==0) end
     p.Coins=100
     assert(w:command(dev,"BuyNeckCharm",12,function() return V(0,0,0) end,"PawTag")=="OK" and p.NeckCharm=="PawTag")
-    assert(run(dev,"reset","-",0)=="OK" and p.StagesCleared==0 and p.Luck==0 and p.Nest.Capacity==1 and #p.Nest.Eggs==0)
+    assert(run(dev,"reset","-",0)=="OK" and p.StagesCleared==0 and p.Nest.Capacity==1 and #p.Nest.Eggs==0)
     assert(#p.NeckCharms==0 and not p.NeckCharm)
     assert(run(dev,"nonsense","-",0)=="BAD_REQUEST")
 end

@@ -31,7 +31,6 @@ local DummyStyles = require(modelsDir:WaitForChild("DummyStyles"))
 local TrainRing = require(script.Parent:WaitForChild("TrainRing"))
 local PlaceGuide = require(script.Parent:WaitForChild("PlaceGuide"))
 local DummySign = require(script.Parent:WaitForChild("DummySign"))
-local CharmDrop = require(fxDir:WaitForChild("CharmDrop"))
 local BossPath = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BossPath"))
 local WorldVisuals = {}
 
@@ -868,7 +867,6 @@ local lastHeldCF: { [number]: CFrame } = {}
 local synced = false
 local fainted: { any } = {}
 local faintSeen: { [number]: number } = {}
-local charmSeen: number? = nil
 local lastMount: { id: string, hp: number }? = nil
 local function rootOf(userId: number?): BasePart?
 	local plr = userId and Players:GetPlayerByUserId(userId)
@@ -1656,16 +1654,6 @@ function WorldVisuals.Sync(snapshot: any)
 		end
 	end
 	lastMount = mounted and { id = mounted.Id, hp = mounted.HP } or nil
-
-	-- A new lucky charm drops where the boss fell.
-	local charm = owner.LastCharm
-	if charm and synced and charm.Id ~= charmSeen then
-		local from = stageVisuals[charm.Stage]
-		if from then
-			task.delay(1.1, CharmDrop.play, from.body + Vector3.new(0, 5, 0), charm, container)
-		end
-	end
-	charmSeen = charm and charm.Id or 0
 
 	-- Riders: Mounts, Pen Pets, Incubating Nest Eggs
 	local activePens: { [string]: boolean } = {}

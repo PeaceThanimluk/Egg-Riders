@@ -2,7 +2,6 @@
 -- Stateless: operates on the shared `world` state passed by Phase1.
 local Config = require(script.Parent.Parent.Parent.Data.Phase1Config)
 local Pets = require(script.Parent.Parent.Pets)
-local Charms = require(script.Parent.Parent.Charms)
 local NeckCharms = require(script.Parent.Parent.NeckCharms)
 
 local PlayerService = {}
@@ -33,7 +32,6 @@ function PlayerService.join(world, id, now)
                 Nest = { Eggs = {}, Capacity = 1, DummyLevel = 1, PenId = pen.Id, Position = pen.Position, DummyPosition = pen.Target or pen.Position + Config.TrainOffset, Status = "Empty" },
             }
             world.prices(p)
-            Charms.setup(p)
             NeckCharms.setup(p)
             Pets.initIndex(p)
             p.IsAdmin = Config.DevUsers[id] == true
