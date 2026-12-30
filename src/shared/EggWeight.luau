@@ -28,7 +28,7 @@ end
 EggWeight.MaxHeight = 7.45
 EggWeight.MaxDiameter = 9.20
 EggWeight.MaxBaseDiameter = 13.1
-EggWeight.MaxPetScale = 2.25
+EggWeight.MaxPetScale = 7
 
 function EggWeight.shellFraction(kg: number): number
     return .5 + .5 * growth(kg)
