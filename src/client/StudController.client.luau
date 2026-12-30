@@ -1,6 +1,7 @@
 -- Egg Riders Stud HUD | real v0.5.0 actions via the existing client adapter
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
+local TweenService=game:GetService("TweenService")
 local UIS=game:GetService("UserInputService")
 local player=Players.LocalPlayer
 local playerGui=player:WaitForChild("PlayerGui")
@@ -463,11 +464,16 @@ local winScale=Instance.new("UIScale",win)
 local header=tile(win,"Header",-3,-6,592,63,"blue",5)
 local heading=txt(header,"Title","",19,6,467,43,"white",true)
 local body=box(win,"Body",0,60,586,310,3)
-local animalsWin, renderHotbar, settingsPanel, shopPanel
+local animalsWin, renderHotbar, settingsPanel, shopPanel, setPetsDrawer
 local function close()
     settingsPanel.window.Visible=false
     shopPanel.setVisible(false)
-    modal=nil shade.Visible=false win.Visible=false if animalsWin then animalsWin.Visible=false end hud.Visible=true; if renderHotbar then renderHotbar() end
+    local wasPets=(modal=="Pets")
+    modal=nil shade.Visible=false win.Visible=false
+    if setPetsDrawer then setPetsDrawer(false, not wasPets) elseif animalsWin then animalsWin.Visible=false end
+    hud.Visible=true
+    sideBar.Visible=true
+    if renderHotbar then renderHotbar() end
     layout()
     refresh(snap)
 end
@@ -477,45 +483,279 @@ settingsPanel=require(uiPanels:WaitForChild("SettingsPanel")).new(root,close,req
 shopPanel=require(uiPanels:WaitForChild("CharmShopPanel")).new(root,{buy=net.BuyNeckCharm,equip=net.EquipNeckCharm,close=close})
 
 ----------------------------------------------------------------------
--- MY ANIMALS PANEL (Image 1) & BOTTOM CARRY HOTBAR (Image 2)
+-- MY ANIMALS SLIDE-OUT RIGHT SIDEBAR & BOTTOM CARRY HOTBAR
 ----------------------------------------------------------------------
+local PETS_W, PETS_PANEL_H, PETS_TOTAL_H = 460, 396, 454
+local PETS_OPEN_POS = UDim2.new(1, -14, .5, 0)
+local PETS_CLOSED_POS = UDim2.new(1, 510, .5, 0)
+
+local rarityGradients = {
+    Starter = { top = Color3.fromHex("E2F9FF"), mid = Color3.fromHex("68D4FF"), bottom = Color3.fromHex("1E82CC") },
+    Common = { top = Color3.fromHex("F6F8FC"), mid = Color3.fromHex("BCC6D8"), bottom = Color3.fromHex("6C768C") },
+    Uncommon = { top = Color3.fromHex("DEFFD8"), mid = Color3.fromHex("60EE3A"), bottom = Color3.fromHex("1A9E24") },
+    Rare = { top = Color3.fromHex("DCF2FF"), mid = Color3.fromHex("3AAEFF"), bottom = Color3.fromHex("1456D6") },
+    Epic = { top = Color3.fromHex("F6DEFF"), mid = Color3.fromHex("C85EFF"), bottom = Color3.fromHex("7620C8") },
+    Legendary = { top = Color3.fromHex("FFF4C8"), mid = Color3.fromHex("FFBE2B"), bottom = Color3.fromHex("D96B08") },
+    Mythic = { top = Color3.fromHex("FFDCE2"), mid = Color3.fromHex("FF465C"), bottom = Color3.fromHex("A80E22") },
+}
+
+local function addStudGrid(parent: Frame, w: number, h: number, pitch: number, sqSize: number, color: Color3, transp: number, z: number)
+    local cols = math.max(1, math.floor(w / pitch))
+    local rows = math.max(1, math.floor(h / pitch))
+    local startX = math.floor((w - cols * pitch) * .5 + (pitch - sqSize) * .5)
+    local startY = math.floor((h - rows * pitch) * .5 + (pitch - sqSize) * .5)
+    for r = 0, rows - 1 do
+        for c = 0, cols - 1 do
+            local s = Instance.new("Frame")
+            s.Name = "Stud"
+            s.Size = U(sqSize, sqSize)
+            s.Position = U(startX + c * pitch, startY + r * pitch)
+            s.BackgroundColor3 = color
+            s.BackgroundTransparency = transp
+            s.BorderSizePixel = 0
+            s.ZIndex = z
+            s.Parent = parent
+            local cr = Instance.new("UICorner")
+            cr.CornerRadius = UDim.new(0, 2)
+            cr.Parent = s
+        end
+    end
+end
+
+local function makeStudActionBtn(parent: Instance, name: string, labelText: string, pos: UDim2, size: UDim2, palette: string, z: number, onClick: () -> ())
+    local isGreen = (palette == "green")
+    local btn = Instance.new("TextButton")
+    btn.Name = name
+    btn.Position = pos
+    btn.Size = size
+    btn.BackgroundColor3 = Color3.new(1, 1, 1)
+    btn.BorderSizePixel = 0
+    btn.Text = ""
+    btn.AutoButtonColor = false
+    btn.ZIndex = z
+    btn.Parent = parent
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+
+    local outer = Instance.new("UIStroke", btn)
+    outer.Color = isGreen and Color3.fromRGB(14, 34, 10) or Color3.fromRGB(36, 8, 8)
+    outer.Thickness = 2.8
+    outer.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+    local face = Instance.new("Frame", btn)
+    face.Name = "Face"
+    face.Size = UDim2.fromScale(1, 1)
+    face.BackgroundColor3 = Color3.new(1, 1, 1)
+    face.BorderSizePixel = 0
+    face.ClipsDescendants = true
+    face.ZIndex = z
+    Instance.new("UICorner", face).CornerRadius = UDim.new(0, 7)
+
+    local grad = Instance.new("UIGradient", face)
+    grad.Rotation = 90
+    grad.Color = isGreen and ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(116, 255, 62)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(58, 240, 28)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(28, 206, 12)),
+    }) or ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 62, 54)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(238, 28, 24)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(204, 16, 16)),
+    })
+
+    addStudGrid(face, size.X.Offset, size.Y.Offset, 18, 10,
+        isGreen and Color3.fromRGB(18, 152, 8) or Color3.fromRGB(165, 10, 10), 0.62, z + 1)
+
+    local innerRim = Instance.new("Frame", face)
+    innerRim.Name = "InnerRim"
+    innerRim.Size = UDim2.new(1, -4, 1, -4)
+    innerRim.Position = U(2, 2)
+    innerRim.BackgroundTransparency = 1
+    innerRim.BorderSizePixel = 0
+    innerRim.ZIndex = z + 2
+    Instance.new("UICorner", innerRim).CornerRadius = UDim.new(0, 5)
+    local innerStroke = Instance.new("UIStroke", innerRim)
+    innerStroke.Color = isGreen and Color3.fromRGB(190, 255, 160) or Color3.fromRGB(255, 146, 142)
+    innerStroke.Transparency = 0.2
+    innerStroke.Thickness = 1.8
+    innerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+    local lbl = Instance.new("TextLabel", btn)
+    lbl.Name = "Caption"
+    lbl.Position = U(6, 4)
+    lbl.Size = UDim2.new(1, -12, 1, -8)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamBlack
+    lbl.Text = labelText
+    lbl.TextColor3 = Color3.new(1, 1, 1)
+    lbl.TextScaled = true
+    lbl.ZIndex = z + 3
+    local lblStroke = Instance.new("UIStroke", lbl)
+    lblStroke.Color = Color3.new(0, 0, 0)
+    lblStroke.Thickness = 2.8
+    lblStroke.LineJoinMode = Enum.LineJoinMode.Round
+
+    local btnScale = Instance.new("UIScale", btn)
+    local function toScale(v)
+        TweenService:Create(btnScale, TweenInfo.new(.08), { Scale = v }):Play()
+    end
+    btn.MouseEnter:Connect(function() toScale(1.035) end)
+    btn.MouseLeave:Connect(function() toScale(1) end)
+    btn.MouseButton1Down:Connect(function() toScale(0.95) end)
+    btn.MouseButton1Up:Connect(function() toScale(1) end)
+    btn.Activated:Connect(function() toScale(1) onClick() end)
+    return btn
+end
+
+-- Outer transparent container so "Equip Best" floats cleanly below the right edge of the main box.
 animalsWin=Instance.new("Frame")
 animalsWin.Name="MyAnimalsWin"
-animalsWin.AnchorPoint=A(.5,.46)
-animalsWin.Position=UDim2.fromScale(.5,.46)
-animalsWin.Size=U(396,470)
-animalsWin.BackgroundColor3=Color3.fromRGB(16,18,24)
+animalsWin.AnchorPoint=A(1,.5)
+animalsWin.Position=PETS_CLOSED_POS
+animalsWin.Size=U(PETS_W,PETS_TOTAL_H)
+animalsWin.BackgroundTransparency=1
 animalsWin.BorderSizePixel=0
 animalsWin.Visible=false
-animalsWin.Active=true
+animalsWin.Active=false
 animalsWin.ZIndex=12
 animalsWin.Parent=root
-do
-    local c=Instance.new("UICorner") c.CornerRadius=UDim.new(0,18) c.Parent=animalsWin
-    local st=Instance.new("UIStroke") st.Color=Color3.fromRGB(10,12,18) st.Thickness=4 st.Parent=animalsWin
-end
 local animalsScale=Instance.new("UIScale",animalsWin)
 
-local animalsHeader=tile(animalsWin,"Header",0,0,396,58,"gold",13)
-txt(animalsHeader,"Title","My Animals",18,7,300,40,"white",true)
-button(animalsHeader,"Close","X",336,5,50,46,"red",close)
+local animalsTween: Tween? = nil
+setPetsDrawer=function(show: boolean, instant: boolean?)
+    if animalsTween then animalsTween:Cancel() animalsTween=nil end
+    if show then
+        animalsWin.Visible=true
+        if instant or not D.Motion then
+            animalsWin.Position=PETS_OPEN_POS
+        else
+            animalsTween=TweenService:Create(animalsWin,TweenInfo.new(.24,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),{Position=PETS_OPEN_POS})
+            animalsTween:Play()
+        end
+    else
+        if instant or not D.Motion or not animalsWin.Visible then
+            animalsWin.Position=PETS_CLOSED_POS
+            animalsWin.Visible=false
+        else
+            local tw=TweenService:Create(animalsWin,TweenInfo.new(.2,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{Position=PETS_CLOSED_POS})
+            animalsTween=tw
+            tw.Completed:Once(function()
+                if modal~="Pets" and animalsTween==tw then
+                    animalsWin.Visible=false
+                end
+            end)
+            tw:Play()
+        end
+    end
+end
 
-local plotLabel=txt(animalsWin,"PlotLabel","ON YOUR PLOT",16,66,142,24,"white",true)
-local plotCount=txt(animalsWin,"PlotCount","0/4",162,66,70,24,"63FF58",true)
+local animalsPanel=Instance.new("Frame")
+animalsPanel.Name="Panel"
+animalsPanel.Position=U(0,0)
+animalsPanel.Size=U(PETS_W,PETS_PANEL_H)
+animalsPanel.BackgroundColor3=Color3.fromRGB(50,52,64)
+animalsPanel.BorderSizePixel=0
+animalsPanel.ClipsDescendants=true
+animalsPanel.Active=true
+animalsPanel.ZIndex=12
+animalsPanel.Parent=animalsWin
+do
+    Instance.new("UICorner",animalsPanel).CornerRadius=UDim.new(0,8)
+    local st=Instance.new("UIStroke",animalsPanel)
+    st.Color=Color3.fromRGB(16,18,24)
+    st.Thickness=3.5
+    st.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+end
+
+-- Dark recessed stud grid across the sidebar body (matches reference image).
+local bodyStuds=Instance.new("Frame")
+bodyStuds.Name="BodyStuds"
+bodyStuds.Position=U(0,54)
+bodyStuds.Size=U(PETS_W,PETS_PANEL_H-54)
+bodyStuds.BackgroundTransparency=1
+bodyStuds.BorderSizePixel=0
+bodyStuds.ClipsDescendants=true
+bodyStuds.ZIndex=12
+bodyStuds.Parent=animalsPanel
+addStudGrid(bodyStuds,PETS_W,PETS_PANEL_H-54,24,12,Color3.fromRGB(34,36,46),0.34,12)
+
+-- Warm peach/cream header with stud texture and glossy diagonal streak (no +1 Equip button).
+local animalsHeader=Instance.new("Frame")
+animalsHeader.Name="Header"
+animalsHeader.Position=U(0,0)
+animalsHeader.Size=U(PETS_W,54)
+animalsHeader.BackgroundColor3=Color3.new(1,1,1)
+animalsHeader.BorderSizePixel=0
+animalsHeader.ClipsDescendants=true
+animalsHeader.ZIndex=13
+animalsHeader.Parent=animalsPanel
+do
+    local hg=Instance.new("UIGradient",animalsHeader)
+    hg.Rotation=82
+    hg.Color=ColorSequence.new({
+        ColorSequenceKeypoint.new(0,Color3.fromRGB(252,222,182)),
+        ColorSequenceKeypoint.new(0.5,Color3.fromRGB(242,190,138)),
+        ColorSequenceKeypoint.new(1,Color3.fromRGB(216,158,112)),
+    })
+    addStudGrid(animalsHeader,PETS_W,54,22,11,Color3.fromRGB(190,132,84),0.8,13)
+    local shineBar=Instance.new("Frame",animalsHeader)
+    shineBar.Name="Gloss"
+    shineBar.Position=U(64,-24)
+    shineBar.Size=U(84,110)
+    shineBar.Rotation=24
+    shineBar.BackgroundColor3=Color3.new(1,1,1)
+    shineBar.BackgroundTransparency=0.82
+    shineBar.BorderSizePixel=0
+    shineBar.ZIndex=14
+    local divider=Instance.new("Frame",animalsHeader)
+    divider.Name="Divider"
+    divider.Position=U(0,51)
+    divider.Size=U(PETS_W,3)
+    divider.BackgroundColor3=Color3.fromRGB(16,18,24)
+    divider.BorderSizePixel=0
+    divider.ZIndex=15
+end
+
+local plotCount=Instance.new("TextLabel")
+plotCount.Name="ActiveCount"
+plotCount.Position=U(14,8)
+plotCount.Size=U(290,36)
+plotCount.BackgroundTransparency=1
+plotCount.Font=Enum.Font.GothamBlack
+plotCount.Text="0/4 Active"
+plotCount.TextColor3=Color3.new(1,1,1)
+plotCount.TextXAlignment=Enum.TextXAlignment.Left
+plotCount.TextScaled=true
+plotCount.ZIndex=15
+plotCount.Parent=animalsHeader
+do
+    local s=Instance.new("UIStroke",plotCount)
+    s.Color=Color3.new(0,0,0)
+    s.Thickness=3.2
+    s.LineJoinMode=Enum.LineJoinMode.Round
+end
+
+makeStudActionBtn(animalsHeader,"Close","X",U(PETS_W-44,9),U(34,34),"red",16,close)
 
 local animalsList=Instance.new("ScrollingFrame")
 animalsList.Name="AnimalsList"
-animalsList.Position=U(12,96)
-animalsList.Size=U(372,302)
+animalsList.Position=U(10,62)
+animalsList.Size=U(PETS_W-20,PETS_PANEL_H-72)
 animalsList.BackgroundTransparency=1
 animalsList.BorderSizePixel=0
 animalsList.ScrollBarThickness=5
+animalsList.ScrollBarImageColor3=Color3.fromRGB(190,198,214)
+animalsList.ScrollBarImageTransparency=0.25
 animalsList.ScrollingDirection=Enum.ScrollingDirection.Y
 animalsList.AutomaticCanvasSize=Enum.AutomaticSize.Y
 animalsList.CanvasSize=U(0,0)
 animalsList.ZIndex=13
-animalsList.Parent=animalsWin
+animalsList.Parent=animalsPanel
 do
+    local pad=Instance.new("UIPadding",animalsList)
+    pad.PaddingTop=UDim.new(0,2)
+    pad.PaddingBottom=UDim.new(0,6)
+    pad.PaddingLeft=UDim.new(0,2)
+    pad.PaddingRight=UDim.new(0,6)
     local lay=Instance.new("UIListLayout")
     lay.FillDirection=Enum.FillDirection.Vertical
     lay.Padding=UDim.new(0,8)
@@ -523,7 +763,7 @@ do
     lay.Parent=animalsList
 end
 
-local equipBestBtn=button(animalsWin,"EquipBest","EQUIP BEST",14,406,368,52,"green",function()
+local equipBestBtn=makeStudActionBtn(animalsWin,"EquipBest","Equip Best",U(PETS_W-194,PETS_PANEL_H+10),U(194,48),"green",14,function()
     local pets=snap.Player.Pets
     if #pets==0 then return end
     -- Sort all pets by IncomePerSecond descending
@@ -544,7 +784,6 @@ local equipBestBtn=button(animalsWin,"EquipBest","EQUIP BEST",14,406,368,52,"gre
         desired[p.Id]=true
         pickedCount+=1
     end
-    -- Remove any lower-income pet currently in pen first
     local ops=0
     for _,p in pets do
         if p.InPen and not desired[p.Id] then
@@ -552,18 +791,26 @@ local equipBestBtn=button(animalsWin,"EquipBest","EQUIP BEST",14,406,368,52,"gre
             ops+=1
         end
     end
-    -- Dismount if one of our top-income pets is currently mounted
     if snap.Player.MountedPetId and desired[snap.Player.MountedPetId] then
         net.DismountPet()
+        ops+=1
     end
-    task.delay(ops>0 and .18 or .04,function()
+    local toEquip=0
+    for _,p in sorted do
+        if desired[p.Id] and not p.InPen then toEquip+=1 end
+    end
+    if ops==0 and toEquip==0 then
+        notify("Best pets are already active!")
+        return
+    end
+    task.delay(ops>0 and .18 or .02,function()
         for _,p in sorted do
             if desired[p.Id] and not p.InPen then
                 net.SetPetInPen(p.Id,true)
             end
         end
     end)
-    notify("Equipped best income pets to your plot!")
+    notify("Equipped best income pets!")
 end)
 
 -- Bottom Carry Hotbar (Image 2 — shows picked-up pets with slot #, $X/s & bounce-in animation!)
@@ -748,6 +995,13 @@ local function modalKey()
     if modal=="Settings" or modal=="CharmShop" then return modal end
     local p=snap.Player local pet=petById(selected) or active()
     if modal=="Index" or modal=="Inventory" then return panels.key(modal,p) end
+    if modal=="Pets" then
+        local keys={"Pets",p.MountedPetId or "",p.HeldPetId or "",tostring(p.CarriedEggId)}
+        for _,v in p.Pets do
+            table.insert(keys,v.Id..":"..(v.InPen and "1" or "0")..":"..v.IncomePerSecond..":"..v.Level..":"..(v.Mutation or ""))
+        end
+        return table.concat(keys,"/")
+    end
     return table.concat({modal or "",tostring(selected),#p.Pets,p.Food,p.Nest.Status,
         p.MountedPetId or "",p.HeldPetId or "",tostring(p.CarriedEggId),tostring(pet and pet.InPen),
         pet and pet.XP or 0,pet and pet.HP or 0,pet and pet.Training or 0,
@@ -786,14 +1040,14 @@ render=function()
         panels.inventory(body,data,hatch,goHome)
     elseif modal=="Pets" then
         for _,c in animalsList:GetChildren() do
-            if not c:IsA("UIListLayout") then c:Destroy() end
+            if not c:IsA("UIListLayout") and not c:IsA("UIPadding") then c:Destroy() end
         end
-        plotCount.Text=tostring(count).."/4"
+        plotCount.Text=tostring(count).."/4 Active"
         if #data.Pets==0 then
-            txt(animalsList,"Empty","Waiting for your starter pet...",10,40,350,36)
+            txt(animalsList,"Empty","Waiting for your starter pet...",10,40,330,36)
             return
         end
-        -- Sort: On-plot pets first (highest $/s first), then carried pets (highest $/s first)
+        -- Sort: Active (in pen) pets first (highest $/s first), then inactive pets (highest $/s first)
         local ordered=table.clone(data.Pets)
         table.sort(ordered,function(a,b)
             if a.InPen~=b.InPen then return a.InPen end
@@ -802,98 +1056,171 @@ render=function()
         end)
 
         for idx,v in ordered do
+            local rStyle=rarityGradients[v.Rarity] or rarityGradients.Common
+            local rSeq=ColorSequence.new({
+                ColorSequenceKeypoint.new(0,rStyle.top),
+                ColorSequenceKeypoint.new(0.45,rStyle.mid),
+                ColorSequenceKeypoint.new(1,rStyle.bottom),
+            })
+
             local rowCard=Instance.new("Frame")
             rowCard.Name="Row_"..v.Id
-            rowCard.Size=U(364,88)
-            rowCard.BackgroundColor3=Color3.fromRGB(16,18,24)
+            rowCard.Size=U(PETS_W-32,90)
+            rowCard.BackgroundColor3=Color3.fromRGB(20,22,30)
             rowCard.BorderSizePixel=0
+            rowCard.ClipsDescendants=true
             rowCard.LayoutOrder=idx
             rowCard.ZIndex=14
             rowCard.Parent=animalsList
             do
-                local rc=Instance.new("UICorner") rc.CornerRadius=UDim.new(0,14) rc.Parent=rowCard
-                local rs=Instance.new("UIStroke") rs.Color=Color3.fromRGB(245,248,255) rs.Thickness=2.4 rs.Parent=rowCard
+                Instance.new("UICorner",rowCard).CornerRadius=UDim.new(0,14)
+                local rs=Instance.new("UIStroke",rowCard)
+                rs.Color=Color3.fromRGB(224,230,242)
+                rs.Thickness=2.2
+                rs.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+
+                local bgGrad=Instance.new("UIGradient",rowCard)
+                bgGrad.Rotation=90
+                bgGrad.Color=ColorSequence.new({
+                    ColorSequenceKeypoint.new(0,Color3.fromRGB(26,28,38)),
+                    ColorSequenceKeypoint.new(1,Color3.fromRGB(16,18,24)),
+                })
+
+                -- Rounded square rarity-gradient glow background behind the pet portrait (no rays).
+                local glow=Instance.new("Frame",rowCard)
+                glow.Name="Glow"
+                glow.Position=U(9,8)
+                glow.Size=U(74,74)
+                glow.BackgroundColor3=Color3.new(1,1,1)
+                glow.BorderSizePixel=0
+                glow.ClipsDescendants=true
+                glow.ZIndex=15
+                Instance.new("UICorner",glow).CornerRadius=UDim.new(0,14)
+                local glowStroke=Instance.new("UIStroke",glow)
+                glowStroke.Color=Color3.fromRGB(10,12,18)
+                glowStroke.Thickness=2
+                glowStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+
+                local glowGrad=Instance.new("UIGradient",glow)
+                glowGrad.Rotation=90
+                glowGrad.Color=rSeq
+
+                -- Subtle vertical gloss stripes over the rarity gradient, matching reference image.
+                for stripe=0,2 do
+                    local barStripe=Instance.new("Frame",glow)
+                    barStripe.Name="Stripe"..stripe
+                    barStripe.Position=U(8+stripe*24,0)
+                    barStripe.Size=U(12,74)
+                    barStripe.BackgroundColor3=Color3.new(1,1,1)
+                    barStripe.BackgroundTransparency=0.88
+                    barStripe.BorderSizePixel=0
+                    barStripe.ZIndex=15
+                end
             end
 
-            -- Left: Square 3D ViewportFrame portrait on rarity backdrop
-            local bgCol=petColors[v.Rarity] or "blue"
-            local portBox=tile(rowCard,"PortraitBg",8,8,72,72,bgCol,15,function()
-                selected=v.Id
-                if not v.InPen then
-                    toggleHoldPet(v)
-                    close()
-                end
-            end)
-            icon(portBox,"Pet:"..v.Species,3,2,66,false,v.Mutation)
+            -- Left: 3D Pet ViewportFrame centered inside the rounded square rarity glow
+            local port=icon(rowCard,"Pet:"..v.Species,11,10,70,false,v.Mutation)
+            if port then port.ZIndex=16 end
 
-            -- Middle: Pet Name, Level/Mutation Tag, Bright Green "$X/s"
-            local nameLbl=txt(rowCard,"Name",fullName(v),88,8,154,26,shades[v.Mutation] or (v.Rarity=="Rare" and "76C8FF" or v.Rarity=="Epic" and "FFD652" or v.Rarity=="Legendary" and "FF7A6B" or "72FF7A"),true)
+            -- Middle: optional Mutation badge, Rarity-gradient Pet Name, and bright green $/s underneath
+            local displayName=v.Species:gsub("(%l)(%u)","%1 %2")
+            local hasMut=v.Mutation~=nil and v.Mutation~=""
+            local textW=PETS_W-32-228 -- generous middle column width (200 px at PETS_W=460)
+
+            if hasMut then
+                local mutLbl=Instance.new("TextLabel",rowCard)
+                mutLbl.Name="Mutation"
+                mutLbl.Position=U(94,7)
+                mutLbl.Size=U(textW,19)
+                mutLbl.BackgroundTransparency=1
+                mutLbl.Font=Enum.Font.GothamBlack
+                mutLbl.Text=string.upper(v.Mutation)
+                mutLbl.TextColor3=shades[v.Mutation] and D.color(shades[v.Mutation]) or Color3.fromHex("FFDA47")
+                mutLbl.TextXAlignment=Enum.TextXAlignment.Left
+                mutLbl.TextYAlignment=Enum.TextYAlignment.Center
+                mutLbl.TextScaled=true
+                mutLbl.ZIndex=16
+                local mc=Instance.new("UITextSizeConstraint",mutLbl)
+                mc.MaxTextSize=16
+                mc.MinTextSize=10
+                local ms=Instance.new("UIStroke",mutLbl)
+                ms.Color=Color3.new(0,0,0)
+                ms.Thickness=2.4
+                ms.LineJoinMode=Enum.LineJoinMode.Round
+            end
+
+            local nameLbl=Instance.new("TextLabel",rowCard)
+            nameLbl.Name="PetName"
+            nameLbl.Position=U(94,hasMut and 27 or 16)
+            nameLbl.Size=U(textW,30)
+            nameLbl.BackgroundTransparency=1
+            nameLbl.Font=Enum.Font.GothamBlack
+            nameLbl.Text=displayName
+            nameLbl.TextColor3=Color3.new(1,1,1)
+            nameLbl.TextXAlignment=Enum.TextXAlignment.Left
+            nameLbl.TextYAlignment=Enum.TextYAlignment.Center
+            nameLbl.TextScaled=true
             nameLbl.ZIndex=16
-            local subText=(v.Mutation and (string.upper(v.Mutation).." • ") or "").."LV."..v.Level..(v.InPen and "" or (data.MountedPetId==v.Id and " • RIDING" or data.HeldPetId==v.Id and " • HELD" or " • BAG"))
-            local subLbl=txt(rowCard,"Sub",subText,88,34,154,20,"FFFFFF",true)
-            subLbl.ZIndex=16
-            local incLbl=txt(rowCard,"Income","$"..v.IncomePerSecond.."/s  •  "..(v.WeightKg or 1).." kg",88,54,154,24,"5BFF6A",true)
-            incLbl.ZIndex=16
+            do
+                local nc=Instance.new("UITextSizeConstraint",nameLbl)
+                nc.MaxTextSize=24
+                nc.MinTextSize=13
+                local ng=Instance.new("UIGradient",nameLbl)
+                ng.Rotation=90
+                ng.Color=rSeq
+                local ns=Instance.new("UIStroke",nameLbl)
+                ns.Color=Color3.new(0,0,0)
+                ns.Thickness=2.8
+                ns.LineJoinMode=Enum.LineJoinMode.Round
+            end
 
-            -- Right Top: Blue "PICK UP" (if in farm) or Green "PLACE" (if in bag)
-            local isHeld=data.HeldPetId==v.Id
-            local topLabel=v.InPen and "PICK UP" or isHeld and "PUT AWAY" or "HOLD"
-            local topColor=v.InPen and "blue" or "green"
-            local actionBtn=button(rowCard,"PickOrPlace",topLabel,248,8,106,33,topColor,function()
-                if isHeld then net.StowPet() return end
-                if data.CarriedEggId then notify("Place your egg before holding a pet",true) return end
+            local rateStr=theme.FormatNumber(v.IncomePerSecond):gsub("%.0(%a)$","%1")
+            local moneyLbl=Instance.new("TextLabel",rowCard)
+            moneyLbl.Name="Income"
+            moneyLbl.Position=U(94,hasMut and 58 or 49)
+            moneyLbl.Size=U(textW,24)
+            moneyLbl.BackgroundTransparency=1
+            moneyLbl.Font=Enum.Font.GothamBlack
+            moneyLbl.Text="$"..rateStr.."/s"
+            moneyLbl.TextColor3=Color3.fromRGB(98,255,90)
+            moneyLbl.TextXAlignment=Enum.TextXAlignment.Left
+            moneyLbl.TextYAlignment=Enum.TextYAlignment.Center
+            moneyLbl.TextScaled=true
+            moneyLbl.ZIndex=16
+            do
+                local ic=Instance.new("UITextSizeConstraint",moneyLbl)
+                ic.MaxTextSize=21
+                ic.MinTextSize=12
+                local ig=Instance.new("UIGradient",moneyLbl)
+                ig.Rotation=90
+                ig.Color=ColorSequence.new(Color3.fromRGB(165,255,148),Color3.fromRGB(68,236,72))
+                local is=Instance.new("UIStroke",moneyLbl)
+                is.Color=Color3.new(0,0,0)
+                is.Thickness=2.6
+                is.LineJoinMode=Enum.LineJoinMode.Round
+            end
+
+            -- Right: Red "Unequip" (when Active in pen) or Green "Equip" (when inactive)
+            local isActive=v.InPen==true
+            makeStudActionBtn(rowCard,"ToggleEquip",isActive and "Unequip" or "Equip",U(PETS_W-32-124,20),U(114,50),isActive and "red" or "green",16,function()
                 selected=v.Id
-                if v.InPen and not world.InsideOwnPen() then
-                    -- Too far to lift it by hand, so it goes straight to the bag.
-                    justPickedUpIds[v.Id]=os.clock()
+                if isActive then
                     net.SetPetInPen(v.Id,false)
-                    return
-                end
-                net.HoldPet(v.Id)
-                close()
-                notify("Walk into your pen and click where to place it")
-            end)
-            actionBtn.ZIndex=16
-
-            -- Right Bottom: Red "SELL" button with server-quoted SellPrice & safety double-click confirm
-            local isStarter=(v.OriginStage==0) or (v.SellPrice~=nil and v.SellPrice<=0)
-            local isConfirming=(sellConfirmId==v.Id and os.clock()<sellConfirmUntil)
-            local sellText=isStarter and "STARTER" or isConfirming and "CONFIRM?" or (v.SellPrice and ("SELL $"..theme.FormatNumber(v.SellPrice)) or "SELL")
-            local sellBtn=button(rowCard,"Sell",sellText,248,47,106,33,isStarter and "navy" or "red",function()
-                if isStarter then
-                    notify("Starter pet cannot be sold",true)
-                    return
-                end
-                if #data.Pets<=1 then
-                    notify("Cannot sell your last pet!",true)
-                    return
-                end
-                if v.InPen then
-                    notify("Pick up this pet from your plot before selling",true)
-                    return
-                end
-                if data.MountedPetId==v.Id then
-                    notify("Dismount before selling this pet",true)
-                    return
-                end
-                if data.HeldPetId==v.Id then
-                    notify("Put away this pet before selling",true)
-                    return
-                end
-                if sellConfirmId~=v.Id or os.clock()>=sellConfirmUntil then
-                    sellConfirmId=v.Id
-                    sellConfirmUntil=os.clock()+2.5
-                    render()
-                    local priceStr=v.SellPrice and (" for $"..theme.FormatNumber(v.SellPrice)) or ""
-                    notify("Click again to sell "..fullName(v)..priceStr)
-                    return
-                end
-                sellConfirmId=nil
-                if not net.SellPet(v.Id) then
-                    notify("Could not reach server to sell pet",true)
+                else
+                    if data.MountedPetId==v.Id then
+                        if data.CarriedEggId then
+                            notify("Place your egg before equipping this pet",true)
+                            return
+                        end
+                        net.DismountPet()
+                        task.delay(.14,function()
+                            net.SetPetInPen(v.Id,true)
+                        end)
+                    else
+                        net.SetPetInPen(v.Id,true)
+                    end
                 end
             end)
-            sellBtn.ZIndex=16
         end
     else
         local key="chest" local color="green"
@@ -942,8 +1269,19 @@ render=function()
 end
 open=function(name)
     if revealing then return end
+    if name=="Pets" and modal=="Pets" then close() return end
     if not modal and name~="Hatch" then local pet=active() selected=pet and pet.Id end
-    modal=name shade.Visible=true; local isPets=(name=="Pets"); settingsPanel.window.Visible=name=="Settings"; shopPanel.setVisible(name=="CharmShop"); win.Visible=not isPets and name~="Settings" and name~="CharmShop"; animalsWin.Visible=isPets; hud.Visible=false; renderHotbar()
+    modal=name
+    local isPets=(name=="Pets")
+    shade.Visible=true
+    shade.BackgroundTransparency=isPets and 0.85 or 0.45
+    settingsPanel.window.Visible=name=="Settings"
+    shopPanel.setVisible(name=="CharmShop")
+    win.Visible=not isPets and name~="Settings" and name~="CharmShop"
+    setPetsDrawer(isPets, not isPets)
+    hud.Visible=isPets
+    sideBar.Visible=not isPets
+    renderHotbar()
     layout()
     render()
 end
@@ -1042,7 +1380,7 @@ layout=function()
     local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/104))
     groups[menu].Scale=menuScale
     menu.Position=UDim2.new(0,14,.4,0)
-    hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
+    hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.clamp(math.min((w-28)/482,(h-90)/468),.54,1.06)
     tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
         groups[stopGroup].Scale=math.min(.58,s)
@@ -1053,7 +1391,7 @@ layout=function()
     winScale.Scale=math.min((w-24)/600,(h-36)/392,1.16)
     toast.Size=U(math.min(w-28,490*s),30*s)
     local toastY=top+math.ceil(16*s)
-    if modal then
+    if modal and modal~="Pets" then
         local tall=modal=="CharmShop" and shopPanel.window.Size.Y.Offset*shopPanel.scale.Scale or 390*winScale.Scale
         toastY=math.max(0,math.floor((h-tall)*.5-32*s-5))
         win.Position=UDim2.new(.5,0,.5,toastY==0 and 6 or 0)
@@ -1100,7 +1438,7 @@ net.On("PetHatched",function(pet)
     task.defer(function()
         settingsPanel.window.Visible=false
         shopPanel.setVisible(false)
-        modal=nil shade.Visible=false win.Visible=false if animalsWin then animalsWin.Visible=false end hud.Visible=false
+        modal=nil shade.Visible=false win.Visible=false setPetsDrawer(false,true) sideBar.Visible=true hud.Visible=false
         if renderHotbar then renderHotbar() end
         -- The neck charm's dice come first. The server threw them when it hatched the egg.
         local roll=snap.Player.LastRoll
