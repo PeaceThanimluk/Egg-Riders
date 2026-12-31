@@ -1,10 +1,10 @@
 -- Run on the Server during Studio Play. No real players or data stores required.
 local core = script.Parent.Parent
-local Game = require(core.Services.Phase1)
+local Game = require(core.World.Phase1)
 local Guard = require(core.Network.Guard)
 local Config = require(core.Data.Phase1Config)
 local BossData = require(core.Data.BossData)
-local Pets = require(core.Services.Pets)
+local Pets = require(core.Features.Pets.Pets)
 local V = Vector3.new
 
 -- Combat fixtures need a predictable protected pet. Live joins wait for ChooseStarterPet.
@@ -99,7 +99,7 @@ function cases.forestReroll()
 end
 
 function cases.nestStorage()
-    local Store = require(core.Data.NestStore)
+    local Store = require(core.Persistence.NestStore)
     local db = {}
     function db:UpdateAsync(key,transform)
         local record=transform(self[key])
@@ -133,7 +133,7 @@ function cases.nestStorage()
 end
 
 function cases.weightDimensions()
-    local W=require(game.ReplicatedStorage.Shared.EggWeight)
+    local W=require(game.ReplicatedStorage.Shared.Math.EggWeight)
     local prevPet,prevD,prevShell = 0,0,0
     local bounds = V(3.565,4.75,3.565)
     for _,kg in {1,2,9,10,25,100,1000,1000000,1000000000} do
@@ -150,7 +150,7 @@ function cases.weightDimensions()
 end
 
 function cases.weightVisualTargets()
-    local W=require(game.ReplicatedStorage.Shared.EggWeight)
+    local W=require(game.ReplicatedStorage.Shared.Math.EggWeight)
     assert(W.MaxHeight==7.45 and W.MaxDiameter==9.20)
     assert(W.MaxBaseDiameter==13.1 and W.MaxPetScale==2.25)
     local body=V(3.565,4.75,3.565)
@@ -163,7 +163,7 @@ function cases.weightVisualTargets()
 end
 
 function cases.weightReplication()
-    local W=require(game.ReplicatedStorage.Shared.EggWeight)
+    local W=require(game.ReplicatedStorage.Shared.Math.EggWeight)
     local w,pos,cmd=setup()
     local p=w.players[1]
     local a=Pets.add(p,1,1000000,1,0,10,"MeadowEgg")
@@ -187,7 +187,7 @@ function cases.weightReplication()
 end
 
 function cases.newEggWeights()
-    local Weight = require(game.ReplicatedStorage.Shared.EggWeight)
+    local Weight = require(game.ReplicatedStorage.Shared.Math.EggWeight)
     local u = 1
     local function draw() return u end
     assert(Weight.MinKg == 10 and Weight.roll(draw) == 10)
@@ -220,7 +220,7 @@ function cases.weightLifecycle()
     assert(count==0 and #w:snapshot(1,0).Eggs==0)
     for i=1,15 do assert(cmd(1,i,"AttackBoss",1,1)=="OK") end
     local egg=w.stages[1].eggs[1]
-    local W=require(game.ReplicatedStorage.Shared.EggWeight)
+    local W=require(game.ReplicatedStorage.Shared.Math.EggWeight)
     assert(egg.BaseDiameter==W.baseDiameter(115) and egg.ShellFraction==W.shellFraction(115))
     assert(egg.WeightKg==115 and count==6 and egg.EggType=="PhoenixEgg")
     pos[1],pos[2]=egg.Position,egg.Position
@@ -247,7 +247,7 @@ function cases.weightLifecycle()
     assert(p.Coins==50)
 end
 function cases.weightBonuses()
-    local Weight=require(game.ReplicatedStorage.Shared.EggWeight)
+    local Weight=require(game.ReplicatedStorage.Shared.Math.EggWeight)
     local prev=0
     for _,kg in {1,2,4,10,100,1000000,1000000000} do
         local size=Weight.scale(kg,V(3.565,4.75,3.565))
@@ -866,7 +866,7 @@ function cases.petsLuckMath()
 end
 
 function cases.neckCharmCatalog()
-    local Catalog=require(game.ReplicatedStorage.Shared.CharmCatalog)
+    local Catalog=require(game.ReplicatedStorage.Shared.Catalog.CharmCatalog)
     local seen,price,strength={},0,0
     for _,item in Catalog.List do
         -- Ids travel through the Guard, so they must be plain tokens.
@@ -914,8 +914,8 @@ function cases.neckCharmShop()
 end
 
 function cases.neckCharmDice()
-    local Catalog=require(game.ReplicatedStorage.Shared.CharmCatalog)
-    local NeckCharms=require(core.Services.NeckCharms)
+    local Catalog=require(game.ReplicatedStorage.Shared.Catalog.CharmCatalog)
+    local NeckCharms=require(core.Features.NeckCharms.NeckCharms)
     -- Every die covers exactly its own faces.
     for _,row in {{"LuckyAcorn",1,6},{"PawTag",2,6}} do
         local faces={}
@@ -945,7 +945,7 @@ function cases.neckCharmDice()
 end
 
 function cases.neckCharmHatch()
-    local Catalog=require(game.ReplicatedStorage.Shared.CharmCatalog)
+    local Catalog=require(game.ReplicatedStorage.Shared.Catalog.CharmCatalog)
     local w,_,cmd=setup()
     local p=w.players[1]
     local function hatch(now)
@@ -969,7 +969,7 @@ function cases.neckCharmHatch()
 end
 
 function cases.adminTools()
-    local Admin=require(core.Services.Admin)
+    local Admin=require(core.Features.Admin.Admin)
     local dev=2417311913
     local w=Game.new({{Id="Pen_01",Position=V(0,0,120)},{Id="Pen_02",Position=V(40,0,120)}},{V(0,0,0),V(0,0,-160)},function(limit) return limit end)
     local p,guest=joinWithPet(w,dev,0),joinWithPet(w,5,0)
@@ -1231,7 +1231,7 @@ function cases.forestSiteOverrides()
 end
 
 function cases.starterChoiceAndForest()
-    local tutorial = require(core.Services.Tutorial.TutorialService)
+    local tutorial = require(core.Features.Tutorial.TutorialService)
     local w=Game.new({{Id="Pen_01",Position=V(0,0,0)}},V(0,0,-100),function(n) return n end)
     local id=-7001
     local p=w:join(id,0)
@@ -1253,7 +1253,7 @@ function cases.modularPetDataRegistry()
     local Stage0 = require(core.Data.PetData.Stages.Stage0)
     local Stage1 = require(core.Data.PetData.Stages.Stage1)
     local Stage2 = require(core.Data.PetData.Stages.Stage2)
-    local TutorialService = require(core.Services.Tutorial.TutorialService)
+    local TutorialService = require(core.Features.Tutorial.TutorialService)
 
     -- 1. Exact SpeciesOrder and PetIndex catalog ordering (1..14)
     local expectedOrder = {

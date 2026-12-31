@@ -2,7 +2,7 @@ print("[SystemTest] ทดสอบระบบ | Egg Riders Server เริ่
 
 -- Host publishes the folder after registering its remote handlers.
 local shared = game:GetService("ReplicatedStorage").Shared
-local names = require(shared.NetworkNames)
+local names = require(shared.Net.NetworkNames)
 local remotes = shared:WaitForChild(names.FolderName, 10)
 local snapshot = remotes and remotes:FindFirstChild(names.Functions.ClientToServer.GetSnapshot)
 
