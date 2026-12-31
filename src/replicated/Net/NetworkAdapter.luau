@@ -234,6 +234,10 @@ function NetworkAdapter.HatchEgg(eggId: string)
 	local ev = getC2SEvent("HatchEgg")
 	if ev then ev:FireServer(nextRequestId(),eggId) end
 end
+function NetworkAdapter.GrowAllEggs()
+	local ev = getC2SEvent("GrowAllEggs")
+	if ev then ev:FireServer(nextRequestId()) end
+end
 
 function NetworkAdapter.UpgradeHouse(level: number)
 	local ev = getC2SEvent("UpgradeHouse")

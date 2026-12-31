@@ -151,6 +151,8 @@ function Game:command(id, action, now, positions, a, b)
         return PetService.strikeDummy(self, id, p, now, pos)
     elseif action == "HatchEgg" then
         return EggService.hatchEgg(self, p, now, a)
+    elseif action == "GrowAllEggs" then
+        return EggService.growAll(self, p, now)
     elseif action == "BuyNeckCharm" or action == "EquipNeckCharm" then
         -- Everyone sees the charm on the neck, so this is a public change.
         local code

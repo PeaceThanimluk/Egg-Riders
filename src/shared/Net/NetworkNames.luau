@@ -117,6 +117,7 @@ local C2S = table.freeze({
     TrainManual = "TrainManual", -- (requestId: string, petId: string) toggle riding session within 15 studs of own dummy
     StrikeDummy = "StrikeDummy", -- (requestId: string) optional extra click in session, min 0.45 s since the last strike
     HatchEgg = "HatchEgg", -- requestId, incubated boss egg ID
+    GrowAllEggs = "GrowAllEggs", -- (requestId: string) instantly finish all incubating egg timers (future: Robux product)
     UpgradeHouse = "UpgradeHouse", -- requestId, current capacity
     UpgradeDummy = "UpgradeDummy", -- requestId, current level
     BuyNeckCharm = "BuyNeckCharm", -- (requestId: string, charmId: string) CharmCatalog id; pays its Price and wears it
