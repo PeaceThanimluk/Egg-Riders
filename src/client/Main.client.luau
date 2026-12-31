@@ -493,9 +493,9 @@ growingEggsPanel=GrowingEgg.new(root,{close=close,hatch=hatch,growAll=function()
 ----------------------------------------------------------------------
 -- MY ANIMALS SLIDE-OUT RIGHT SIDEBAR & BOTTOM CARRY HOTBAR
 ----------------------------------------------------------------------
-local PETS_W, PETS_PANEL_H, PETS_TOTAL_H = 460, 396, 454
+local PETS_W, PETS_PANEL_H = 460, 396
 local PETS_OPEN_POS = UDim2.new(1, -14, .5, 0)
-local PETS_CLOSED_POS = UDim2.new(1, 510, .5, 0)
+local PETS_CLOSED_POS = UDim2.new(1, PETS_W + 90, .5, 0)
 
 local rarityGradients = {
     Starter = { top = Color3.fromHex("E2F9FF"), mid = Color3.fromHex("68D4FF"), bottom = Color3.fromHex("1E82CC") },
@@ -614,12 +614,12 @@ local function makeStudActionBtn(parent: Instance, name: string, labelText: stri
     return btn
 end
 
--- Outer transparent container so "Equip Best" floats cleanly below the right edge of the main box.
+-- Outer transparent container ("Pets") matching GrowingEggs size; "Equip Best" & "CloseTab" float outside it.
 animalsWin=Instance.new("Frame")
-animalsWin.Name="MyAnimalsWin"
+animalsWin.Name="Pets"
 animalsWin.AnchorPoint=A(1,.5)
 animalsWin.Position=PETS_CLOSED_POS
-animalsWin.Size=U(PETS_W,PETS_TOTAL_H)
+animalsWin.Size=U(PETS_W,PETS_PANEL_H)
 animalsWin.BackgroundTransparency=1
 animalsWin.BorderSizePixel=0
 animalsWin.Visible=false
@@ -627,6 +627,14 @@ animalsWin.Active=false
 animalsWin.ZIndex=12
 animalsWin.Parent=root
 local animalsScale=Instance.new("UIScale",animalsWin)
+
+-- Red ">" collapse tab attached on the left outside edge (matches GrowingEggs CloseTab).
+local petsCloseTab=makeStudActionBtn(animalsWin,"CloseTab",">",U(-58,math.floor(PETS_PANEL_H*.5-24)),U(48,48),"red",15,close)
+local petsCloseCap=petsCloseTab:FindFirstChild("Caption")
+if petsCloseCap and petsCloseCap:IsA("TextLabel") then
+    petsCloseCap.Position=U(2,1)
+    petsCloseCap.Size=UDim2.new(1,-4,1,-2)
+end
 
 local animalsTween: Tween? = nil
 setPetsDrawer=function(show: boolean, instant: boolean?)
@@ -741,8 +749,6 @@ do
     s.Thickness=3.2
     s.LineJoinMode=Enum.LineJoinMode.Round
 end
-
-makeStudActionBtn(animalsHeader,"Close","X",U(PETS_W-44,9),U(34,34),"red",16,close)
 
 local animalsList=Instance.new("ScrollingFrame")
 animalsList.Name="AnimalsList"
@@ -1384,8 +1390,10 @@ layout=function()
     local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/104))
     groups[menu].Scale=menuScale
     menu.Position=UDim2.new(0,14,.4,0)
-    hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.clamp(math.min((w-28)/482,(h-90)/468),.54,1.06)
-    growingEggsPanel.scale.Scale=math.clamp(math.min((w-28)/680,(h-90)/520),.44,.80)
+    hotbarScale.Scale=math.clamp(s,0.72,1.08)
+    local drawerScale=math.clamp(math.min((w-28)/680,(h-90)/520),.44,.80)
+    animalsScale.Scale=drawerScale
+    growingEggsPanel.scale.Scale=drawerScale
     tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
         groups[stopGroup].Scale=math.min(.58,s)
