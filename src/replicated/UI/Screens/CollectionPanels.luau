@@ -1,6 +1,5 @@
--- Inventory reads the nest slots. The index uses the server's collection, not the current bag.
+-- Index uses the server's collection, not the current bag.
 local D=require(script.Parent.Parent:WaitForChild("Kit"):WaitForChild("Draw"))
-local Models=require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("ModelFactory"))
 local box,tile,txt,button,icon=D.box,D.tile,D.text,D.button,D.icon
 local P={}
 local choice,scrollY=nil,0
@@ -63,13 +62,7 @@ local function label(e)
 end
 function P.key(modal,p)
     local keys={modal}
-    if modal=="Index" then
-        for _,v in p.PetIndex or {} do table.insert(keys,v.Claimed and "C" or v.Unlocked and "U" or "L") end
-    else
-        table.insert(keys,p.CarriedEggId or "")
-        table.insert(keys,tostring(p.Nest.Capacity))
-        for _,e in p.Nest.Eggs or {} do table.insert(keys,e.Id..":"..tostring(e.EggType or "")..":"..tostring(e.WeightKg or 1)..":"..tostring(e.Ready)) end
-    end
+    for _,v in p.PetIndex or {} do table.insert(keys,v.Claimed and "C" or v.Unlocked and "U" or "L") end
     return table.concat(keys,"/")
 end
 function P.index(body,p,rerender,claim)
@@ -211,47 +204,5 @@ function P.index(body,p,rerender,claim)
     end)
     all.Interactable=available>0
     if available>0 then icon(all,"gift",6,-2,48) end
-end
-
-function P.tick(body,p)
-    for _,item in p.Nest.Eggs or {} do
-        local slot=body:FindFirstChild("Egg"..item.Slot)
-        if slot and slot:FindFirstChild("TimeLeft") then
-            local seconds=math.max(0,math.ceil(item.HatchAt-workspace:GetServerTimeNow()))
-            slot.TimeLeft.Text=(item.Ready or seconds<=0) and "Ready!" or string.format("%02d:%02d",math.floor(seconds/60),seconds%60)
-        end
-    end
-end
-function P.inventory(body,p,hatch,goHome)
-    local nest=p.Nest
-    local slots={}
-    for _,e in nest.Eggs or {} do slots[e.Slot]=e end
-    local cap=nest.Capacity or 1
-    txt(body,"Total","Eggs   "..#(nest.Eggs or {}).." / "..cap,13,8,160,27,"FFF283",true)
-    txt(body,"Carry",p.CarriedEggId and "Take it to your nest" or "Stored in your nest",180,9,393,23,"ice")
-    for i=1,4 do
-        local e=slots[i]
-        local card=tile(body,"Egg"..i,13+(i-1)*142,45,133,189,e and "1678C1" or i<=cap and "435D81" or "252C43",3)
-        txt(card,"Slot","Slot "..i,7,4,119,22,"FFFFFF")
-        if e then
-            local eggKey=e.Stage==2 and "Egg2" or (e.EggType and ("Egg:"..e.EggType) or "Egg")
-            local meta=e.EggType and Models.EGG_META[e.EggType]
-            local eggName=meta and meta.label or (names[e.Stage] or "Egg")
-            icon(card,eggKey,23,24,86,true)
-            txt(card,"Stage",eggName.." • "..(e.WeightKg or 1).." kg",3,104,127,19,"FFF284")
-            txt(card,"TimeLeft","",6,122,121,19)
-            if e.Ready then
-                button(card,"Hatch","Hatch!",7,144,119,36,"green",function() hatch(e) end)
-            else
-                txt(card,"Status","Hatching",6,147,121,25,"ice")
-            end
-        else
-            icon(card,i<=cap and "eggIcon" or "key",31,48,71)
-            txt(card,"Status",i<=cap and "Empty" or "Locked",5,131,123,28,i<=cap and "ice" or "BFC4DB")
-        end
-    end
-    txt(body,"Help",p.CarriedEggId and "Follow the arrow, press E at the nest." or "Upgrade your home for more egg slots.",15,248,360,34)
-    button(body,"Locate","Find my nest",387,245,184,46,"green",goHome)
-    P.tick(body,p)
 end
 return P

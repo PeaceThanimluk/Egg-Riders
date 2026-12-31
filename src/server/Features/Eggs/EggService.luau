@@ -190,6 +190,26 @@ function EggService.checkHatchReady(world, nest, now)
     end
 end
 
+-- Instantly finishes all incubating egg timers in the player's nest (marks them ready to hatch).
+-- Future monetization: gate this behind a Robux Developer Product (MarketplaceService.ProcessReceipt).
+function EggService.growAll(world, p, now)
+    local nest = p.Nest
+    local grew = 0
+    for _, item in nest.Eggs do
+        if not item.Ready or now < item.HatchAt then
+            item.HatchAt = math.min(item.HatchAt, now)
+            item.Ready = true
+            grew += 1
+        end
+    end
+    if grew == 0 then
+        return "NO_GROWING_EGGS"
+    end
+    EggService.updateNest(nest)
+    world:markChanged()
+    return "OK"
+end
+
 function EggService.hatchEgg(world, p, now, eggId)
     local nest = p.Nest
     for index, item in nest.Eggs do

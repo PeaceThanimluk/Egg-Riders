@@ -297,7 +297,7 @@ function Host.start()
                         code, coinsEarned, foodEarned = world:command(id, action, now, position, ...)
                     end
                     if code == "OK" then
-                        if action=="PlaceEgg" or action=="HatchEgg" or action=="UpgradeHouse" or action=="AdminCommand" then
+                        if action=="PlaceEgg" or action=="HatchEgg" or action=="GrowAllEggs" or action=="UpgradeHouse" or action=="AdminCommand" then
                             c.saveAt = math.min(c.saveAt, now+5)
                         end
                         local session = world.players[id].Training

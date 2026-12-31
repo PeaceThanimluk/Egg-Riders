@@ -19,6 +19,7 @@ local worldInteractables=worldDir:WaitForChild("Interactables")
 local fxDir=modules:WaitForChild("FX")
 local D=require(uiKit:WaitForChild("Draw"))
 local panels=require(uiScreens:WaitForChild("CollectionPanels"))
+local GrowingEgg=require(uiScreens:WaitForChild("GrowingEgg"))
 local hatchShow=require(uiCutscenes:WaitForChild("HatchShow"))
 local TutorialPanel=require(uiScreens:WaitForChild("TutorialPanel"))
 local RideButton=require(uiHUD:WaitForChild("RideButton"))
@@ -53,7 +54,7 @@ local function group(name,w,h,ax,ay,x,y)
     return g
 end
 local snap=net.GetSnapshot()
-local selected,modal,homeGuide,dummyGuide=nil,nil,false,false
+local selected,modal,dummyGuide=nil,nil,false
 local showHints,alerts,compact=true,true,false
 local open,render,layout,refresh
 local revealing,pendingHatch=false,nil
@@ -391,7 +392,7 @@ sideBarLayout.HorizontalAlignment=Enum.HorizontalAlignment.Center
 sideBarLayout.VerticalAlignment=Enum.VerticalAlignment.Center
 sideBarLayout.SortOrder=Enum.SortOrder.LayoutOrder
 sideBarLayout.Padding=UDim.new(0,12)
-local sideBarList={{"Inventory","eggIcon","gold"},{"Pets","paw","blue"}}
+local sideBarList={{"Eggs","eggIcon","gold"},{"Pets","paw","blue"}}
 for i,m in sideBarList do
     local name=m[1]
     local f=tile(sideBar,name,0,0,80,80,m[3],3,function() open(name) end)
@@ -468,13 +469,15 @@ local winScale=Instance.new("UIScale",win)
 local header=tile(win,"Header",-3,-6,592,63,"blue",5)
 local heading=txt(header,"Title","",19,6,467,43,"white",true)
 local body=box(win,"Body",0,60,586,310,3)
-local animalsWin, renderHotbar, settingsPanel, shopPanel, setPetsDrawer
+local animalsWin, renderHotbar, settingsPanel, shopPanel, growingEggsPanel, setPetsDrawer
 local function close()
     settingsPanel.window.Visible=false
     shopPanel.setVisible(false)
     local wasPets=(modal=="Pets")
+    local wasEggs=(modal=="Eggs")
     modal=nil shade.Visible=false win.Visible=false
     if setPetsDrawer then setPetsDrawer(false, not wasPets) elseif animalsWin then animalsWin.Visible=false end
+    if growingEggsPanel then growingEggsPanel.setVisible(false, not wasEggs) end
     hud.Visible=true
     sideBar.Visible=true
     if renderHotbar then renderHotbar() end
@@ -485,6 +488,7 @@ button(header,"Close","X",529,4,53,50,"red",close)
 shade.Activated:Connect(close)
 settingsPanel=require(uiScreens:WaitForChild("SettingsPanel")).new(root,close,require(uiKit:WaitForChild("Sfx")),world)
 shopPanel=require(uiScreens:WaitForChild("CharmShopPanel")).new(root,{buy=net.BuyNeckCharm,equip=net.EquipNeckCharm,close=close})
+growingEggsPanel=GrowingEgg.new(root,{close=close,hatch=hatch,growAll=function() net.GrowAllEggs() end,notify=notify})
 
 ----------------------------------------------------------------------
 -- MY ANIMALS SLIDE-OUT RIGHT SIDEBAR & BOTTOM CARRY HOTBAR
@@ -858,7 +862,7 @@ renderHotbar=function(forceBounceId: string?)
     end
     local sig=table.concat(sigParts,"|")
     local maxSlots=math.min(#carried,9)
-    hotbarGroup.Visible=(maxSlots>0) and (not revealing) and (not p.Training) and (not world.IsInTrainingMode()) and (modal==nil or modal=="Pets")
+    hotbarGroup.Visible=(maxSlots>0) and (not revealing) and (not p.Training) and (not world.IsInTrainingMode()) and (modal==nil or modal=="Pets" or modal=="Eggs")
     if sig==lastHotbarSig and not forceBounceId then return end
     lastHotbarSig=sig
 
@@ -928,18 +932,12 @@ renderHotbar=function(forceBounceId: string?)
         end
     end
 end
-local function goHome()
-    homeGuide=dist(snap.Player.Nest.Position)>14
-    close()
-    notify(homeGuide and "Follow the directions to your nest" or "You are at your nest")
-end
 local function guideToDummy()
     if modal then close() end
     if snap.Player.Training and snap.Player.MountedPetId then
         net.TrainManual(snap.Player.MountedPetId)
         return
     end
-    homeGuide=false
     local dummyPos=(snap.Player.Nest and snap.Player.Nest.DummyPosition) or world.GetLocalDummyPosition()
     local far=not dummyPos or dist(dummyPos)>15
     dummyGuide=far
@@ -970,7 +968,7 @@ world.SetTrainZoneCallback(function()
     if not pet or pet.InPen or pet.HP<=0 then notify("No healthy pet in your bag to train",true) return false end
     selected=pet.Id
     if p.MountedPetId~=pet.Id then net.MountPet(pet.Id) return end
-    homeGuide,dummyGuide=false,false
+    dummyGuide=false
     net.TrainManual(pet.Id)
     notify("Auto training!  Walk out of the circle or press LEAVE to stop")
 end)
@@ -983,7 +981,6 @@ world.SetTrainDummyCallback(function()
     if dummyPos and dist(dummyPos)>15 then notify("Move within 15 studs of your Training Dummy",true) return end
     selected = pet.Id
     if modal then close() end
-    homeGuide = false
     dummyGuide = false
     if snap.Player.Training then return end
     net.TrainManual(pet.Id)
@@ -998,7 +995,8 @@ local lastKey=""
 local function modalKey()
     if modal=="Settings" or modal=="CharmShop" then return modal end
     local p=snap.Player local pet=petById(selected) or active()
-    if modal=="Index" or modal=="Inventory" then return panels.key(modal,p) end
+    if modal=="Index" then return panels.key(modal,p) end
+    if modal=="Eggs" then return GrowingEgg.key(p) end
     if modal=="Pets" then
         local keys={"Pets",p.MountedPetId or "",p.HeldPetId or "",tostring(p.CarriedEggId)}
         for _,v in p.Pets do
@@ -1028,7 +1026,7 @@ render=function()
     local data=snap.Player local nest=data.Nest
     local pet=petById(selected) or active()
     local sum,count=income()
-    heading.Text=({Pets="My pets",Inventory="Inventory",Index="Index",Settings="Settings",Hatch="New companion!"})[modal]
+    heading.Text=({Pets="My pets",Eggs="Growing Eggs",Index="Index",Settings="Settings",Hatch="New companion!"})[modal]
     local function row(name,value,y)
         txt(body,"Label",name,241,y,158,26,"ice",true)
         txt(body,"Value",value,400,y,162,26)
@@ -1040,8 +1038,8 @@ render=function()
     end
     if modal=="Index" then
         panels.index(body,data,render,claimIndex)
-    elseif modal=="Inventory" then
-        panels.inventory(body,data,hatch,goHome)
+    elseif modal=="Eggs" then
+        growingEggsPanel.render(data)
     elseif modal=="Pets" then
         for _,c in animalsList:GetChildren() do
             if not c:IsA("UIListLayout") and not c:IsA("UIPadding") then c:Destroy() end
@@ -1273,18 +1271,21 @@ render=function()
 end
 open=function(name)
     if revealing then return end
-    if name=="Pets" and modal=="Pets" then close() return end
+    if (name=="Pets" or name=="Eggs") and modal==name then close() return end
     if not modal and name~="Hatch" then local pet=active() selected=pet and pet.Id end
     modal=name
     local isPets=(name=="Pets")
-    shade.Visible=not isPets
+    local isEggs=(name=="Eggs")
+    local isDrawer=isPets or isEggs
+    shade.Visible=not isDrawer
     shade.BackgroundTransparency=0.45
     settingsPanel.window.Visible=name=="Settings"
     shopPanel.setVisible(name=="CharmShop")
-    win.Visible=not isPets and name~="Settings" and name~="CharmShop"
+    win.Visible=not isDrawer and name~="Settings" and name~="CharmShop"
     setPetsDrawer(isPets, not isPets)
-    hud.Visible=isPets
-    sideBar.Visible=not isPets
+    growingEggsPanel.setVisible(isEggs, not isEggs)
+    hud.Visible=isDrawer
+    sideBar.Visible=not isDrawer
     renderHotbar()
     layout()
     render()
@@ -1315,11 +1316,10 @@ local function live()
     stopGroup.Visible=(training~=nil or world.IsInTrainingMode())
     local dummyPos=(nest and nest.DummyPosition) or world.GetLocalDummyPosition()
     local dummyDist=dummyPos and dist(dummyPos) or math.huge
-    if homeGuide and homeDist<=14 then homeGuide=false end
     if dummyGuide and (dummyDist<=15 or p.Training) then dummyGuide=false end
     if modal then
         if lastKey~=modalKey() then render() end
-        if modal=="Inventory" then panels.tick(body,p) end
+        if modal=="Eggs" then growingEggsPanel.tick(p) end
         local balance=body:FindFirstChild("Balance")
         if balance then balance.Text=theme.FormatNumber(p.Coins).." coins" end
         local counter=body:FindFirstChild("Timer")
@@ -1385,6 +1385,7 @@ layout=function()
     groups[menu].Scale=menuScale
     menu.Position=UDim2.new(0,14,.4,0)
     hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.clamp(math.min((w-28)/482,(h-90)/468),.54,1.06)
+    growingEggsPanel.scale.Scale=math.clamp(math.min((w-28)/680,(h-90)/520),.44,.80)
     tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
         groups[stopGroup].Scale=math.min(.58,s)
@@ -1395,7 +1396,7 @@ layout=function()
     winScale.Scale=math.min((w-24)/600,(h-36)/392,1.16)
     toast.Size=U(math.min(w-28,490*s),30*s)
     local toastY=top+math.ceil(16*s)
-    if modal and modal~="Pets" then
+    if modal and modal~="Pets" and modal~="Eggs" then
         local tall=modal=="CharmShop" and shopPanel.window.Size.Y.Offset*shopPanel.scale.Scale or 390*winScale.Scale
         toastY=math.max(0,math.floor((h-tall)*.5-32*s-5))
         win.Position=UDim2.new(.5,0,.5,toastY==0 and 6 or 0)
@@ -1442,7 +1443,7 @@ net.On("PetHatched",function(pet)
     task.defer(function()
         settingsPanel.window.Visible=false
         shopPanel.setVisible(false)
-        modal=nil shade.Visible=false win.Visible=false setPetsDrawer(false,true) sideBar.Visible=true hud.Visible=false
+        modal=nil shade.Visible=false win.Visible=false setPetsDrawer(false,true) growingEggsPanel.setVisible(false,true) sideBar.Visible=true hud.Visible=false
         if renderHotbar then renderHotbar() end
         -- The neck charm's dice come first. The server threw them when it hatched the egg.
         local roll=snap.Player.LastRoll
@@ -1468,6 +1469,7 @@ local RESULT_MESSAGES: { [string]: string } = {
 	NOT_CARRIER = "You are not carrying that egg",
 	NEST_BUSY = "Nest full! Hatch an egg or upgrade your house",
     INCUBATING = "This egg is still incubating",
+    NO_GROWING_EGGS = "No eggs are growing right now",
     NO_COINS = "Not enough coins. Place pets in your pen!",
     MAX_LEVEL = "Already fully upgraded",
     NOT_TRAINING = "Start training first",
@@ -1503,6 +1505,7 @@ local success={
     EquipNeckCharm="Charm changed",
     AttackCarrier="Egg dropped!",
     ChooseStarterPet="Welcome! Your starter companion is ready!",
+    GrowAllEggs="All eggs are ready to hatch!",
 }
 net.On("ActionResult",function(res)
     if res.Action=="ClaimIndex" then
