@@ -17,14 +17,23 @@ for i, name in speciesOrder do
     speciesIndex[name] = i
 end
 
-function Pets.forestEgg(ticket)
-    local stage1 = PetData.getStage(1)
-    assert(stage1 and ticket >= 1 and ticket <= stage1.EggWeightTotal and ticket%1 == 0)
-    for _, kind in stage1.EggOrder do
-        ticket -= stage1.Eggs[kind].Weight
+function Pets.rollEgg(stage, ticket)
+    local stageCfg = PetData.getStage(stage)
+    assert(stageCfg and stageCfg.EggMode == "Typed", "Unknown typed egg stage: " .. tostring(stage))
+    assert(ticket >= 1 and ticket <= stageCfg.EggWeightTotal and ticket % 1 == 0)
+    for _, kind in stageCfg.EggOrder do
+        ticket -= stageCfg.Eggs[kind].Weight
         if ticket <= 0 then return kind end
     end
-    error("Incomplete Forest weights")
+    error("Incomplete egg weights for stage " .. tostring(stage))
+end
+
+function Pets.forestEgg(ticket)
+    return Pets.rollEgg(1, ticket)
+end
+
+function Pets.validEgg(stage, kind)
+    return kind ~= nil and PetData.getStageForEgg(kind) == stage
 end
 
 function Pets.eggOdds(kind)
@@ -38,9 +47,12 @@ local function resolvePool(stage, kind)
     if stageCfg.EggMode == "Direct" then
         return stageCfg.DirectPool, stageCfg.SpeciesWeightTotal
     end
+    if kind == nil and stageCfg.LegacyPool ~= nil then
+        return stageCfg.LegacyPool, stageCfg.LegacyPool.WeightTotal
+    end
     local pool = PetData.getEggConfig(stage, kind)
     assert(pool ~= nil, "Unknown egg")
-    return pool, stageCfg.SpeciesWeightTotal
+    return pool, pool.WeightTotal or stageCfg.SpeciesWeightTotal
 end
 
 local function weight(pool, amount, luck)
@@ -91,6 +103,7 @@ local function catalog()
         local reward = rewards[s.Rarity]
         entries[i] = {
             Species = speciesName, Rarity = s.Rarity, Stage = PetData.getStageForSpecies(speciesName),
+            LegacyOnly = PetData.isLegacySpecies(speciesName) or nil,
             Income = s.IncomePerSecond, Coins = reward.Coins, Food = reward.Food, Unlocked = false, Claimed = false,
         }
     end
@@ -126,7 +139,15 @@ end
 function Pets.add(player, roll, mutationRoll, stage, luck, weightKg, eggType, mutationBoost)
     local resolvedStage = stage or 1
     local stageCfg = roll and PetData.getStage(resolvedStage) or nil
-    eggType = (stageCfg and stageCfg.EggMode == "Typed") and (eggType or stageCfg.DefaultEggType) or nil
+    if not roll then
+        eggType = nil
+    elseif stageCfg and stageCfg.EggMode == "Typed" then
+        if eggType == nil and stageCfg.LegacyPool == nil then
+            eggType = stageCfg.DefaultEggType
+        end
+    else
+        eggType = nil
+    end
     local eggOdds = Pets.eggOdds(eggType)
     local speciesName, speciesOdds = PetData.getDefaultStarterSpecies(), nil
     if roll then speciesName, speciesOdds = pick(resolvedStage, roll, luck, eggType) end

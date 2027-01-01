@@ -8,11 +8,11 @@ local Models = require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitFo
 
 local U, A = UDim2.fromOffset, Vector2.new
 local DEFAULT_HATCH_SECONDS = 15
-local STAGE_NAMES = { [0] = "Starter Egg", [1] = "Forest Egg", [2] = "Ice Egg" }
+local STAGE_NAMES = { [0] = "Starter Egg", [1] = "Forest Egg", [2] = "Desert Egg" }
 local STAGE_COLORS = {
 	[0] = Color3.fromRGB(120, 214, 255),
 	[1] = Color3.fromRGB(124, 224, 92),
-	[2] = Color3.fromRGB(116, 220, 255),
+	[2] = Color3.fromRGB(246, 194, 88),
 }
 
 local MUTATION_COLORS: { [string]: Color3 } = {
@@ -566,7 +566,7 @@ function GrowingEgg.new(root: Instance, callbacks: { close: () -> (), hatch: (an
 			end
 
 			-- Left: 3D Egg ViewportFrame directly over the studded banner
-			local eggKey = e.Stage == 2 and "Egg2" or (e.EggType and ("Egg:" .. e.EggType) or "Egg")
+			local eggKey = e.EggType and ("Egg:" .. e.EggType) or (e.Stage == 2 and "Egg2" or "Egg")
 			local vp = D.icon(rowCard, eggKey, 6, 6, 72, false)
 			if vp then
 				vp.ZIndex = 16

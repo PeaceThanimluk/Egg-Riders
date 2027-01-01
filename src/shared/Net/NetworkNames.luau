@@ -4,7 +4,9 @@
 -- IDs are opaque. No Player, position, amount, damage or result supplied by clients.
 -- Free Forest drops per site: MeadowEgg 52%, FrostwoodEgg 43%, DragonEgg 3%, PhoenixEgg 2%.
 -- Meadow: Puppy/Bunny/Bear/GoldenLion 55/28/13/4. Frostwood: Cat/Fox/Wolf/FrostWolf same.
--- Dragon: BabyDragon only. Phoenix: Phoenix only. Stage 02 has no EggType or EggOdds.
+-- Dragon: BabyDragon only. Phoenix: Phoenix only.
+-- Free Desert drops per site: DuneEgg 60% (SunFox/SandJackal/DuneScorpion 70/25/5),
+-- OasisEgg 35% (DawnStag/OasisCobra/SunScarab 70/25/5), SolarEgg 5% (SolarFalcon 100%).
 -- Base inverse odds (before Luck): Odds = EggOdds * SpeciesOdds (conditional) * MutationOdds.
 -- Missing factors count as 1. None=nil 57.5%, Silver 30%, Gold 10%, Diamond 2%, Rainbow 0.5%.
 -- Luck increases Gold and above at the expense of None. Speed is unchanged.
@@ -24,7 +26,7 @@ export type TrainingData = {
 -- ShellFraction is the share of the safe envelope, already included in EggWeight.scale(kg, originalBounds).
 -- PetScale multiplies the model's original scale, before context-specific sizing such as a held miniature.
 -- Final stats already include weight. Never multiply them again on the client.
-export type EggType = "MeadowEgg" | "FrostwoodEgg" | "DragonEgg" | "PhoenixEgg"
+export type EggType = "MeadowEgg" | "FrostwoodEgg" | "DragonEgg" | "PhoenixEgg" | "DuneEgg" | "OasisEgg" | "SolarEgg"
 export type PetData = {
     PetScale: number, -- 1 at 1 kg, approaches 2.25
     EggType: EggType?, EggOdds: number?,
@@ -47,7 +49,7 @@ export type NestData = {
     Eggs: {NestEgg}?,
 }
 export type IndexEntry = {
-    Species: string, Rarity: string, Stage: number, Income: number,
+    Species: string, Rarity: string, Stage: number, LegacyOnly: boolean?, Income: number,
     Coins: number, Food: number, Unlocked: boolean, Claimed: boolean,
 }
 export type TutorialOption = {
@@ -73,11 +75,12 @@ export type PlayerData = {
     BossDamage: {number}, BossDamagePercent: {number}, Nest: NestData, -- damage indexed by stage
 }
 export type BossData = {
+    BossId: string?, DisplayName: string?,
     Stage: number, Round: number, Position: Vector3, HP: number, MaxHP: number,
     Status: "Alive" | "Defeated", CageOpen: boolean, RespawnAt: number?,
     FoodThresholdPercent: number,
     Path: {From: Vector3, To: Vector3, StartAt: number, EndAt: number}, -- body position, read with Shared.BossPath
-    StrikeAt: number?, StrikeUserId: number?, -- wind-up start; the blow lands 0.55 s later
+    StrikeAt: number?, StrikeUserId: number?, StrikeSkill: string?, StrikeImpactAt: number?, StrikeReach: number?,
 }
 -- Key visuals by Id. Forest SlotIndex 1..6 is the source site. Position is absent while carried.
 export type EggData = {

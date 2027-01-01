@@ -128,10 +128,10 @@ local currentSnapshot: Snapshot = {
 			HatchAt = nil,
 		},
 	},
-	Bosses = {
-		{ Stage = 1, Round = 1, Position = Vector3.new(0.5, 0, -217.5), Path = { From = Vector3.new(0.5, 0, -217.5), To = Vector3.new(0.5, 0, -217.5), StartAt = 0, EndAt = 0 }, HP = 300, MaxHP = 300, Status = "Alive", CageOpen = false, FoodThresholdPercent = 10 },
-		{ Stage = 2, Round = 1, Position = Vector3.new(0.5, 0, -379.5), Path = { From = Vector3.new(0.5, 0, -379.5), To = Vector3.new(0.5, 0, -379.5), StartAt = 0, EndAt = 0 }, HP = 1200, MaxHP = 1200, Status = "Alive", CageOpen = false, FoodThresholdPercent = 10 },
-	},
+	Bosses = ({
+		{ BossId = "ForestGolem", DisplayName = "Forest Golem", Stage = 1, Round = 1, Position = Vector3.new(0.5, 0, -430.5), Path = { From = Vector3.new(0.5, 0, -430.5), To = Vector3.new(0.5, 0, -430.5), StartAt = 0, EndAt = 0 }, HP = 300, MaxHP = 300, Status = "Alive", CageOpen = false, FoodThresholdPercent = 10 },
+		{ BossId = "DesertAnubis", DisplayName = "Anubis Guardian", Stage = 2, Round = 1, Position = Vector3.new(0.5, 0, -834.5), Path = { From = Vector3.new(0.5, 0, -834.5), To = Vector3.new(0.5, 0, -834.5), StartAt = 0, EndAt = 0 }, HP = 1800, MaxHP = 1800, Status = "Alive", CageOpen = false, FoodThresholdPercent = 10 },
+	} :: any),
 	Eggs = {},
 	Riders = {},
 }

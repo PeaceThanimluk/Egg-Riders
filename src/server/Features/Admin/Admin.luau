@@ -59,12 +59,12 @@ function commands.egg(ctx, arg, n)
     local nest = ctx.p.Nest
     if not ctx.world.stages[n] then return "BAD_REQUEST" end
     local kind = arg ~= "-" and arg or nil
-    if kind and (n ~= 1 or not Pets.eggOdds(kind)) then return "BAD_REQUEST" end
+    if kind and not Pets.validEgg(n, kind) then return "BAD_REQUEST" end
     local used = {}
     for _, item in nest.Eggs do used[item.Slot] = true end
     for slot = 1, nest.Capacity do
         if not used[slot] then
-            if n == 1 and not kind then kind = Pets.forestEgg(ctx.world.roll(100)) end
+            if not kind then kind = Pets.rollEgg(n, ctx.world.roll(100)) end
             ctx.t.adminEggs = (ctx.t.adminEggs or 0) + 1
             table.insert(nest.Eggs, { Id = "admin_" .. ctx.t.adminEggs, Slot = slot, Stage = n, EggType = kind, EggOdds = Pets.eggOdds(kind), WeightKg = ctx.world:rollWeight(), HatchAt = ctx.now })
             ctx.world.updateNest(nest)

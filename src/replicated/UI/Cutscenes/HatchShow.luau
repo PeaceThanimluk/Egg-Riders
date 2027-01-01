@@ -51,7 +51,7 @@ local function run(layer,pet,name,odds)
 
     -- Egg, split into top and bottom shells along the crack line (matches the 4 Forest Egg types!).
     local eggType=pet.EggType or Models.InferEggType(pet.Species,pet.OriginStage)
-    local eggKey=pet.OriginStage==2 and "Egg2" or (eggType and ("Egg:"..eggType) or "Egg")
+    local eggKey=eggType and ("Egg:"..eggType) or (pet.OriginStage==2 and "Egg2" or "Egg")
     local egg=D.icon(stage,eggKey,165,26,330,false)
     local model=egg:FindFirstChildOfClass("Model")
     local parts,cracks={},{}

@@ -39,19 +39,24 @@ local function readMap()
         centers[i] = workspace.RunwayValley.Stages:FindFirstChild(string.format("Stage_%02d", i)):GetBoundingBox().Position
         gates[i] = workspace.RunwayValley.BossGates:FindFirstChild(string.format("Gate_%02d", i)):GetAttribute("GateZ")
     end
-    local sites = {}
+    local stageSites = {}
     local map = workspace:FindFirstChild("Map")
-    local decor = map and map:FindFirstChild("ForestDecor")
-    local folder = decor and decor:FindFirstChild("EggSpawnSites")
-    if folder then
+    local function readEggSites(decorName)
+        local decor = map and map:FindFirstChild(decorName)
+        local folder = decor and decor:FindFirstChild("EggSpawnSites")
+        if not folder then return nil end
+        local found = {}
         for _, site in folder:GetChildren() do
             local slot, pos = site:GetAttribute("SlotIndex"), site:GetAttribute("CenterPos")
             if type(slot) == "number" and slot%1 == 0 and slot >= 1 and slot <= 6 and typeof(pos) == "Vector3" then
-                sites[slot] = pos
+                found[slot] = pos
             end
         end
+        return next(found) ~= nil and found or nil
     end
-    return pens, centers, gates, sites
+    stageSites[1] = readEggSites("ForestDecor")
+    stageSites[2] = readEggSites("DesertDecor")
+    return pens, centers, gates, stageSites
 end
 
 local function create(folder, className, name)
@@ -123,16 +128,15 @@ function Host.start()
             return nil
         end
         -- The gate doors are local visuals, so the server owns the actual lock.
-        -- The last gate has nothing built behind it yet and never opens.
-        for i, gateZ in gates do
-            if pos.Z < gateZ - 4 and (i == #gates or p.StagesCleared < i) then
-                local back = Vector3.new(math.clamp(pos.X, -9, 10), 4, gateZ + 14)
-                world:resetRider(id, back, now)
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.CFrame = CFrame.new(back) * root.CFrame.Rotation
-                client.last, client.at, client.budget = back, now, 12
-                return nil
-            end
+        -- Defeating each stage boss unlocks that stage's exit gate.
+        local blocked, gateZ = world:blockedGate(id, pos.Z, gates)
+        if blocked then
+            local back = Vector3.new(math.clamp(pos.X, -9, 10), 4, gateZ + 14)
+            world:resetRider(id, back, now)
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.CFrame = CFrame.new(back) * root.CFrame.Rotation
+            client.last, client.at, client.budget = back, now, 12
+            return nil
         end
         -- Server-observed travel budget; excess displacement can't trigger rewards.
         local dt = math.max(0, now - client.at)

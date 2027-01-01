@@ -139,8 +139,11 @@ function Panel.start(root, getPet, notify)
             { "Frostwood", "teal", send("egg", "FrostwoodEgg", 1) },
             { "Dragon", "purple", send("egg", "DragonEgg", 1) },
             { "Phoenix", "red", send("egg", "PhoenixEgg", 1) },
-            { "Stage 1 rnd", "gold", send("egg", "-", 1) },
-            { "Stage 2 egg", "blue", send("egg", "-", 2) },
+            { "Stage 1 rnd", "navy", send("egg", "-", 1) },
+            { "Dune", "gold", send("egg", "DuneEgg", 2) },
+            { "Oasis", "teal", send("egg", "OasisEgg", 2) },
+            { "Solar", "red", send("egg", "SolarEgg", 2) },
+            { "Stage 2 rnd", "blue", send("egg", "-", 2) },
         }, 3)
         grid({ { "Finish timers", "green", send("hatchnow") } }, 1)
 
@@ -161,7 +164,11 @@ function Panel.start(root, getPet, notify)
             { "Boss 2: HP 1", "red", send("bosshp", "-", 2) }, { "Boss 2: respawn", "green", send("bossrespawn", "-", 2) },
         }, 2)
         title("Gate")
-        grid({ { "Lock gate", "navy", send("stage", "-", 0) }, { "Open gate", "green", send("stage", "-", 1) } }, 2)
+        grid({
+            { "Stage 0", "navy", send("stage", "-", 0) },
+            { "Stage 1", "green", send("stage", "-", 1) },
+            { "Stage 2", "gold", send("stage", "-", 2) },
+        }, 3)
 
         title("Teleport")
         grid({ { "Lobby", "teal", send("tp", "lobby") }, { "Home", "teal", send("tp", "home") }, { "Boss 1", "teal", send("tp", "boss1") }, { "Boss 2", "teal", send("tp", "boss2") } }, 4)

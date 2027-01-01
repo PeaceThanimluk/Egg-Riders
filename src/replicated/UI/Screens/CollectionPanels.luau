@@ -4,16 +4,16 @@ local box,tile,txt,button,icon=D.box,D.tile,D.text,D.button,D.icon
 local P={}
 local choice,scrollY=nil,0
 local colors={Starter="58C4EA",Common="8D95A6",Uncommon="5EDC2F",Rare="249CFF",Epic="B82AFF",Legendary="FFAE16"}
-local names={[0]="Starter","Forest","Stage 02"}
-local stageAccents={[0]="B343FE",[1]="3DC44B",[2]="2CA6FF"}
+local names={[0]="Starter","Forest","Desert"}
+local stageAccents={[0]="B343FE",[1]="3DC44B",[2]="F0A830"}
 
 local function scenery(parent,stageId,y,h)
     local v=box(parent,"Landscape",6,y,64,h,3,"ViewportFrame")
     v.BackgroundTransparency=0
-    local snow=stageId==2
+    local desert=stageId==2
     local starter=stageId==0
-    v.BackgroundColor3=D.color(snow and "A9D5FF" or starter and "79D8FF" or "60CBFF")
-    v.Ambient=D.color("C4CCD0")
+    v.BackgroundColor3=D.color(desert and "72C8FF" or starter and "79D8FF" or "60CBFF")
+    v.Ambient=D.color(desert and "E4D2B4" or "C4CCD0")
     v.LightDirection=Vector3.new(-1,-1,-.5)
     Instance.new("UICorner",v).CornerRadius=UDim.new(0,6)
     local camera=Instance.new("Camera",v)
@@ -26,23 +26,46 @@ local function scenery(parent,stageId,y,h)
         p.CFrame=CFrame.new(x,py,z)*CFrame.Angles(0,rot or 0,0)
         p.Parent=v
     end
-    part(0,-.3,0,24,.6,24,snow and "D3EEFF" or starter and "9BE84E" or "8EDF39")
-    part(0,.02,4,1.5,.06,12,starter and "FFE08A" or "F5CB76",.1)
-    for i=-3,3 do
-        part(i*2,0,-5,3,4+math.abs(i),4,snow and "6EB8E5" or starter and "67C77C" or "75BD70",i)
-    end
-    for _,a in {{-1.8,1,1},{1.9,-.8,.76},{.5,-3,.47}} do
-        local x,z,s=a[1],a[2],a[3]
-        part(x,1.5*s,z,.56*s,3*s,.6*s,"894C31")
-        for i=1,3 do
-            local w=(4.2-i*.85)*s
-            local foliage=snow and ({"3572BC","81CFFF","FFFFFF"})[i]
-                or starter and ({"2EA34E","62CE40","B8F24B"})[i]
-                or ({"248843","54BC36","AAE83B"})[i]
-            part(x,(1.7+i*1.06)*s,z,w,1.45*s,w,foliage,i*.32)
+    if desert then
+        -- Sunlit Desert Dunes, Stepped Pyramid, Oasis Pool & Desert Palms
+        part(0,-.3,0,24,.6,24,"E4C67E")
+        part(0,.02,4,2.0,.06,12,"D4A85C",.08)
+        part(-1.8,.03,2.4,3.4,.08,2.6,"2EC8E6",.2)
+        for step=1,5 do
+            local w=6.8-step*1.15
+            part(1.4,(step-.5)*.9,-5.2,w,.9,w,step==5 and "FFD24A" or "D2A458")
         end
+        for i=-3,2 do
+            part(i*2.1,.4,-6.2,3.4,1.8+math.abs(i)*.4,3.8,"C8964E",i*.2)
+        end
+        for _,a in {{-2.2,1.1,1},{2.0,-.6,.8}} do
+            local x,z,s=a[1],a[2],a[3]
+            part(x,1.6*s,z,.55*s,3.2*s,.55*s,"8A562C")
+            for f=0,3 do
+                local ang=f*math.pi*.5+.4
+                part(x+math.cos(ang)*1.1*s,3.2*s,z+math.sin(ang)*1.1*s,2.0*s,.35*s,.7*s,"4EB23C",ang)
+            end
+        end
+        part(1.9,1.0,3.2,.55,2.0,.55,"3C9E3A")
+        part(2.3,1.2,3.2,.45,.35,.35,"3C9E3A")
+    else
+        part(0,-.3,0,24,.6,24,starter and "9BE84E" or "8EDF39")
+        part(0,.02,4,1.5,.06,12,starter and "FFE08A" or "F5CB76",.1)
+        for i=-3,3 do
+            part(i*2,0,-5,3,4+math.abs(i),4,starter and "67C77C" or "75BD70",i)
+        end
+        for _,a in {{-1.8,1,1},{1.9,-.8,.76},{.5,-3,.47}} do
+            local x,z,s=a[1],a[2],a[3]
+            part(x,1.5*s,z,.56*s,3*s,.6*s,"894C31")
+            for i=1,3 do
+                local w=(4.2-i*.85)*s
+                local foliage=starter and ({"2EA34E","62CE40","B8F24B"})[i]
+                    or ({"248843","54BC36","AAE83B"})[i]
+                part(x,(1.7+i*1.06)*s,z,w,1.45*s,w,foliage,i*.32)
+            end
+        end
+        for i=1,7 do part((i%2==0 and -1 or 1)*(1+i*.13),.18,1+i*.65,.25,.4,.25,i%3==0 and "FFFFFF" or "FFB520") end
     end
-    for i=1,7 do part((i%2==0 and -1 or 1)*(1+i*.13),.18,1+i*.65,.25,.4,.25,i%3==0 and "FFFFFF" or "FFB520") end
 end
 
 local function model(parent,entry,x,y,size,noBurst)
@@ -70,18 +93,28 @@ function P.index(body,p,rerender,claim)
     if not indexList[1] then txt(body,"Loading","Loading collection...",36,95,514,48) return end
 
     local byStage,stageKeys,hasStarter={},{},false
-    local available,totalUnlocked,totalSpecies=0,0,#indexList
+    local available,totalUnlocked,totalSpecies=0,0,0
     for _,v in indexList do
-        if v.Unlocked then
-            totalUnlocked+=1
-            if not v.Claimed then available+=1 end
+        if v.Unlocked and not v.Claimed then available+=1 end
+        if v.LegacyOnly then
+            if v.Unlocked then
+                local k=v.Stage
+                if not byStage[k] then
+                    byStage[k]={}
+                    if k==0 then hasStarter=true else table.insert(stageKeys,k) end
+                end
+                table.insert(byStage[k],v)
+            end
+        else
+            totalSpecies+=1
+            if v.Unlocked then totalUnlocked+=1 end
+            local k=v.Stage
+            if not byStage[k] then
+                byStage[k]={}
+                if k==0 then hasStarter=true else table.insert(stageKeys,k) end
+            end
+            table.insert(byStage[k],v)
         end
-        local k=v.Stage
-        if not byStage[k] then
-            byStage[k]={}
-            if k==0 then hasStarter=true else table.insert(stageKeys,k) end
-        end
-        table.insert(byStage[k],v)
     end
     table.sort(stageKeys)
     if hasStarter then table.insert(stageKeys,0) end
@@ -135,7 +168,7 @@ function P.index(body,p,rerender,claim)
         local photo=box(info,"Photo",38,4,96,92,3)
         model(photo,entry,2,0,92,true)
         txt(info,"Name",label(entry),3,98,166,25)
-        txt(info,"Rarity",entry.Rarity,6,122,160,20,colors[entry.Rarity])
+        txt(info,"Rarity",entry.LegacyOnly and (entry.Rarity.." • Legacy") or entry.Rarity,6,122,160,20,colors[entry.Rarity])
         txt(info,"Income","$"..entry.Income.."/s",8,142,156,21,"66FF54")
         local rewards=tile(details,"Rewards",0,178,172,109,"201E31",3)
         stripStuds(rewards)
@@ -154,8 +187,13 @@ function P.index(body,p,rerender,claim)
     local cursorY=3
     for _,k in stageKeys do
         local list=byStage[k]
-        local found=0
-        for _,v in list do if v.Unlocked then found+=1 end end
+        local found,stageTotal=0,0
+        for _,v in list do
+            if not v.LegacyOnly then
+                stageTotal+=1
+                if v.Unlocked then found+=1 end
+            end
+        end
         local rows=math.max(1,math.ceil(#list/5))
         local sectionH=30+rows*71+4
         local section=tile(scroll,"Stage"..k,3,cursorY,359,sectionH,"26233A",2)
@@ -170,7 +208,7 @@ function P.index(body,p,rerender,claim)
         badgeStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
         txt(badge,"Label",names[k] or string.format("Stage %02d",k),4,1,96,19)
 
-        D.bar(section,"Found",116,5,237,19,"green")(found,#list,found.." / "..#list)
+        D.bar(section,"Found",116,5,237,19,"green")(found,math.max(1,stageTotal),found.." / "..stageTotal)
         scenery(section,k,30,rows*71-9)
 
         for i,entry in list do
