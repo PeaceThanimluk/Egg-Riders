@@ -1,6 +1,7 @@
 # GitHub Workflow & Development Rules
 
 **Project:** Egg Riders  
+**Updated:** `dev` (`8866b76`, Rojo modular structure + TopbarPlus v3.5.0 + Stage 01 Forest + Stage 02 Desert + Stage 03 Jungle beta)  
 **Purpose:** Establish consistent GitHub workflows for all team members and AI Coding Agents.
 
 ---
@@ -13,7 +14,11 @@ The project uses the following branch structure:
 |---|---|
 | `main` | Production-ready version. |
 | `dev` | Integration branch for completed and tested features. |
-| `feature/*` | Individual feature development. |
+| `feature/*` | Individual gameplay or backend feature development. |
+| `stage/*` | Stage/map content expansions (e.g., `stage/stage2`, `stage/stage3`). |
+| `regui/*` | UI/HUD redesigns and panel updates (e.g., `regui/setting/re1`, `regui/pet/re2`). |
+| `remake/*` | Targeted system or visual remakes (e.g., `remake/dummy/re1`). |
+| `resystem/*` | Structural or system-level refactors (e.g., `resystem/structure1`). |
 | `fix/*` | Bug fixes. |
 | `test` | Optional integration and testing branch. |
 
@@ -29,10 +34,12 @@ The project uses the following branch structure:
 ### Branch Naming Examples
 
 ```text
-feature/stage2-desert
-feature/tutorial-system
+feature/stage3-jungle-backend
 feature/pet-level
-feature/prompt-ui
+stage/stage3
+regui/setting/re1
+remake/dummy/re1
+resystem/structure1
 
 fix/egg-respawn
 fix/pet-visual-bug
@@ -60,7 +67,7 @@ git fetch origin
 
 ### Branch Safety Rules
 
-- If the current branch is `main` or `dev`, DO NOT modify any project files.
+- If the current branch is `main` or `dev`, DO NOT modify any project files unless explicitly authorized by the project owner.
 - If the current branch is incorrect, stop and switch to the appropriate feature branch.
 - Never switch branches when there are uncommitted changes that could be lost or carried into another task.
 - Never discard another member's changes without permission.
@@ -89,7 +96,8 @@ git switch -c feature/feature-name
 ### Step 3: Develop the feature
 
 - Modify only files related to the assigned feature.
-- Follow the existing project architecture.
+- Follow the existing modular repository architecture (`src/shared`, `src/server`, `src/replicated`, `src/client`).
+- Keep vendored third-party packages under `Packages/` (such as `Packages/TopbarPlus/` v3.5.0) unmodified unless explicitly approved.
 - Do not modify unrelated systems.
 - Do not overwrite existing implementations without understanding their dependencies.
 - Avoid unnecessary refactoring.
@@ -98,9 +106,9 @@ git switch -c feature/feature-name
 
 Before submitting:
 
-- Verify Luau syntax.
-- Verify Rojo synchronization.
-- Run relevant automated tests.
+- Verify Luau syntax and `require()` paths across `default.project.json` mappings.
+- Verify Rojo synchronization (`ReplicatedStorage.Icon`, `ReplicatedStorage.Shared`, `ReplicatedStorage.Modules`, `ServerScriptService.CoreSystems`, `StarterPlayer.StarterPlayerScripts.UI`).
+- Run relevant automated server tests (`src/server/Tests/Phase1Tests.luau`, currently `53` cases).
 - Test the feature in Roblox Studio when applicable.
 - Check for regressions in existing systems.
 
@@ -144,9 +152,10 @@ The AI MUST:
 
 The AI MUST:
 
-- Work only on the assigned feature branch.
+- Work only on the assigned feature branch (unless explicitly instructed by the project owner).
 - Modify only files necessary for the assigned task.
 - Preserve existing gameplay logic unless explicitly instructed otherwise.
+- Keep `CoreSystems.Data.PetData` public API and `EggRiders_Nest_v1` DataStore compatibility intact.
 - Avoid unrelated refactoring.
 - Never overwrite another member's work.
 - Never assume that a file can be safely replaced without inspecting its current implementation.
@@ -155,7 +164,7 @@ The AI MUST:
 
 AI Coding Agents MUST NOT:
 
-- Modify code directly on `dev`.
+- Modify code directly on `dev` without explicit owner authorization.
 - Modify code directly on `main`.
 - Create commits without authorization.
 - Push changes without authorization.
@@ -167,7 +176,7 @@ AI Coding Agents MUST NOT:
 
 ### If the AI Detects an Incorrect Branch
 
-If the current branch is `dev` or `main`:
+If the current branch is `dev` or `main` (without explicit owner authorization to edit there):
 
 1. Stop immediately.
 2. Do not edit any files.
@@ -189,14 +198,14 @@ All feature branches must be reviewed before merging into `dev`.
 - [ ] No unrelated file modifications.
 - [ ] No unintended deletions or overwrites.
 - [ ] No unresolved merge conflicts.
-- [ ] Tests pass.
+- [ ] Tests pass (and `Phase1Tests.luau` updated if intentional balance/schema rules changed).
 - [ ] Roblox Studio testing completed when applicable.
 - [ ] Existing gameplay systems remain functional.
 
 ### Merge Direction
 
 ```text
-feature/* ──→ dev ──→ main
+feature/* | stage/* | regui/* | remake/* | resystem/* | fix/* ──→ dev ──→ main
 ```
 
 Optional testing workflow:
@@ -218,18 +227,29 @@ When conflicts occur:
 3. Understand the purpose of each change.
 4. Preserve both changes when they are compatible.
 5. Resolve conflicts according to the intended feature behavior.
-6. Run relevant tests after resolving conflicts.
+6. Run relevant static checks and tests after resolving conflicts.
 
-Pay special attention to shared systems such as:
+Pay special attention to shared / conflict-prone files in the current architecture:
 
-- `Host.luau`
-- `EggService.luau`
-- `BossService.luau`
-- `Phase1.luau`
-- `Pets.luau`
-- `WorldVisuals.luau`
-- `ModelFactory.luau`
-- `StudController.client.luau`
+- `default.project.json`
+- `src/shared/Net/NetworkNames.luau`
+- `src/shared/Catalog/CharmCatalog.luau`
+- `src/shared/Math/EggWeight.luau`
+- `src/server/Runtime/Host.luau`
+- `src/server/World/Phase1.luau`
+- `src/server/Data/Phase1Config.luau`
+- `src/server/Data/BossData.luau`
+- `src/server/Data/PetData/` (`init.luau`, `SpeciesData.luau`, `StageBuilder.luau`, `Stages/*`)
+- `src/server/Features/Eggs/EggService.luau`
+- `src/server/Features/Boss/BossService.luau` & `BossCombat.luau`
+- `src/server/Features/Pets/Pets.luau` & `PetService.luau`
+- `src/server/Persistence/NestStore.luau`
+- `src/replicated/World/Renderers/WorldVisuals.luau`
+- `src/replicated/World/Renderers/StageGates.luau`
+- `src/replicated/Models/ModelFactory.luau`
+- `src/replicated/UI/HUD/ZoneBanner.luau`
+- `src/client/Main.client.luau`
+- `src/client/Ambience.client.luau`
 
 Changes to these files may affect multiple features.
 
