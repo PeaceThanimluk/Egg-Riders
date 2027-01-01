@@ -148,8 +148,51 @@ local function income()
     for _,p in snap.Player.Pets do if p.InPen then sum+=p.IncomePerSecond count+=1 end end
     return sum,count
 end
-local toast=txt(root,"Toast","",0,0,480,32,"white")
-toast.Position=UDim2.fromScale(.5,.14) toast.AnchorPoint=A(.5,0) toast.ZIndex=30
+local toast=Instance.new("Frame")
+toast.Name="Toast"
+toast.AnchorPoint=A(.5,0)
+toast.Position=UDim2.new(.5,0,0,18)
+toast.Size=UDim2.new(1,0,0,38)
+toast.BackgroundColor3=Color3.fromRGB(14,18,24)
+toast.BackgroundTransparency=1
+toast.BorderSizePixel=0
+toast.Active=false
+toast.Visible=false
+toast.ZIndex=30
+toast.Parent=root
+do
+    local tg=Instance.new("UIGradient",toast)
+    tg.Rotation=0
+    tg.Transparency=NumberSequence.new({
+        NumberSequenceKeypoint.new(0,1),
+        NumberSequenceKeypoint.new(0.12,0.76),
+        NumberSequenceKeypoint.new(0.5,0.68),
+        NumberSequenceKeypoint.new(0.88,0.76),
+        NumberSequenceKeypoint.new(1,1),
+    })
+end
+local toastLabel=Instance.new("TextLabel")
+toastLabel.Name="Message"
+toastLabel.AnchorPoint=A(.5,.5)
+toastLabel.Position=UDim2.fromScale(.5,.5)
+toastLabel.Size=UDim2.new(.86,0,.78,0)
+toastLabel.BackgroundTransparency=1
+toastLabel.Font=Enum.Font.FredokaOne
+toastLabel.Text=""
+toastLabel.TextColor3=Color3.new(1,1,1)
+toastLabel.TextTransparency=1
+toastLabel.TextScaled=true
+toastLabel.ZIndex=31
+toastLabel.Parent=toast
+local toastConstraint=Instance.new("UITextSizeConstraint",toastLabel)
+toastConstraint.MaxTextSize=26
+toastConstraint.MinTextSize=12
+local toastStroke=Instance.new("UIStroke",toastLabel)
+toastStroke.Color=Color3.new(0,0,0)
+toastStroke.Thickness=2.6
+toastStroke.Transparency=1
+toastStroke.LineJoinMode=Enum.LineJoinMode.Round
+local toastTextScale=Instance.new("UIScale",toastLabel)
 local TweenService=game:GetService("TweenService")
 local gainLabel=txt(hud,"TrainingGain","",0,0,168,32,"FFF16D")
 gainLabel.AnchorPoint=A(.5,.5)
@@ -180,11 +223,68 @@ local function displayHit(session,pet)
     lastSession,lastHits,lastLevel=session.Started,hits,pet.Level
 end
 local toastId=0
+local toastActive=false
+local toastLastMsg=""
+local toastCount=0
+local toastTweens: {Tween} = {}
+local function clearToastTweens()
+    for _,tw in toastTweens do tw:Cancel() end
+    table.clear(toastTweens)
+end
 local function notify(msg,fail)
     if not alerts and not fail then return end
     toastId+=1 local id=toastId
-    toast.Text=msg toast.TextColor3=D.color(fail and "FF9770" or "FFF369")
-    task.delay(2.1,function() if toastId==id then toast.Text="" end end)
+    clearToastTweens()
+    local repeated=toastActive and msg==toastLastMsg
+    if repeated then
+        toastCount+=1
+    else
+        toastLastMsg=msg
+        toastCount=1
+    end
+    toastActive=true
+    toastLabel.Text=toastCount>1 and (msg.." [X"..toastCount.."]") or msg
+    toastLabel.TextColor3=Color3.new(1,1,1)
+    toast.Visible=true
+    if repeated then
+        toast.BackgroundTransparency=0
+        toastLabel.TextTransparency=0
+        toastStroke.Transparency=0
+        toastTextScale.Scale=1.08
+        local pop=TweenService:Create(toastTextScale,TweenInfo.new(.14,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Scale=1})
+        table.insert(toastTweens,pop)
+        pop:Play()
+    else
+        toast.BackgroundTransparency=0.6
+        toastLabel.TextTransparency=0.5
+        toastStroke.Transparency=0.5
+        toastTextScale.Scale=0.92
+        local info=TweenInfo.new(.15,Enum.EasingStyle.Quad,Enum.EasingDirection.Out)
+        local t1=TweenService:Create(toast,info,{BackgroundTransparency=0})
+        local t2=TweenService:Create(toastLabel,info,{TextTransparency=0})
+        local t3=TweenService:Create(toastStroke,info,{Transparency=0})
+        local t4=TweenService:Create(toastTextScale,TweenInfo.new(.18,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1})
+        table.insert(toastTweens,t1) table.insert(toastTweens,t2) table.insert(toastTweens,t3) table.insert(toastTweens,t4)
+        t1:Play() t2:Play() t3:Play() t4:Play()
+    end
+    task.delay(2.3,function()
+        if toastId~=id then return end
+        clearToastTweens()
+        local outInfo=TweenInfo.new(.28,Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+        local f1=TweenService:Create(toast,outInfo,{BackgroundTransparency=1})
+        local f2=TweenService:Create(toastLabel,outInfo,{TextTransparency=1})
+        local f3=TweenService:Create(toastStroke,outInfo,{Transparency=1})
+        table.insert(toastTweens,f1) table.insert(toastTweens,f2) table.insert(toastTweens,f3)
+        f1.Completed:Once(function()
+            if toastId==id then
+                toast.Visible=false
+                toastActive=false
+                toastLastMsg=""
+                toastCount=0
+            end
+        end)
+        f1:Play() f2:Play() f3:Play()
+    end)
 end
 local resources2=group("Resourse(2)",320,124,0,1,14,-14)
 local res2Layout=Instance.new("UIListLayout",resources2)
@@ -1410,14 +1510,15 @@ layout=function()
     settingsPanel.scale.Scale=math.min((w-22)/590,(h-20)/536,1.2)
     shopPanel.scale.Scale=math.min((w-24)/680,(h-36)/430,1.5)
     winScale.Scale=math.min((w-24)/600,(h-36)/392,1.16)
-    toast.Size=U(math.min(w-28,490*s),30*s)
+    local toastH=math.max(28,math.round(38*s))
+    toast.Size=UDim2.new(1,0,0,toastH)
     local toastY=top+math.ceil(16*s)
     if modal and modal~="Pets" and modal~="Eggs" then
         local tall=modal=="CharmShop" and shopPanel.window.Size.Y.Offset*shopPanel.scale.Scale or 390*winScale.Scale
-        toastY=math.max(0,math.floor((h-tall)*.5-32*s-5))
+        toastY=math.max(0,math.floor((h-tall)*.5-toastH-6))
         win.Position=UDim2.new(.5,0,.5,toastY==0 and 6 or 0)
     end
-    toast.Position=U(w*.5,toastY)
+    toast.Position=UDim2.new(.5,0,0,toastY)
 end
 root:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 UIS:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
