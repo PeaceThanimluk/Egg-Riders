@@ -29,10 +29,20 @@ ZoneBanner.ZONES = {
 		nameText = "Forest",
 		emoji = "🌲",
 		zMax = -188.5,
-		zMin = -430.5,
+		zMin = -672.5,
 		gradStart = Color3.fromRGB(40, 178, 42),
 		gradMid = Color3.fromRGB(178, 255, 92),
 		gradEnd = Color3.fromRGB(46, 196, 46),
+	},
+	{
+		id = "Desert",
+		nameText = "Desert",
+		emoji = "🏜️",
+		zMax = -672.5,
+		zMin = -996.5,
+		gradStart = Color3.fromRGB(238, 168, 38),
+		gradMid = Color3.fromRGB(255, 238, 128),
+		gradEnd = Color3.fromRGB(228, 148, 32),
 	},
 }
 

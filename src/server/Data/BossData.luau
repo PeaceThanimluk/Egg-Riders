@@ -1,10 +1,11 @@
 -- Static boss configuration and balancing data. No gameplay logic.
 -- Server-only: lives under ServerScriptService so clients cannot read it.
 -- Boss visuals (species model, colours, name tag) are client-side in
--- ReplicatedStorage/Modules/UI/WorldVisuals (BOSS_LOOK) and are not duplicated here.
+-- ReplicatedStorage/Modules/World/Renderers/WorldVisuals (BOSS_LOOK) and are not duplicated here.
 --
 -- Boss entry fields:
---   Id          : unique boss identifier (matches Services/Boss/Skills/<Id>/)
+--   Id          : unique boss identifier (matches Features/Boss/Skills/<Id>/)
+--   DisplayName : user-facing boss name
 --   Stage       : playable stage index (matches RunwayValley.Stages.Stage_01, ...)
 --   HP          : boss max health
 --   Hit / Damage: basic attack damage dealt to the mounted pet when a strike lands
@@ -12,10 +13,11 @@
 --   XP          : XP budget shared by each participant's pets, split by damage dealt
 --   Food        : food granted to each participant who passes Rewards.FoodPercent
 --   SkillChance : percent (0..100) chance to pick a Special Skill instead of Basic Attack
---   Skills      : contiguous array of { Id: string, Cooldown: number }; TotalSkill is derived from #Skills
+--   Skills      : contiguous array of { Id: string, Cooldown: number, ... }; TotalSkill is derived from #Skills
 
 local ForestGolem = table.freeze({
     Id = "ForestGolem",
+    DisplayName = "Forest Golem",
     Stage = 1,
     HP = 300,
     Hit = 10,
@@ -37,21 +39,32 @@ local ForestGolem = table.freeze({
     }),
 })
 
-local FrostDragon = table.freeze({
-    Id = "FrostDragon",
+local DesertAnubis = table.freeze({
+    Id = "DesertAnubis",
+    DisplayName = "Anubis Guardian",
     Stage = 2,
-    HP = 1200,
-    Hit = 22,
-    Damage = 22,
-    StrikeDelay = 1.5,
-    AttackRate = 1.5,
-    XP = 120,
-    Food = 3,
-    SkillChance = 40,
+    HP = 1800,
+    Hit = 26,
+    Damage = 26,
+    StrikeDelay = 1.8,
+    AttackRate = 1.8,
+    XP = 180,
+    Food = 4,
+    SkillChance = 50,
     Skills = table.freeze({
         table.freeze({
-            Id = "IceProjectile",
-            Cooldown = 8,
+            Id = "StaffSlam",
+            Cooldown = 6,
+            Windup = 0.85,
+            Reach = 17,
+            Damage = 46,
+        }),
+        table.freeze({
+            Id = "SandCleave",
+            Cooldown = 10,
+            Windup = 1.05,
+            Reach = 18,
+            Damage = 32,
         }),
     }),
 })
@@ -60,13 +73,13 @@ return table.freeze({
     -- Boss configurations keyed by boss Id.
     Bosses = table.freeze({
         ForestGolem = ForestGolem,
-        FrostDragon = FrostDragon,
+        DesertAnubis = DesertAnubis,
     }),
 
     -- Stage-indexed view of the exact same frozen boss entries (single source of truth).
     Stages = table.freeze({
         [1] = ForestGolem,
-        [2] = FrostDragon,
+        [2] = DesertAnubis,
     }),
 
     -- Idle wandering inside the boss ring (studs, studs per second).
@@ -92,6 +105,16 @@ return table.freeze({
         Speed = 10.5,  -- chase speed
         Stop = 8,      -- stops this far short of the target
         Replan = 0.3,  -- seconds between pursuit re-plans
+    }),
+
+    -- Stage 02 Desert pursuit: stays cleanly inside the 36-stud DesertBossEnclosure.
+    DesertChase = table.freeze({
+        Enter = 34,
+        Leave = 36,
+        Limit = 30,
+        Speed = 12,
+        Stop = 8,
+        Replan = 0.2,
     }),
 
     -- Reward thresholds, as percent of boss MaxHP dealt by one player.

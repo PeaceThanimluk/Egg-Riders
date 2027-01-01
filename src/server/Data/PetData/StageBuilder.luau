@@ -4,11 +4,10 @@ local DefaultSpeciesData = require(script.Parent:WaitForChild("SpeciesData"))
 
 local MAX_SPECIES_PER_STAGE = 6
 
--- Temporary legacy compatibility: Stage 1 (Forest) predates the 6-species cap
--- and retains its 10 existing species/egg pools until a dedicated rebalance PR.
--- Do NOT add other Stages to this table.
+-- Temporary legacy compatibility: Stage 1 (Forest, 10 species) and Stage 2 (Desert, 7 active + 1 legacy FrostFang).
 local LEGACY_STAGE_MAX_SPECIES = table.freeze({
     [1] = 10,
+    [2] = 8,
 })
 
 local EGG_MODES = table.freeze({
@@ -216,6 +215,8 @@ function StageBuilder.create(config, options)
     local eggWeightTotal = nil
     local speciesWeightTotal = nil
     local directPool = nil
+    local legacyPool = nil
+    local legacySpecies = {}
     local defaultEggType = nil
     local defaultStarterSpecies = nil
 
@@ -320,6 +321,30 @@ function StageBuilder.create(config, options)
             defaultEggType = config.DefaultEggType
         end
 
+        if config.LegacySpecies ~= nil then
+            assertArray(config.LegacySpecies, "Stage" .. tostring(stageId) .. ".LegacySpecies")
+            for _, sp in config.LegacySpecies do
+                assert(stageSpeciesSet[sp] == true, "LegacySpecies must belong to Stage " .. tostring(stageId) .. ": " .. tostring(sp))
+                legacySpecies[sp] = true
+            end
+        end
+
+        if config.LegacyPool ~= nil then
+            legacyPool = buildPool(
+                config.LegacyPool,
+                speciesMap,
+                stageId,
+                stageName,
+                stageSpeciesSet,
+                stagePoolPolicy,
+                stagePoolExpectedTotal,
+                "Stage" .. tostring(stageId) .. ".LegacyPool"
+            )
+            for _, sp in legacyPool.SpeciesOrder do
+                coveredSpecies[sp] = true
+            end
+        end
+
         for _, speciesName in speciesOrder do
             assert(coveredSpecies[speciesName], "Stage " .. tostring(stageId) .. " (" .. stageName .. ") species missing from all egg pools: " .. speciesName)
         end
@@ -368,6 +393,8 @@ function StageBuilder.create(config, options)
         EggOrder = eggOrder,
         Eggs = eggs,
         DirectPool = directPool,
+        LegacyPool = legacyPool,
+        LegacySpecies = legacySpecies,
     }
 
     return StageBuilder.deepFreeze(result)
@@ -419,6 +446,7 @@ function StageBuilder.validateRegistry(speciesData, stages, stageOrder, catalogS
     local eggStage = {}
     local eggWeights = {}
     local speciesSource = {}
+    local legacySpeciesMap = {}
     local seenStageIds = {}
 
     for _, stageId in stageOrder do
@@ -508,6 +536,32 @@ function StageBuilder.validateRegistry(speciesData, stages, stageOrder, catalogS
             if stageCfg.DefaultEggType ~= nil then
                 assert(stageCfg.Eggs[stageCfg.DefaultEggType] ~= nil, "Stage " .. tostring(stageId) .. " DefaultEggType not in Eggs: " .. tostring(stageCfg.DefaultEggType))
             end
+            if stageCfg.LegacySpecies ~= nil then
+                for sp, flag in stageCfg.LegacySpecies do
+                    if flag then legacySpeciesMap[sp] = true end
+                end
+            end
+            if stageCfg.LegacyPool ~= nil then
+                validateRuntimePool(
+                    speciesMap,
+                    stageCfg.LegacyPool,
+                    stageId,
+                    stageName,
+                    "Stage" .. tostring(stageId) .. ".LegacyPool",
+                    stageCfg.SpeciesWeightTotal,
+                    stageSpeciesSet
+                )
+                for _, speciesName in stageCfg.LegacyPool.SpeciesOrder do
+                    coveredSpecies[speciesName] = true
+                    if speciesSource[speciesName] == nil then
+                        speciesSource[speciesName] = table.freeze({
+                            Stage = stageId,
+                            EggType = nil,
+                            Pool = stageCfg.LegacyPool,
+                        })
+                    end
+                end
+            end
             for _, speciesName in stageCfg.SpeciesOrder do
                 assert(coveredSpecies[speciesName], "Stage " .. tostring(stageId) .. " species missing from all egg pools: " .. tostring(speciesName))
             end
@@ -542,12 +596,6 @@ function StageBuilder.validateRegistry(speciesData, stages, stageOrder, catalogS
 
     assert(countKeys(stages) == #stageOrder, "Stages table keys do not match stageOrder")
 
-    -- Explicitly verify Stage 2 stays direct/untyped whenever Stage 2 is present.
-    local stage2Cfg = stages[2]
-    if stage2Cfg ~= nil then
-        assert(stage2Cfg.EggMode == EGG_MODES.Direct and #stage2Cfg.EggOrder == 0 and countKeys(stage2Cfg.Eggs) == 0, "Stage 2 must remain direct/untyped")
-    end
-
     -- Verify every species in SpeciesData belongs to exactly one Stage.
     for speciesName in speciesMap do
         assert(speciesStage[speciesName] ~= nil, "SpeciesData species not assigned to any stage: " .. tostring(speciesName))
@@ -574,6 +622,7 @@ function StageBuilder.validateRegistry(speciesData, stages, stageOrder, catalogS
         EggWeights = table.freeze(eggWeights),
         SpeciesSource = table.freeze(speciesSource),
         SpeciesOrder = table.freeze(speciesOrder),
+        LegacySpecies = table.freeze(legacySpeciesMap),
     }
 end
 

@@ -24,9 +24,11 @@ local EggStage = validated.EggStage
 local EggWeights = validated.EggWeights
 local SpeciesSource = validated.SpeciesSource
 local SpeciesOrder = validated.SpeciesOrder
+local LegacySpecies = validated.LegacySpecies
 
 -- Derived legacy-compatible views built from Stage modules (zero duplicated values).
 local ForestWeights = {}
+local DesertWeights = {}
 local PoolOrder = {}
 local Pools = {}
 
@@ -36,8 +38,17 @@ for _, eggType in Stage1.EggOrder do
     PoolOrder[eggType] = eggCfg.SpeciesOrder
     Pools[eggType] = eggCfg.SpeciesWeights
 end
-PoolOrder[2] = Stage2.DirectPool.SpeciesOrder
-Pools[2] = Stage2.DirectPool.SpeciesWeights
+for _, eggType in Stage2.EggOrder do
+    local eggCfg = Stage2.Eggs[eggType]
+    DesertWeights[eggType] = eggCfg.Weight
+    PoolOrder[eggType] = eggCfg.SpeciesOrder
+    Pools[eggType] = eggCfg.SpeciesWeights
+end
+local stage2Legacy = Stage2.LegacyPool or Stage2.DirectPool
+if stage2Legacy then
+    PoolOrder[2] = stage2Legacy.SpeciesOrder
+    Pools[2] = stage2Legacy.SpeciesWeights
+end
 
 local PetData = {
     -- Species limits
@@ -64,6 +75,9 @@ local PetData = {
     -- Derived Stage 1 / Stage 2 compatibility tables (zero duplication)
     ForestOrder = Stage1.EggOrder,
     ForestWeights = ForestWeights,
+    DesertOrder = Stage2.EggOrder,
+    DesertWeights = DesertWeights,
+    LegacySpecies = LegacySpecies,
     PoolOrder = PoolOrder,
     Pools = Pools,
 }
@@ -104,12 +118,19 @@ function PetData.getEggWeight(eggType)
     return weight, stageCfg.EggWeightTotal
 end
 
+function PetData.isLegacySpecies(speciesName)
+    return LegacySpecies[speciesName] == true
+end
+
 function PetData.getEggConfig(stageId, eggType)
     local stageCfg = Stages[stageId]
     if not stageCfg then return nil, nil end
     if stageCfg.EggMode == "Direct" then
         return stageCfg.DirectPool, nil
     elseif stageCfg.EggMode == "Typed" then
+        if eggType == nil and stageCfg.LegacyPool ~= nil then
+            return stageCfg.LegacyPool, nil
+        end
         local resolvedType = eggType or stageCfg.DefaultEggType
         local eggCfg = resolvedType and stageCfg.Eggs[resolvedType] or nil
         if not eggCfg then return nil, nil end

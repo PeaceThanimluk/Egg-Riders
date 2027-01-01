@@ -114,6 +114,47 @@ return table.freeze({
             HP = 175,
             IncomePerSecond = 12,
         }),
+
+        -- Stage 2 (Desert) species
+        SandJackal = table.freeze({
+            Rarity = "Rare",
+            Speed = 41,
+            Damage = 34,
+            HP = 155,
+            IncomePerSecond = 7,
+        }),
+
+        DuneScorpion = table.freeze({
+            Rarity = "Epic",
+            Speed = 42,
+            Damage = 40,
+            HP = 185,
+            IncomePerSecond = 10,
+        }),
+
+        OasisCobra = table.freeze({
+            Rarity = "Epic",
+            Speed = 43,
+            Damage = 42,
+            HP = 175,
+            IncomePerSecond = 11,
+        }),
+
+        SunScarab = table.freeze({
+            Rarity = "Legendary",
+            Speed = 45,
+            Damage = 48,
+            HP = 225,
+            IncomePerSecond = 17,
+        }),
+
+        SolarFalcon = table.freeze({
+            Rarity = "Legendary",
+            Speed = 47,
+            Damage = 50,
+            HP = 210,
+            IncomePerSecond = 18,
+        }),
     }),
 
     -- One independent roll per hatch, rarest first. Unused tickets are None.

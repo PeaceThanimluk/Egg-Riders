@@ -29,8 +29,10 @@ local function decode(data, id, now)
         if not finite(slot) or slot%1~=0 or slot<1 or slot>n or used[slot] then return nil end
         if not finite(kg) or kg<1 or kg%1~=0 or not finite(egg.HatchAt) then return nil end
         if egg.Stage~=1 and egg.Stage~=2 then return nil end
-        local kind = egg.Stage==1 and (egg.EggType or "MeadowEgg") or nil
-        if kind and not Pets.eggOdds(kind) then return nil end
+        -- Preserve nil for old Stage 2 eggs. Never silently convert a typed save.
+        local kind = egg.EggType
+        if egg.Stage == 1 and kind == nil then kind = "MeadowEgg" end
+        if kind ~= nil and not Pets.validEgg(egg.Stage, kind) then return nil end
         used[slot]=true
         table.insert(result.Eggs,{
             Id="saved_"..id.."_"..slot, Slot=slot, WeightKg=kg, Stage=egg.Stage,
