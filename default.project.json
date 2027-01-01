@@ -5,6 +5,9 @@
 
     "ReplicatedStorage": {
       "$ignoreUnknownInstances": true,
+      "Icon": {
+        "$path": "Packages/TopbarPlus/src"
+      },
       "Shared": {
         "$path": "src/shared",
         "$ignoreUnknownInstances": true

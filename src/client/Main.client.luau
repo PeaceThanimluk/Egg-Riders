@@ -31,6 +31,7 @@ local promptAnimator=require(uiHUD:WaitForChild("PromptAnimator"))
 local zoneBanner=require(uiHUD:WaitForChild("ZoneBanner"))
 local bossPath=require(RS:WaitForChild("Shared"):WaitForChild("Math"):WaitForChild("BossPath"))
 local adminPanel=require(uiHUD:WaitForChild("AdminPanel"))
+local topbarController=require(uiHUD:WaitForChild("TopbarController"))
 local attackFX=require(fxDir:WaitForChild("AttackFX"))
 local diceShow=require(uiCutscenes:WaitForChild("DiceShow"))
 local charmShop=require(worldInteractables:WaitForChild("CharmShop"))
@@ -576,6 +577,7 @@ local function close()
     local wasPets=(modal=="Pets")
     local wasEggs=(modal=="Eggs")
     modal=nil shade.Visible=false win.Visible=false
+    topbarController.setSettingsOpen(false)
     if setPetsDrawer then setPetsDrawer(false, not wasPets) elseif animalsWin then animalsWin.Visible=false end
     if growingEggsPanel then growingEggsPanel.setVisible(false, not wasEggs) end
     hud.Visible=true
@@ -1394,6 +1396,7 @@ open=function(name)
     shade.Visible=not isDrawer
     shade.BackgroundTransparency=0.45
     settingsPanel.window.Visible=name=="Settings"
+    topbarController.setSettingsOpen(name=="Settings")
     shopPanel.setVisible(name=="CharmShop")
     win.Visible=not isDrawer and name~="Settings" and name~="CharmShop"
     setPetsDrawer(isPets, not isPets)
@@ -1447,6 +1450,17 @@ local syncAdmin=adminPanel.start(root,active,notify)
 local tutorialPanel=TutorialPanel.new(root,function(species)
     net.ChooseStarterPet(species)
 end)
+topbarController.init({
+    canOpen=function()
+        return not revealing and not tutorialPanel.isOpen()
+    end,
+    onOpen=function()
+        if modal~="Settings" then open("Settings") end
+    end,
+    onClose=function()
+        if modal=="Settings" then close() end
+    end,
+})
 refresh=function(nextSnap)
     if nextSnap.Revision<snap.Revision then return end
     local deposited=snap.Player.CarriedEggId and not nextSnap.Player.CarriedEggId and #(nextSnap.Player.Nest.Eggs or {})>#(snap.Player.Nest.Eggs or {})
@@ -1559,6 +1573,7 @@ net.On("PetHatched",function(pet)
     pendingHatch=nil
     task.defer(function()
         settingsPanel.window.Visible=false
+        topbarController.setSettingsOpen(false)
         shopPanel.setVisible(false)
         modal=nil shade.Visible=false win.Visible=false setPetsDrawer(false,true) growingEggsPanel.setVisible(false,true) sideBar.Visible=true hud.Visible=false
         if renderHotbar then renderHotbar() end
