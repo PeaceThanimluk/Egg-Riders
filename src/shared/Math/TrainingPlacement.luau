@@ -28,7 +28,7 @@ local function computeFrontYardPlacement(penId: string): (Vector3?, Vector3?, Ve
 	-- Looking at the house gate along `inward`, screen-right is `inward:Cross(Y)` (exact mouse cursor spot in ref image!)
 	local screenRight = inward:Cross(Vector3.yAxis).Unit
 
-	local dummyPos = Vector3.new(eCF.Position.X, 0.28, eCF.Position.Z) + screenRight * 18 + outward * 10
+	local dummyPos = Vector3.new(eCF.Position.X, 0.28, eCF.Position.Z) + screenRight * 23 + outward * 10
 	local riderSpot = dummyPos + outward * 8.6
 	return dummyPos, outward, riderSpot
 end

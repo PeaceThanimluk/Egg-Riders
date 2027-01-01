@@ -6,8 +6,8 @@ local UpgradeSign = require(script.Parent.Parent.Parent:WaitForChild("Models"):W
 local HouseSign = {}
 
 -- Studs along (right when walking out of the gate, outwards), measured from the training dummy,
--- which stands 18 to the left of the gate and 10 in front of it (Shared/TrainingPlacement).
-local OFFSET = Vector2.new(33, -2.5) -- right of the gate, on the house side, clear of the walkway
+-- which stands 23 to the left of the gate and 10 in front of it (Shared/Math/TrainingPlacement).
+local OFFSET = Vector2.new(38, -2.5) -- right of the gate, on the house side, clear of the walkway
 local CLICK_REACH = 24
 local COOLDOWN = .6 -- a double click must not buy two levels
 local sign, level, spot, shown
