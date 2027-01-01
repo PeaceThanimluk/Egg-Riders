@@ -17,8 +17,8 @@ local function gateZ(index, fallback)
 end
 
 local PLACES = {
-    { x = .5, z = -418, wood = "8A4F2B", woodDark = "633519", iron = "FFC12E", glow = "FF3B52" },
-    { x = .5, z = -580, wood = "4C68B8", woodDark = "324A90", iron = "A8F2FF", glow = "38C8FF" },
+    { x = .5, z = -660, wood = "8A4F2B", woodDark = "633519", iron = "FFC12E", glow = "FF3B52" },
+    { x = .5, z = -984, wood = "5C6352", woodDark = "3F4638", iron = "E8B931", glow = "26F282" },
 }
 local WIDTH, HEIGHT = 25, 24
 local built, container = {}, nil
@@ -157,12 +157,10 @@ function Gates.sync(cleared, stageCount, ready)
         end
         local fresh = old == nil
         local g = built[index] or build(index)
-        local last = index == stageCount
         if not g.open then
-            g.label.Text = last and cleared >= index and "STAGE 03 COMING SOON"
-                or string.format("DEFEAT THE STAGE %02d BOSS", index)
+            g.label.Text = string.format("DEFEAT THE STAGE %02d BOSS", index)
         end
-        if not g.open and not last and cleared >= index then openGate(g, fresh or not ready) end
+        if not g.open and cleared >= index then openGate(g, fresh or not ready) end
     end
 end
 
