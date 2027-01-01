@@ -49,10 +49,13 @@ local layers = require(script.Parent:WaitForChild("VisibilityLayers")).new(conta
 function WorldVisuals.SetLayerVisible(key: string, visible: boolean)
 	layers.set(key, visible)
 end
+local trainingDummyGroup = Instance.new("Folder")
+trainingDummyGroup.Name = "TrainingDummyGroup"
+trainingDummyGroup.Parent = container
 House.setup(container)
 HouseSign.setup(container, NetworkAdapter.UpgradeHouse)
 Gates.setup(container)
-TrainRing.setup(container)
+TrainRing.setup(trainingDummyGroup)
 DummySign.setup(container, NetworkAdapter.UpgradeDummy)
 
 local function makeBillboard(adornee: BasePart, offset: Vector3, text: string, color: Color3): (BillboardGui, TextLabel)
@@ -997,7 +1000,7 @@ local function computeFrontYardPlacement(penId: string): (Vector3?, Vector3?, Ve
 	end
 	local outward = Vector3.new(fb.entrance.X - fb.pasture.X, 0, fb.entrance.Z - fb.pasture.Z).Unit
 	local screenRight = (-outward):Cross(Vector3.yAxis).Unit
-	local dummyPos = Vector3.new(fb.entrance.X, 0.28, fb.entrance.Z) + screenRight * 18 + outward * 10
+	local dummyPos = Vector3.new(fb.entrance.X, 0.28, fb.entrance.Z) + screenRight * 23 + outward * 10
 	-- A gate that has only partly streamed in measures wrong, so trust it only when it agrees with the map.
 	if d and o and r and (d - dummyPos).Magnitude < 1.5 then
 		return d, o, r
@@ -1084,16 +1087,8 @@ local function ensureAllFrontYardDummies(localPenId: string?, localDummyLevel: n
 			if dummyPos and outward and riderSpot then
 				local baseCF = CFrame.lookAt(dummyPos, dummyPos + outward)
 				local rig = ModelFactory.BuildTrainingDummy("TrainingDummy_" .. penId)
-				rig.model.Parent = container
+				rig.model.Parent = trainingDummyGroup
 				ModelFactory.AnimateTrainingDummy(rig, baseCF, 0, 0)
-
-				local bb, _ = makeBillboard(
-					rig.promptPart,
-					Vector3.new(0, 4.4, 0),
-					isOwner and ("Your Dummy • Lv. " .. tostring(localDummyLevel or 1)) or (string.gsub(penId, "_", " ") .. " Dummy"),
-					isOwner and UITheme.Colors.Gold or UITheme.Colors.TextSecondary
-				)
-				bb.MaxDistance = 68
 
 				entry = {
 					penId = penId,
@@ -1115,33 +1110,12 @@ local function ensureAllFrontYardDummies(localPenId: string?, localDummyLevel: n
 			local prompt = anchor:FindFirstChildOfClass("ProximityPrompt")
 			local sign = anchor:FindFirstChildOfClass("BillboardGui")
 
-			-- No prompt: the owner just steps into the training circle (TrainRing).
+			-- No prompt or name billboard: the owner just steps into the training circle (TrainRing).
 			if prompt then
 				prompt:Destroy()
 			end
-			if isOwner then
-				if sign then
-					sign.Enabled = not (latestSnapshot and latestSnapshot.Player.Training)
-					local lbl = sign:FindFirstChildWhichIsA("TextLabel", true)
-					if lbl then
-						lbl.Text = "Your Dummy • Lv. " .. tostring(localDummyLevel or 1)
-						lbl.TextColor3 = UITheme.Colors.Gold
-					end
-				end
-			else
-				if sign then
-					sign.Enabled = true
-					local lbl = sign:FindFirstChildWhichIsA("TextLabel", true)
-					if lbl then
-						local text = string.gsub(penId, "_", " ") .. " Dummy"
-						for _, r in ipairs(latestSnapshot and latestSnapshot.Riders or {}) do
-							local plr = r.PenId == penId and Players:GetPlayerByUserId(r.UserId)
-							if plr then text = plr.DisplayName .. "'s Dummy • Lv. " .. (r.Nest.DummyLevel or 1) end
-						end
-						lbl.Text = text
-						lbl.TextColor3 = UITheme.Colors.TextSecondary
-					end
-				end
+			if sign then
+				sign:Destroy()
 			end
 			entry.isOwner = isOwner
 		end
@@ -1182,6 +1156,55 @@ local function setOverShoulderCamera(riderPos: Vector3, dummyPos: Vector3, anima
 		lastCameraTween:Play()
 	else
 		camera.CFrame = targetCF
+	end
+end
+
+local savedTrainHum: Humanoid? = nil
+local basePlayerWalk = 16
+local savedTrainJumpPower = 50
+local savedTrainJumpHeight = 7.2
+local lastSyncedMountedId: string? = nil
+
+local function expectedWalkSpeed(owner: any): number
+	if owner and owner.MountedPetId and owner.Pets then
+		for _, pet in ipairs(owner.Pets) do
+			if pet.Id == owner.MountedPetId and typeof(pet.Speed) == "number" and pet.Speed > 0 then
+				return pet.Speed
+			end
+		end
+	end
+	return basePlayerWalk
+end
+
+local function setTrainingMovementLocked(locked: boolean, owner: any)
+	local char = Players.LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if locked then
+		if hum then
+			if savedTrainHum ~= hum then
+				savedTrainHum = hum
+				savedTrainJumpPower = hum.JumpPower > 0 and hum.JumpPower or 50
+				savedTrainJumpHeight = hum.JumpHeight > 0 and hum.JumpHeight or 7.2
+			end
+			hum.WalkSpeed = 0
+			hum.JumpPower = 0
+			hum.JumpHeight = 0
+			hum.Jump = false
+			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+		end
+		if hrp and hrp:IsA("BasePart") then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+		end
+	else
+		local targetHum = hum or savedTrainHum
+		if targetHum and targetHum.Parent then
+			targetHum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+			targetHum.WalkSpeed = expectedWalkSpeed(owner)
+			targetHum.JumpPower = savedTrainJumpPower
+			targetHum.JumpHeight = savedTrainJumpHeight
+		end
+		savedTrainHum = nil
 	end
 end
 
@@ -1561,7 +1584,23 @@ function WorldVisuals.Sync(snapshot: any)
 	if localTrainingActive ~= training then
 		localTrainingActive = training
 		localTrainingPenId = if training then owner.PenId else nil
+		setTrainingMovementLocked(training, owner)
 		if trainingStateChangedCallback then trainingStateChangedCallback(training) end
+	end
+	if not training and owner then
+		local char = Players.LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			if owner.MountedPetId == nil and lastSyncedMountedId == nil and hum.WalkSpeed > 0 then
+				basePlayerWalk = hum.WalkSpeed
+			end
+			if owner.MountedPetId ~= lastSyncedMountedId then
+				hum.WalkSpeed = expectedWalkSpeed(owner)
+			end
+		end
+		lastSyncedMountedId = owner.MountedPetId
+	elseif training and owner then
+		lastSyncedMountedId = owner.MountedPetId
 	end
 	if training and pendingFirstStrike then
 		pendingFirstStrike = false
@@ -2461,6 +2500,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 	-- 4c. Step into the circle beside your own dummy to train
 	local me = latestSnapshot.Player
 	local ownDummy = me and trainingDummies[me.PenId]
+	if localTrainingActive then
+		local char = Players.LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
+			if hum.JumpPower ~= 0 then hum.JumpPower = 0 end
+			if hum.JumpHeight ~= 0 then hum.JumpHeight = 0 end
+			if hum.Jump then hum.Jump = false end
+		end
+	end
+
 	if ownDummy then
 		TrainRing.step(myRoot and myRoot.Position, ownDummy.pos, ownDummy.outward, me.Training ~= nil, dt, function()
 			if trainZoneCallback then return trainZoneCallback() end

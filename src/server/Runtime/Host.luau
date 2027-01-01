@@ -97,11 +97,23 @@ function Host.start()
         if hum ~= client.hum then
             world:resetRider(id, client.last, now)
             client.hum, client.walk, client.at = hum, hum.WalkSpeed, now
+            client.jumpPower, client.jumpHeight = hum.JumpPower, hum.JumpHeight
+            client.lockedTraining = false
             client.last, client.budget = root.Position, 12
         end
         local pet = Pets.find(p, p.MountedPetId)
         local speed = pet and pet.Speed or client.walk
-        if pet or client.riding then
+        if p.Training ~= nil then
+            if hum.WalkSpeed ~= 0 then hum.WalkSpeed = 0 end
+            if hum.JumpPower ~= 0 then hum.JumpPower = 0 end
+            if hum.JumpHeight ~= 0 then hum.JumpHeight = 0 end
+            client.lockedTraining = true
+        elseif client.lockedTraining then
+            client.lockedTraining = false
+            hum.WalkSpeed = speed
+            hum.JumpPower = client.jumpPower
+            hum.JumpHeight = client.jumpHeight
+        elseif pet or client.riding then
             if hum.WalkSpeed ~= speed then hum.WalkSpeed = speed end
         end
         client.riding = pet ~= nil
@@ -303,10 +315,17 @@ function Host.start()
                         local session = world.players[id].Training
                         if (action == "TrainPet" or action == "TrainManual") and session then
                             local root = player.Character.HumanoidRootPart
+                            local hum = player.Character:FindFirstChildOfClass("Humanoid")
                             local spot = session.Spot + Vector3.new(0, 3, 0)
                             root.AssemblyLinearVelocity = Vector3.zero
                             root.AssemblyAngularVelocity = Vector3.zero
                             root.CFrame = CFrame.lookAt(spot, session.Target + Vector3.new(0,3,0))
+                            if hum then
+                                hum.WalkSpeed = 0
+                                hum.JumpPower = 0
+                                hum.JumpHeight = 0
+                                c.lockedTraining = true
+                            end
                             c.last, c.at, c.budget = spot, now, 12
                         end
                         track(c, now)

@@ -5,7 +5,7 @@ local Players = game:GetService("Players")
 local UpgradeSign = require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("UpgradeSign"))
 local DummySign = {}
 
-local RIGHT = 6 -- studs from the dummy towards the gate, outside the training circle
+local RIGHT = 11 -- studs from the dummy towards the gate, further away from the training dummy/circle
 local CLICK_REACH = 24
 local COOLDOWN = .6 -- a double click must not buy two levels
 local sign, level, spot, shown

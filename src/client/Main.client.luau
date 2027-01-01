@@ -947,21 +947,27 @@ local function guideToDummy()
     local dummyPos=(snap.Player.Nest and snap.Player.Nest.DummyPosition) or world.GetLocalDummyPosition()
     local far=not dummyPos or dist(dummyPos)>15
     dummyGuide=far
-    notify(far and "Follow the guide, then stand in the TRAIN circle by your dummy" or "Stand in the TRAIN circle by your dummy")
+    notify(far and "Follow the guide, then step into the circle by your dummy" or "Step into the circle by your dummy")
+end
+local autoMountedForTraining=false
+local function stopTraining()
+    if snap.Player.Training and snap.Player.MountedPetId then
+        net.TrainManual(snap.Player.MountedPetId)
+        if autoMountedForTraining then
+            autoMountedForTraining=false
+            net.DismountPet()
+        end
+    end
 end
 local function petTrain(pet)
     if snap.Player.Training and snap.Player.MountedPetId then
-        net.TrainManual(snap.Player.MountedPetId)
+        stopTraining()
         return
     end
     guideToDummy()
 end
 local stopGroup=group("Training",224,56,.5,1,0,-12)
-local leave=button(stopGroup,"Leave","LEAVE",0,0,224,56,"red",function()
-    if snap.Player.Training and snap.Player.MountedPetId then
-        net.TrainManual(snap.Player.MountedPetId)
-    end
-end)
+local leave=button(stopGroup,"Leave","LEAVE",0,0,224,56,"red",stopTraining)
 stopGroup.Visible=false
 world.SetNotifyCallback(notify)
 -- Standing in the training circle: mount a pet if needed, then train. Returning false waits for a step out and back in.
@@ -973,10 +979,11 @@ world.SetTrainZoneCallback(function()
     local pet=active()
     if not pet or pet.InPen or pet.HP<=0 then notify("No healthy pet in your bag to train",true) return false end
     selected=pet.Id
-    if p.MountedPetId~=pet.Id then net.MountPet(pet.Id) return end
+    autoMountedForTraining=(p.MountedPetId==nil)
+    if p.MountedPetId~=pet.Id then net.MountPet(pet.Id) end
     dummyGuide=false
     net.TrainManual(pet.Id)
-    notify("Auto training!  Walk out of the circle or press LEAVE to stop")
+    notify("Auto training!  Press LEAVE to stop")
 end)
 world.SetTrainDummyCallback(function()
     if snap.Player.CarriedEggId then notify("Place your egg before training",true) return end
@@ -989,8 +996,9 @@ world.SetTrainDummyCallback(function()
     if modal then close() end
     dummyGuide = false
     if snap.Player.Training then return end
+    autoMountedForTraining = false
     net.TrainManual(pet.Id)
-    notify("Auto training! Your pet attacks by itself  •  Walk away or press LEAVE to stop")
+    notify("Auto training! Your pet attacks by itself  •  Press LEAVE to stop")
 end)
 world.SetTrainingStateCallback(function(inMode)
     stopGroup.Visible = inMode or (snap.Player.Training ~= nil)
