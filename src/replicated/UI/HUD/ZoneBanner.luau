@@ -44,6 +44,16 @@ ZoneBanner.ZONES = {
 		gradMid = Color3.fromRGB(255, 238, 128),
 		gradEnd = Color3.fromRGB(228, 148, 32),
 	},
+	{
+		id = "Jungle",
+		nameText = "Jungle",
+		emoji = "🌴",
+		zMax = -996.5,
+		zMin = -1320.5,
+		gradStart = Color3.fromRGB(22, 142, 54),
+		gradMid = Color3.fromRGB(118, 252, 134),
+		gradEnd = Color3.fromRGB(26, 168, 70),
+	},
 }
 
 local shownZones: { [string]: boolean } = {}

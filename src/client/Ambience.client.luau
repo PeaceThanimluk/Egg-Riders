@@ -1,10 +1,11 @@
 --!strict
--- WorldAmbience: Client-side 3-Zone Dynamic Atmosphere Engine (Lobby <-> Forest <-> Desert)!
+-- WorldAmbience: Client-side 4-Zone Dynamic Atmosphere Engine (Lobby <-> Forest <-> Desert <-> Jungle)!
 -- Features:
 --   * Smooth per-zone Lighting, Atmosphere Haze, SunRays, Bloom & ColorCorrection transitions
 --   * Stage 01 Forest: sunlit golden pollen, gentle green breeze petals, meadow butterflies, emerald shrine crystals
 --   * Stage 02 Desert: warm Saharan amber lighting, light breathing sandstorm veil & blowing sand grains,
 --     mini ground-hugging dust devils, golden desert god-rays, soaring desert hawks & animated Sanctuary crystals!
+--   * Stage 03 Jungle: lush emerald rainforest canopy light, humid jade haze, lagoon butterflies & soaring tropical macaws!
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -13,7 +14,8 @@ local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local FOREST_ENTRY_Z = -188.5
 local DESERT_ENTRY_Z = -660.0
-local DESERT_EXIT_Z  = -988.0
+local JUNGLE_ENTRY_Z = -984.0
+local JUNGLE_EXIT_Z  = -1320.5
 
 -- ============================================================
 -- 1. LIGHTING & POST-PROCESSING REFERENCES + 3 ZONE PRESETS
@@ -82,6 +84,21 @@ local presetDesert: ZonePreset = {
 	DofFar = 0.14, DofFocus = 64, DofRadius = 108,
 }
 
+
+-- Lush Humid Ancient Rainforest Canopy Light (deep emerald shade, vibrant jade bloom, golden-lime sunbeams!)
+local presetJungle: ZonePreset = {
+	ClockTime = 15.20, Brightness = 2.62, ExposureCompensation = 0.04,
+	Ambient = Color3.fromRGB(64, 108, 86), OutdoorAmbient = Color3.fromRGB(92, 138, 108),
+	ColorShift_Top = Color3.fromRGB(224, 255, 206), ColorShift_Bottom = Color3.fromRGB(48, 104, 70),
+	ShadowSoftness = 0.44, GeographicLatitude = 20,
+	AtmDensity = 0.30, AtmOffset = 0.18, AtmColor = Color3.fromRGB(168, 236, 204),
+	AtmDecay = Color3.fromRGB(84, 162, 138), AtmGlare = 0.44, AtmHaze = 1.90,
+	SunIntensity = 0.18, SunSpread = 0.80,
+	BloomIntensity = 0.30, BloomSize = 24, BloomThreshold = 1.42,
+	CCBright = 0.015, CCContrast = 0.11, CCSat = 0.28, CCTint = Color3.fromRGB(240, 255, 242),
+	DofFar = 0.15, DofFocus = 62, DofRadius = 104,
+}
+
 local function lerpNum(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
@@ -120,9 +137,10 @@ local function blendPreset(a: ZonePreset, b: ZonePreset, t: number): ZonePreset
 	}
 end
 
-local function applyZoneLighting(forestT: number, desertT: number)
+local function applyZoneLighting(forestT: number, desertT: number, jungleT: number)
 	local base = blendPreset(presetLobby, presetForest, forestT)
-	local p = blendPreset(base, presetDesert, desertT)
+	local withDesert = blendPreset(base, presetDesert, desertT)
+	local p = blendPreset(withDesert, presetJungle, jungleT)
 
 	Lighting.ClockTime = p.ClockTime
 	Lighting.Brightness = p.Brightness
@@ -480,6 +498,11 @@ for i, sp in ipairs({
 	{ center = Vector3.new( 26, 4.9, -248), rx = 13, rz = 10, speed = 0.64, phase = 5.2, col = Color3.fromRGB(255, 148, 186) },
 	{ center = Vector3.new(-46, 5.4, -552), rx = 12, rz = 11, speed = 0.68, phase = 1.7, col = Color3.fromRGB(122, 255, 218) },
 	{ center = Vector3.new( 44, 5.1, -558), rx = 12, rz = 10, speed = 0.66, phase = 4.1, col = Color3.fromRGB(255, 214, 96) },
+	-- Stage 03 Jungle Lotus Lagoon & Ancient Temple Tropical Butterflies
+	{ center = Vector3.new(-35, 3.8, -1098), rx = 9,  rz = 10, speed = 0.74, phase = 0.6, col = Color3.fromRGB(72, 255, 198) },
+	{ center = Vector3.new(-38, 4.6, -1114), rx = 8,  rz = 9,  speed = 0.68, phase = 2.8, col = Color3.fromRGB(255, 132, 206) },
+	{ center = Vector3.new( 26, 4.4, -1068), rx = 10, rz = 9,  speed = 0.65, phase = 1.9, col = Color3.fromRGB(255, 232, 82) },
+	{ center = Vector3.new( 16, 4.8, -1232), rx = 12, rz = 10, speed = 0.62, phase = 4.7, col = Color3.fromRGB(88, 255, 146) },
 }) do
 	local bm = Instance.new("Model")
 	bm.Name = "Butterfly_" .. i
@@ -516,6 +539,11 @@ for i, sp in ipairs({
 	{ center = Vector3.new( 12, 72, -835), r = 62, speed = 0.19, phase = 2.6, alt = 6, bodyCol = Color3.fromRGB(118, 72, 34), wingCol = Color3.fromRGB(218, 162, 74) },
 	{ center = Vector3.new( 18, 66, -915), r = 52, speed = 0.22, phase = 4.4, alt = 5, bodyCol = Color3.fromRGB(134, 84, 42), wingCol = Color3.fromRGB(198, 144, 66) },
 	{ center = Vector3.new(-18, 76, -880), r = 66, speed = 0.18, phase = 5.5, alt = 7, bodyCol = Color3.fromRGB(118, 72, 34), wingCol = Color3.fromRGB(218, 162, 74) },
+	-- Stage 03 Soaring Tropical Rainforest Macaws circling high above the Jungle Canopy!
+	{ center = Vector3.new(-12, 62, -1065), r = 52, speed = 0.25, phase = 0.4, alt = 5, bodyCol = Color3.fromRGB(228, 52, 42),  wingCol = Color3.fromRGB(42, 168, 242) },
+	{ center = Vector3.new( 14, 68, -1158), r = 58, speed = 0.22, phase = 2.1, alt = 6, bodyCol = Color3.fromRGB(36, 198, 92),  wingCol = Color3.fromRGB(255, 214, 52) },
+	{ center = Vector3.new(-16, 65, -1238), r = 54, speed = 0.24, phase = 3.9, alt = 5, bodyCol = Color3.fromRGB(242, 164, 34), wingCol = Color3.fromRGB(228, 58, 48) },
+	{ center = Vector3.new( 18, 74, -1205), r = 62, speed = 0.20, phase = 5.1, alt = 6, bodyCol = Color3.fromRGB(38, 154, 238), wingCol = Color3.fromRGB(72, 236, 118) },
 }) do
 	local m = Instance.new("Model")
 	m.Name = "SkyBird_" .. i
@@ -610,7 +638,8 @@ end)
 -- ============================================================
 local forestBlend = 0.0
 local desertBlend = 0.0
-applyZoneLighting(0, 0)
+local jungleBlend = 0.0
+applyZoneLighting(0, 0, 0)
 
 local t0 = os.clock()
 RunService.RenderStepped:Connect(function(dt: number)
@@ -625,10 +654,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 	moteAnchor.CFrame = CFrame.new(focusPos.X, math.max(12, focusPos.Y + 8), focusPos.Z)
 	sandstormAnchor.CFrame = CFrame.new(focusPos.X - 18, math.max(10, focusPos.Y + 6), focusPos.Z)
 
-	-- Smooth 3-Zone transitions: Lobby (Z > -188.5) <-> Forest (-660.. -188.5) <-> Desert (-988.. -660)
-	local inDesert = (focusPos.Z < DESERT_ENTRY_Z and focusPos.Z > DESERT_EXIT_Z)
-	local targetForest = if (focusPos.Z < FOREST_ENTRY_Z and not inDesert) then 1.0 else 0.0
+	-- Smooth 4-Zone transitions: Lobby (> -188.5) <-> Forest (-660..-188.5) <-> Desert (-984..-660) <-> Jungle (-1320.5..-984)
+	local inDesert = (focusPos.Z < DESERT_ENTRY_Z and focusPos.Z >= JUNGLE_ENTRY_Z)
+	local inJungle = (focusPos.Z < JUNGLE_ENTRY_Z and focusPos.Z > JUNGLE_EXIT_Z)
+	local targetForest = if (focusPos.Z < FOREST_ENTRY_Z and not inDesert and not inJungle) then 1.0 else 0.0
 	local targetDesert = if inDesert then 1.0 else 0.0
+	local targetJungle = if inJungle then 1.0 else 0.0
 
 	local lightingDirty = false
 	if math.abs(forestBlend - targetForest) > 0.002 then
@@ -639,8 +670,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 		desertBlend += (targetDesert - desertBlend) * math.min(1, dt * 1.6)
 		lightingDirty = true
 	end
+	if math.abs(jungleBlend - targetJungle) > 0.002 then
+		jungleBlend += (targetJungle - jungleBlend) * math.min(1, dt * 1.6)
+		lightingDirty = true
+	end
 	if lightingDirty then
-		applyZoneLighting(forestBlend, desertBlend)
+		applyZoneLighting(forestBlend, desertBlend, jungleBlend)
 	end
 
 	-- Modulate Forest vs Desert particle rates smoothly (with gentle breathing desert gusts!)
