@@ -76,7 +76,7 @@ end
 -- actions: buy(id), equip(id), close()
 function Panel.new(root, actions)
     -- The holder is sized to the screen by the controller; the window inside it pops open.
-    local holder = D.box(root, "CharmShop", 0, 0, Panel.Width, Panel.Height, 12)
+    local holder = D.box(root, "CharmShopWindow", 0, 0, Panel.Width, Panel.Height, 12)
     holder.AnchorPoint, holder.Position, holder.Visible = A(.5, .5), UDim2.fromScale(.5, .5), false
     local scale = Instance.new("UIScale", holder)
     local win = D.box(holder, "Window", Panel.Width / 2, Panel.Height / 2, Panel.Width, Panel.Height, 1)

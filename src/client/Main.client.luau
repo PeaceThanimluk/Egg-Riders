@@ -48,10 +48,19 @@ gui.ResetOnSpawn=false gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
 gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
 local root=box(gui,"StudHUD",0,0,0,0,1)
 root.Size=UDim2.fromScale(1,1)
-zoneBanner.Start(root)
+-- Layers, back to front. Every piece of UI goes into one of them; a ZIndex only matters inside its own layer.
+local function layer(name,order)
+    local f=box(root,name,0,0,0,0,order)
+    f.Size=UDim2.fromScale(1,1)
+    return f
+end
+local hud=layer("HUD",1)
+local drawers=layer("Drawers",2)
+local windowLayer=layer("Windows",3)
+local overlays=layer("Overlays",4)
+local cutscenes=layer("Cutscenes",5)
+zoneBanner.Start(overlays)
 promptAnimator.Start()
-local hud=box(root,"Game",0,0,0,0,1)
-hud.Size=UDim2.fromScale(1,1)
 local groups={}
 local function group(name,w,h,ax,ay,x,y)
     local g=box(hud,name,0,0,w,h,2)
@@ -155,7 +164,7 @@ local function income()
     for _,p in snap.Player.Pets do if p.InPen then sum+=p.IncomePerSecond count+=1 end end
     return sum,count
 end
-local toast=Toast.new(root)
+local toast=Toast.new(overlays)
 local gainLabel=txt(hud,"TrainingGain","",0,0,168,32,"FFF16D")
 gainLabel.AnchorPoint=A(.5,.5)
 gainLabel.Visible=false
@@ -404,9 +413,9 @@ local mount=rideUI.group
 groups[mount]=rideUI.scale
 local bossBar=BossHealthBar.new(hud)
 groups[bossBar.group]=bossBar.scale
-local shade=box(root,"Shade",0,0,0,0,10,"TextButton")
+local shade=box(windowLayer,"Shade",0,0,0,0,10,"TextButton")
 shade.Size=UDim2.fromScale(1,1) shade.BackgroundColor3=Color3.new() shade.BackgroundTransparency=.45 shade.Visible=false
-local win=tile(root,"index_body",0,0,586,377,"navy",11)
+local win=tile(windowLayer,"PageWindow",0,0,586,377,"navy",11)
 win.AnchorPoint=A(.5,.5) win.Position=UDim2.fromScale(.5,.5) win.Visible=false win.Active=true
 local winScale=Instance.new("UIScale",win)
 local header=tile(win,"Header",-3,-6,592,63,"blue",5)
@@ -432,10 +441,10 @@ windows=WindowManager.new({
 })
 button(header,"Close","X",529,4,53,50,"red",windows.close)
 shade.Activated:Connect(windows.close)
-local settingsPanel=require(uiScreens:WaitForChild("SettingsPanel")).new(root,windows.close,require(uiKit:WaitForChild("Sfx")),world)
-local shopPanel=require(uiScreens:WaitForChild("CharmShopPanel")).new(root,{buy=net.BuyNeckCharm,equip=net.EquipNeckCharm,close=windows.close})
-local growingEggsPanel=GrowingEgg.new(root,{close=windows.close,hatch=hatch,growAll=function() net.GrowAllEggs() end,notify=notify})
-local petsDrawer=PetsDrawer.new(root,{
+local settingsPanel=require(uiScreens:WaitForChild("SettingsPanel")).new(windowLayer,windows.close,require(uiKit:WaitForChild("Sfx")),world)
+local shopPanel=require(uiScreens:WaitForChild("CharmShopPanel")).new(windowLayer,{buy=net.BuyNeckCharm,equip=net.EquipNeckCharm,close=windows.close})
+local growingEggsPanel=GrowingEgg.new(drawers,{close=windows.close,hatch=hatch,growAll=function() net.GrowAllEggs() end,notify=notify})
+local petsDrawer=PetsDrawer.new(drawers,{
     close=windows.close,
     notify=notify,
     getPlayer=function() return snap.Player end,
@@ -458,7 +467,7 @@ local function holdFromHotbar(pet)
     toggleHoldPet(pet)
     refresh(snap)
 end
-hotbar=Hotbar.new(root,holdFromHotbar)
+hotbar=Hotbar.new(hud,holdFromHotbar)
 local function guideToDummy()
     if windows.current() then windows.close() end
     if snap.Player.Training and snap.Player.MountedPetId then
@@ -658,8 +667,9 @@ local function live()
         end
     end
 end
-local syncAdmin=adminPanel.start(root,active,notify)
-local tutorialPanel=TutorialPanel.new(root,function(species)
+-- With the drawers, so an open window still covers the admin button.
+local syncAdmin=adminPanel.start(drawers,active,notify)
+local tutorialPanel=TutorialPanel.new(overlays,function(species)
     net.ChooseStarterPet(species)
 end)
 topbarController.init({
@@ -776,8 +786,8 @@ net.On("PetHatched",function(pet)
         renderHotbar()
         -- The neck charm's dice come first. The server threw them when it hatched the egg.
         local roll=snap.Player.LastRoll
-        if roll and roll.PetId==pet.Id then diceShow(root,roll) end
-        hatchShow(root,pet,fullName(pet).."  •  "..(pet.WeightKg or 1).." kg",odds(pet.Odds))
+        if roll and roll.PetId==pet.Id then diceShow(cutscenes,roll) end
+        hatchShow(cutscenes,pet,fullName(pet).."  •  "..(pet.WeightKg or 1).." kg",odds(pet.Odds))
         selected=pet.Id
         revealing=false
         windows.open("Hatch")

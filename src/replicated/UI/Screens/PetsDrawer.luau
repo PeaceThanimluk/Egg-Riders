@@ -164,7 +164,7 @@ end
 function PetsDrawer.new(root: Instance, callbacks: Callbacks)
 	-- Transparent container; the close tab and "Equip Best" float outside the panel.
 	local frame = Instance.new("Frame")
-	frame.Name = "Pets"
+	frame.Name = "PetsDrawer"
 	frame.AnchorPoint = A(1, 0.5)
 	frame.Position = CLOSED_POS
 	frame.Size = U(PANEL_W, PANEL_H)

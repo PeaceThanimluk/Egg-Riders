@@ -79,7 +79,7 @@ end
 local Resources = {}
 
 function Resources.new(parent: Instance)
-	local container = D.box(parent, "Resourse(2)", 0, 0, 320, 124, 2)
+	local container = D.box(parent, "Resources", 0, 0, 320, 124, 2)
 	container.AnchorPoint = A(0, 1)
 	container.Position = UDim2.new(0, 14, 1, -14)
 	local groupScale = Instance.new("UIScale", container)
