@@ -18,6 +18,7 @@ local worldRenderers=worldDir:WaitForChild("Renderers")
 local worldInteractables=worldDir:WaitForChild("Interactables")
 local fxDir=modules:WaitForChild("FX")
 local D=require(uiKit:WaitForChild("Draw"))
+local WindowManager=require(ui:WaitForChild("WindowManager"))
 local panels=require(uiScreens:WaitForChild("CollectionPanels"))
 local GrowingEgg=require(uiScreens:WaitForChild("GrowingEgg"))
 local PetsDrawer=require(uiScreens:WaitForChild("PetsDrawer"))
@@ -59,9 +60,9 @@ local function group(name,w,h,ax,ay,x,y)
     return g
 end
 local snap=net.GetSnapshot()
-local selected,modal,dummyGuide=nil,nil,false
+local selected,dummyGuide=nil,false
 local showHints,alerts,compact=true,true,false
-local open,render,layout,refresh
+local windows,render,layout,refresh
 local revealing,pendingHatch=false,nil
 local function petById(id)
     for _,v in snap.Player.Pets do if v.Id==id then return v end end
@@ -285,7 +286,7 @@ local indexBtn=buildStudMenuBtn("Index",2,"Index",ColorSequence.new({
     ColorSequenceKeypoint.new(0,Color3.fromRGB(115,228,255)),
     ColorSequenceKeypoint.new(0.45,Color3.fromRGB(34,176,255)),
     ColorSequenceKeypoint.new(1,Color3.fromRGB(14,124,240)),
-}),INDEX_RIM,function() open("Index") end)
+}),INDEX_RIM,function() windows.open("Index") end)
 local bookHolder=box(indexBtn,"BookIcon",11,9,32,32,7)
 do
     local cover=Instance.new("Frame",bookHolder)
@@ -336,7 +337,7 @@ sideBarLayout.Padding=UDim.new(0,12)
 local sideBarList={{"Eggs","eggIcon","gold"},{"Pets","paw","blue"}}
 for i,m in sideBarList do
     local name=m[1]
-    local f=tile(sideBar,name,0,0,80,80,m[3],3,function() open(name) end)
+    local f=tile(sideBar,name,0,0,80,80,m[3],3,function() windows.open(name) end)
     f.LayoutOrder=i
     icon(f,m[2],11,0,58,true)
     txt(f,"Caption",name,2,50,76,23)
@@ -349,7 +350,7 @@ local function ride(pet)
 end
 local function toggleMount()
     local pet=active()
-    if pet and pet.InPen then open("Pets") else ride(pet) end
+    if pet and pet.InPen then windows.open("Pets") else ride(pet) end
 end
 local function toggleHoldPet(pet)
     if not pet then return end
@@ -410,47 +411,55 @@ local winScale=Instance.new("UIScale",win)
 local header=tile(win,"Header",-3,-6,592,63,"blue",5)
 local heading=txt(header,"Title","",19,6,467,43,"white",true)
 local body=box(win,"Body",0,60,586,310,3)
-local hotbar, settingsPanel, shopPanel, growingEggsPanel, petsDrawer
+local hotbar
 local function renderHotbar(bounceId)
     local p=snap.Player
-    local allowed=not revealing and not p.Training and not world.IsInTrainingMode() and (modal==nil or modal=="Pets" or modal=="Eggs")
+    local allowed=not revealing and not p.Training and not world.IsInTrainingMode() and not windows.coversHud()
     hotbar.render(p,selected,allowed,bounceId)
 end
-local function close()
-    settingsPanel.window.Visible=false
-    shopPanel.setVisible(false)
-    local wasPets=(modal=="Pets")
-    local wasEggs=(modal=="Eggs")
-    modal=nil shade.Visible=false win.Visible=false
-    topbarController.setSettingsOpen(false)
-    petsDrawer.setVisible(false, not wasPets)
-    if growingEggsPanel then growingEggsPanel.setVisible(false, not wasEggs) end
-    hud.Visible=true
-    sideBar.Visible=true
-    renderHotbar()
-    layout()
-    refresh(snap)
-end
-button(header,"Close","X",529,4,53,50,"red",close)
-shade.Activated:Connect(close)
-settingsPanel=require(uiScreens:WaitForChild("SettingsPanel")).new(root,close,require(uiKit:WaitForChild("Sfx")),world)
-shopPanel=require(uiScreens:WaitForChild("CharmShopPanel")).new(root,{buy=net.BuyNeckCharm,equip=net.EquipNeckCharm,close=close})
-growingEggsPanel=GrowingEgg.new(root,{close=close,hatch=hatch,growAll=function() net.GrowAllEggs() end,notify=notify})
-petsDrawer=PetsDrawer.new(root,{
-    close=close,
+windows=WindowManager.new({
+    shade=shade,
+    hud=hud,
+    sideBar=sideBar,
+    canOpen=function() return not revealing end,
+    onChanged=function(name,previous)
+        if name and not previous and name~="Hatch" then local pet=active() selected=pet and pet.Id end
+        renderHotbar()
+        layout()
+        if name then render() else refresh(snap) end
+    end,
+})
+button(header,"Close","X",529,4,53,50,"red",windows.close)
+shade.Activated:Connect(windows.close)
+local settingsPanel=require(uiScreens:WaitForChild("SettingsPanel")).new(root,windows.close,require(uiKit:WaitForChild("Sfx")),world)
+local shopPanel=require(uiScreens:WaitForChild("CharmShopPanel")).new(root,{buy=net.BuyNeckCharm,equip=net.EquipNeckCharm,close=windows.close})
+local growingEggsPanel=GrowingEgg.new(root,{close=windows.close,hatch=hatch,growAll=function() net.GrowAllEggs() end,notify=notify})
+local petsDrawer=PetsDrawer.new(root,{
+    close=windows.close,
     notify=notify,
     getPlayer=function() return snap.Player end,
     select=function(petId) selected=petId end,
     setInPen=net.SetPetInPen,
     dismount=net.DismountPet,
 })
+windows.register("Pets",{kind="drawer",setVisible=petsDrawer.setVisible})
+windows.register("Eggs",{kind="drawer",setVisible=growingEggsPanel.setVisible})
+windows.register("CharmShop",{kind="window",setVisible=shopPanel.setVisible})
+windows.register("Settings",{kind="window",setVisible=function(visible)
+    settingsPanel.window.Visible=visible
+    topbarController.setSettingsOpen(visible)
+end})
+-- The Index and the hatch result are two pages of the same frame.
+local page={kind="window",setVisible=function(visible) win.Visible=visible end}
+windows.register("Index",page)
+windows.register("Hatch",page)
 local function holdFromHotbar(pet)
     toggleHoldPet(pet)
     refresh(snap)
 end
 hotbar=Hotbar.new(root,holdFromHotbar)
 local function guideToDummy()
-    if modal then close() end
+    if windows.current() then windows.close() end
     if snap.Player.Training and snap.Player.MountedPetId then
         net.TrainManual(snap.Player.MountedPetId)
         return
@@ -484,7 +493,7 @@ world.SetNotifyCallback(notify)
 -- Standing in the training circle: mount a pet if needed, then train. Returning false waits for a step out and back in.
 world.SetTrainZoneCallback(function()
     local p=snap.Player
-    if modal or revealing then return end
+    if windows.current() or revealing then return end
     if p.CarriedEggId then notify("Place your egg before training",true) return false end
     if p.HeldPetId then notify("Put your pet down before training",true) return false end
     local pet=active()
@@ -504,7 +513,7 @@ world.SetTrainDummyCallback(function()
     local dummyPos=(snap.Player.Nest and snap.Player.Nest.DummyPosition) or world.GetLocalDummyPosition()
     if dummyPos and dist(dummyPos)>15 then notify("Move within 15 studs of your Training Dummy",true) return end
     selected = pet.Id
-    if modal then close() end
+    if windows.current() then windows.close() end
     dummyGuide = false
     if snap.Player.Training then return end
     autoMountedForTraining = false
@@ -518,6 +527,7 @@ local petColors={Starter="blue",Common="teal",Uncommon="green",Rare="purple",Epi
 local function setChoice(id) selected=id render() end
 local lastKey=""
 local function modalKey()
+    local modal=windows.current()
     if modal=="Settings" or modal=="CharmShop" then return modal end
     local p=snap.Player local pet=petById(selected) or active()
     if modal=="Index" then return panels.key(modal,p) end
@@ -538,6 +548,7 @@ local function claimIndex(key)
     task.delay(5,function() if pendingClaim==key then pendingClaim=nil end end)
 end
 render=function()
+    local modal=windows.current()
     if not modal then return end
     lastKey=modalKey()
     if modal=="Settings" or modal=="CharmShop" then return end
@@ -590,43 +601,21 @@ render=function()
                     else
                         net.SetPetInPen(pet.Id,true)
                     end
-                    close()
+                    windows.close()
                 end)
                 button(body,"HoldNew","Hold to place",405,184,155,44,"teal",function()
-                    selected=pet.Id close() net.HoldPet(pet.Id)
+                    selected=pet.Id windows.close() net.HoldPet(pet.Id)
                 end)
             end
             if waiting>0 then
-                button(body,"Visit","My Animals",239,236,140,46,"blue",function() open("Pets") end)
+                button(body,"Visit","My Animals",239,236,140,46,"blue",function() windows.open("Pets") end)
                 button(body,"Next","NEXT EGG! ("..waiting..")",387,236,173,46,"gold",hatch)
             else
-                button(body,"Visit","My Animals",239,236,321,46,"blue",function() open("Pets") end)
+                button(body,"Visit","My Animals",239,236,321,46,"blue",function() windows.open("Pets") end)
             end
         end
-        if modal~="Hatch" then button(body,"OpenPets","My pets",21,241,196,49,"blue",function() open("Pets") end) end
+        if modal~="Hatch" then button(body,"OpenPets","My pets",21,241,196,49,"blue",function() windows.open("Pets") end) end
     end
-end
-open=function(name)
-    if revealing then return end
-    if (name=="Pets" or name=="Eggs") and modal==name then close() return end
-    if not modal and name~="Hatch" then local pet=active() selected=pet and pet.Id end
-    modal=name
-    local isPets=(name=="Pets")
-    local isEggs=(name=="Eggs")
-    local isDrawer=isPets or isEggs
-    shade.Visible=not isDrawer
-    shade.BackgroundTransparency=0.45
-    settingsPanel.window.Visible=name=="Settings"
-    topbarController.setSettingsOpen(name=="Settings")
-    shopPanel.setVisible(name=="CharmShop")
-    win.Visible=not isDrawer and name~="Settings" and name~="CharmShop"
-    petsDrawer.setVisible(isPets, not isPets)
-    growingEggsPanel.setVisible(isEggs, not isEggs)
-    hud.Visible=isDrawer
-    sideBar.Visible=not isDrawer
-    renderHotbar()
-    layout()
-    render()
 end
 local function hintKey(k)
     return showHints and UIS.PreferredInput==Enum.PreferredInput.KeyboardAndMouse and (" ["..k.."]") or ""
@@ -655,6 +644,7 @@ local function live()
     local dummyPos=(nest and nest.DummyPosition) or world.GetLocalDummyPosition()
     local dummyDist=dummyPos and dist(dummyPos) or math.huge
     if dummyGuide and (dummyDist<=15 or p.Training) then dummyGuide=false end
+    local modal=windows.current()
     if modal then
         if lastKey~=modalKey() then render() end
         if modal=="Eggs" then growingEggsPanel.tick(p) end
@@ -676,10 +666,10 @@ topbarController.init({
         return not revealing and not tutorialPanel.isOpen()
     end,
     onOpen=function()
-        if modal~="Settings" then open("Settings") end
+        if windows.current()~="Settings" then windows.open("Settings") end
     end,
     onClose=function()
-        if modal=="Settings" then close() end
+        if windows.current()=="Settings" then windows.close() end
     end,
 })
 refresh=function(nextSnap)
@@ -739,8 +729,8 @@ layout=function()
     winScale.Scale=math.min((w-24)/600,(h-36)/392,1.16)
     local toastH=math.max(28,math.round(38*s))
     local toastY=top+math.ceil(16*s)
-    if modal and modal~="Pets" and modal~="Eggs" then
-        local tall=modal=="CharmShop" and shopPanel.window.Size.Y.Offset*shopPanel.scale.Scale or 390*winScale.Scale
+    if windows.coversHud() then
+        local tall=windows.current()=="CharmShop" and shopPanel.window.Size.Y.Offset*shopPanel.scale.Scale or 390*winScale.Scale
         toastY=math.max(0,math.floor((h-tall)*.5-toastH-6))
         win.Position=UDim2.new(.5,0,.5,toastY==0 and 6 or 0)
     end
@@ -752,8 +742,8 @@ UIS.InputBegan:Connect(function(input,processed)
     if processed or revealing or UIS:GetFocusedTextBox() then return end
     local code=input.KeyCode
     if tutorialPanel.isOpen() then return end
-    if modal then
-        if code==Enum.KeyCode.P or code==Enum.KeyCode.ButtonB or code==Enum.KeyCode.X then close() end
+    if windows.current() then
+        if code==Enum.KeyCode.P or code==Enum.KeyCode.ButtonB or code==Enum.KeyCode.X then windows.close() end
         return
     end
     if input.UserInputType==Enum.UserInputType.MouseButton1 then
@@ -762,7 +752,7 @@ UIS.InputBegan:Connect(function(input,processed)
         end
         if snap.Player.HeldPetId then placePetAt(UIS:GetMouseLocation()) return end
         if not world.IsPointingAtOwnDummy(Vector2.new(input.Position.X,input.Position.Y)) then doAttack() end
-    elseif code==Enum.KeyCode.P then open("Pets")
+    elseif code==Enum.KeyCode.P then windows.open("Pets")
     elseif code==Enum.KeyCode.R and mount.Visible then toggleMount()
     elseif code.Value>=Enum.KeyCode.One.Value and code.Value<=Enum.KeyCode.Nine.Value then
         local idx=(code.Value-Enum.KeyCode.One.Value)+1
@@ -771,7 +761,7 @@ UIS.InputBegan:Connect(function(input,processed)
     end
 end)
 UIS.TouchTap:Connect(function(positions,processed)
-    if processed or revealing or tutorialPanel.isOpen() or modal or not snap.Player.HeldPetId then return end
+    if processed or revealing or tutorialPanel.isOpen() or windows.current() or not snap.Player.HeldPetId then return end
     placePetAt(positions[1],true)
 end)
 net.On("StateChanged",refresh)
@@ -781,10 +771,7 @@ net.On("PetHatched",function(pet)
     revealing=true
     pendingHatch=nil
     task.defer(function()
-        settingsPanel.window.Visible=false
-        topbarController.setSettingsOpen(false)
-        shopPanel.setVisible(false)
-        modal=nil shade.Visible=false win.Visible=false petsDrawer.setVisible(false,true) growingEggsPanel.setVisible(false,true) sideBar.Visible=true hud.Visible=false
+        windows.hideAll()
         renderHotbar()
         -- The neck charm's dice come first. The server threw them when it hatched the egg.
         local roll=snap.Player.LastRoll
@@ -792,7 +779,7 @@ net.On("PetHatched",function(pet)
         hatchShow(root,pet,fullName(pet).."  •  "..(pet.WeightKg or 1).." kg",odds(pet.Odds))
         selected=pet.Id
         revealing=false
-        open("Hatch")
+        windows.open("Hatch")
     end)
 end)
 local RESULT_MESSAGES: { [string]: string } = {
@@ -875,11 +862,11 @@ charmShop.start(function()
     return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 end,function()
     local p=snap.Player
-    if modal or revealing or tutorialPanel.isOpen() or p.CarriedEggId or p.Training then return false end
-    open("CharmShop")
+    if windows.current() or revealing or tutorialPanel.isOpen() or p.CarriedEggId or p.Training then return false end
+    windows.open("CharmShop")
     return true
 end,function()
-    if modal=="CharmShop" then close() end
+    if windows.current()=="CharmShop" then windows.close() end
 end)
 gui.Enabled=true
 layout()
