@@ -5,7 +5,7 @@
 --   * Stage 01 Forest: sunlit golden pollen, gentle green breeze petals, meadow butterflies, emerald shrine crystals
 --   * Stage 02 Desert: warm Saharan amber lighting, light breathing sandstorm veil & blowing sand grains,
 --     mini ground-hugging dust devils, golden desert god-rays, soaring desert hawks & animated Sanctuary crystals!
---   * Stage 03 Jungle: lush emerald rainforest canopy light, humid jade haze, lagoon butterflies & soaring tropical macaws!
+--   * Stage 03 Jungle: dense shaded rainforest canopy, dim smoky-sage mist, subtle emerald-green cast, drifting fog, fireflies & tropical macaws!
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -15,7 +15,7 @@ local player = Players.LocalPlayer
 local FOREST_ENTRY_Z = -188.5
 local DESERT_ENTRY_Z = -660.0
 local JUNGLE_ENTRY_Z = -984.0
-local JUNGLE_EXIT_Z  = -1320.5
+local JUNGLE_EXIT_Z  = -1328.0
 
 -- ============================================================
 -- 1. LIGHTING & POST-PROCESSING REFERENCES + 3 ZONE PRESETS
@@ -85,18 +85,18 @@ local presetDesert: ZonePreset = {
 }
 
 
--- Lush Humid Ancient Rainforest Canopy Light (deep emerald shade, vibrant jade bloom, golden-lime sunbeams!)
+-- Dense Shaded Ancient Rainforest Canopy (balanced dim canopy shade, misty smoky-sage haze, subtle greenish cast!)
 local presetJungle: ZonePreset = {
-	ClockTime = 15.20, Brightness = 2.62, ExposureCompensation = 0.04,
-	Ambient = Color3.fromRGB(64, 108, 86), OutdoorAmbient = Color3.fromRGB(92, 138, 108),
-	ColorShift_Top = Color3.fromRGB(224, 255, 206), ColorShift_Bottom = Color3.fromRGB(48, 104, 70),
-	ShadowSoftness = 0.44, GeographicLatitude = 20,
-	AtmDensity = 0.30, AtmOffset = 0.18, AtmColor = Color3.fromRGB(168, 236, 204),
-	AtmDecay = Color3.fromRGB(84, 162, 138), AtmGlare = 0.44, AtmHaze = 1.90,
-	SunIntensity = 0.18, SunSpread = 0.80,
-	BloomIntensity = 0.30, BloomSize = 24, BloomThreshold = 1.42,
-	CCBright = 0.015, CCContrast = 0.11, CCSat = 0.28, CCTint = Color3.fromRGB(240, 255, 242),
-	DofFar = 0.15, DofFocus = 62, DofRadius = 104,
+	ClockTime = 16.25, Brightness = 1.92, ExposureCompensation = -0.04,
+	Ambient = Color3.fromRGB(64, 80, 66), OutdoorAmbient = Color3.fromRGB(88, 108, 90),
+	ColorShift_Top = Color3.fromRGB(214, 232, 204), ColorShift_Bottom = Color3.fromRGB(48, 66, 52),
+	ShadowSoftness = 0.62, GeographicLatitude = 24,
+	AtmDensity = 0.44, AtmOffset = 0.08, AtmColor = Color3.fromRGB(164, 182, 160),
+	AtmDecay = Color3.fromRGB(98, 118, 96), AtmGlare = 0.14, AtmHaze = 5.60,
+	SunIntensity = 0.10, SunSpread = 0.90,
+	BloomIntensity = 0.36, BloomSize = 25, BloomThreshold = 1.28,
+	CCBright = -0.01, CCContrast = 0.10, CCSat = 0.02, CCTint = Color3.fromRGB(238, 248, 236),
+	DofFar = 0.20, DofFocus = 56, DofRadius = 88,
 }
 
 local function lerpNum(a: number, b: number, t: number): number
@@ -396,6 +396,73 @@ desertGoldDust.Acceleration = Vector3.new(4.0, 0.6, 1.4)
 desertGoldDust.LightEmission = 0.9
 desertGoldDust.Parent = sandstormAnchor
 
+-- Player-Following Dense Jungle Mist & Soft Bioluminescent Spores (active ONLY in Stage 3 Jungle!)
+local jungleMistAnchor = Instance.new("Part")
+jungleMistAnchor.Name = "JungleMistBubble"
+jungleMistAnchor.Anchored = true
+jungleMistAnchor.CanCollide = false
+jungleMistAnchor.CanQuery = false
+jungleMistAnchor.CanTouch = false
+jungleMistAnchor.Transparency = 1
+jungleMistAnchor.Size = Vector3.new(78, 20, 78)
+jungleMistAnchor.CFrame = CFrame.new(0.5, 10, -1158.5)
+jungleMistAnchor.Parent = fx
+
+local jungleMistVeil = Instance.new("ParticleEmitter")
+jungleMistVeil.Name = "JungleMistVeil"
+jungleMistVeil.Texture = "rbxasset://textures/particles/smoke_main.dds"
+jungleMistVeil.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(132, 158, 130)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(104, 132, 106)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(76, 104, 84)),
+})
+jungleMistVeil.Size = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 12.0),
+	NumberSequenceKeypoint.new(0.5, 20.0),
+	NumberSequenceKeypoint.new(1, 26.0),
+})
+jungleMistVeil.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1.0),
+	NumberSequenceKeypoint.new(0.30, 0.85),
+	NumberSequenceKeypoint.new(0.72, 0.88),
+	NumberSequenceKeypoint.new(1, 1.0),
+})
+jungleMistVeil.Lifetime = NumberRange.new(4.5, 7.5)
+jungleMistVeil.Rate = 0
+jungleMistVeil.Speed = NumberRange.new(1.4, 3.2)
+jungleMistVeil.SpreadAngle = Vector2.new(180, 25)
+jungleMistVeil.Acceleration = Vector3.new(0.6, 0.12, -0.35)
+jungleMistVeil.RotSpeed = NumberRange.new(-12, 12)
+jungleMistVeil.Rotation = NumberRange.new(0, 360)
+jungleMistVeil.Parent = jungleMistAnchor
+
+local jungleSpores = Instance.new("ParticleEmitter")
+jungleSpores.Name = "JungleSpores"
+jungleSpores.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(206, 255, 146)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(138, 248, 158)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(92, 224, 152)),
+})
+jungleSpores.Size = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.04),
+	NumberSequenceKeypoint.new(0.4, 0.18),
+	NumberSequenceKeypoint.new(0.8, 0.12),
+	NumberSequenceKeypoint.new(1, 0),
+})
+jungleSpores.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.28, 0.18),
+	NumberSequenceKeypoint.new(0.76, 0.30),
+	NumberSequenceKeypoint.new(1, 1),
+})
+jungleSpores.Lifetime = NumberRange.new(3.2, 6.0)
+jungleSpores.Rate = 0
+jungleSpores.Speed = NumberRange.new(0.4, 1.4)
+jungleSpores.SpreadAngle = Vector2.new(180, 180)
+jungleSpores.Acceleration = Vector3.new(0.25, 0.32, -0.2)
+jungleSpores.LightEmission = 0.95
+jungleSpores.Parent = jungleMistAnchor
+
 -- 3 Subtle Swirling Ground-Hugging Mini Desert Dust Devils (along outer valley margins, clear of road & boss ring!)
 local dustDevils = {}
 for i, ddSpec in ipairs({
@@ -653,8 +720,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	moteAnchor.CFrame = CFrame.new(focusPos.X, math.max(12, focusPos.Y + 8), focusPos.Z)
 	sandstormAnchor.CFrame = CFrame.new(focusPos.X - 18, math.max(10, focusPos.Y + 6), focusPos.Z)
+	jungleMistAnchor.CFrame = CFrame.new(focusPos.X, math.max(9, focusPos.Y + 5), focusPos.Z)
 
-	-- Smooth 4-Zone transitions: Lobby (> -188.5) <-> Forest (-660..-188.5) <-> Desert (-984..-660) <-> Jungle (-1320.5..-984)
+	-- Smooth 4-Zone transitions: Lobby (> -188.5) <-> Forest (-660..-188.5) <-> Desert (-984..-660) <-> Jungle (-1328..-984)
 	local inDesert = (focusPos.Z < DESERT_ENTRY_Z and focusPos.Z >= JUNGLE_ENTRY_Z)
 	local inJungle = (focusPos.Z < JUNGLE_ENTRY_Z and focusPos.Z > JUNGLE_EXIT_Z)
 	local targetForest = if (focusPos.Z < FOREST_ENTRY_Z and not inDesert and not inJungle) then 1.0 else 0.0
@@ -678,10 +746,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 		applyZoneLighting(forestBlend, desertBlend, jungleBlend)
 	end
 
-	-- Modulate Forest vs Desert particle rates smoothly (with gentle breathing desert gusts!)
-	local nonDesert = 1 - desertBlend
-	moteEmitter.Rate = 26 * nonDesert
-	breezeEmitter.Rate = 10 * nonDesert
+	-- Modulate Forest vs Desert vs Jungle particle rates smoothly
+	local meadowWeight = math.max(0, 1 - desertBlend - jungleBlend)
+	moteEmitter.Rate = 26 * meadowWeight
+	breezeEmitter.Rate = 10 * meadowWeight
 
 	if desertBlend > 0.02 then
 		local gust = 0.68 + 0.32 * math.sin(t * 0.44) + 0.12 * math.sin(t * 1.15)
@@ -693,6 +761,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 		desertSandGrains.Rate = 0
 		desertSandVeil.Rate = 0
 		desertGoldDust.Rate = 0
+	end
+
+	if jungleBlend > 0.02 then
+		local mistBreath = 0.80 + 0.20 * math.sin(t * 0.32)
+		jungleMistVeil.Rate = 7 * jungleBlend * mistBreath
+		jungleSpores.Rate = 18 * jungleBlend
+	else
+		jungleMistVeil.Rate = 0
+		jungleSpores.Rate = 0
 	end
 
 	-- Drift mini desert dust devils smoothly in gentle loops
