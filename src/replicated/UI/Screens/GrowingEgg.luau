@@ -4,6 +4,7 @@
 -- and a header "Grow All" button (currently free; structured for future Robux monetization).
 local TweenService = game:GetService("TweenService")
 local D = require(script.Parent.Parent:WaitForChild("Kit"):WaitForChild("Draw"))
+local StudKit = require(script.Parent.Parent:WaitForChild("Kit"):WaitForChild("StudKit"))
 local Models = require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("ModelFactory"))
 
 local U, A = UDim2.fromOffset, Vector2.new
@@ -52,166 +53,6 @@ local function darken(c: Color3, alpha: number): Color3
 	return c:Lerp(Color3.fromRGB(28, 20, 14), alpha)
 end
 
-local function addStudGrid(parent: Frame, w: number, h: number, pitch: number, sqSize: number, color: Color3, transp: number, z: number)
-	local cols = math.max(1, math.floor(w / pitch))
-	local rows = math.max(1, math.floor(h / pitch))
-	local startX = math.floor((w - cols * pitch) * 0.5 + (pitch - sqSize) * 0.5)
-	local startY = math.floor((h - rows * pitch) * 0.5 + (pitch - sqSize) * 0.5)
-	for r = 0, rows - 1 do
-		for c = 0, cols - 1 do
-			local sq = Instance.new("Frame")
-			sq.Name = "Stud"
-			sq.Size = U(sqSize, sqSize)
-			sq.Position = U(startX + c * pitch, startY + r * pitch)
-			sq.BackgroundColor3 = color
-			sq.BackgroundTransparency = transp
-			sq.BorderSizePixel = 0
-			sq.ZIndex = z
-			sq.Parent = parent
-			Instance.new("UICorner", sq).CornerRadius = UDim.new(0, 2)
-		end
-	end
-end
-
-local BUTTON_PALETTES = {
-	gold = {
-		outer = Color3.fromRGB(28, 18, 4),
-		inner = Color3.fromRGB(255, 246, 170),
-		stud = Color3.fromRGB(196, 108, 0),
-		grad = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 224, 52)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 184, 16)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(235, 136, 0)),
-		}),
-	},
-	silverMuted = {
-		outer = Color3.fromRGB(30, 34, 42),
-		inner = Color3.fromRGB(228, 232, 240),
-		stud = Color3.fromRGB(124, 130, 140),
-		grad = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(214, 218, 226)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(178, 182, 192)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(142, 146, 158)),
-		}),
-	},
-	green = {
-		outer = Color3.fromRGB(8, 52, 8),
-		inner = Color3.fromRGB(176, 255, 138),
-		stud = Color3.fromRGB(18, 164, 8),
-		grad = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(116, 255, 58)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(50, 240, 24)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 206, 10)),
-		}),
-	},
-	red = {
-		outer = Color3.fromRGB(20, 8, 8),
-		inner = Color3.fromRGB(255, 146, 142),
-		stud = Color3.fromRGB(165, 10, 10),
-		grad = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 62, 54)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(238, 28, 24)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(204, 16, 16)),
-		}),
-	},
-}
-
-local function makeStudBtn(parent: Instance, name: string, labelText: string, pos: UDim2, size: UDim2, paletteKey: string, z: number, onClick: () -> (), noStuds: boolean?)
-	local pal = BUTTON_PALETTES[paletteKey] or BUTTON_PALETTES.green
-	local btn = Instance.new("TextButton")
-	btn.Name = name
-	btn.Position = pos
-	btn.Size = size
-	btn.BackgroundColor3 = Color3.new(1, 1, 1)
-	btn.BorderSizePixel = 0
-	btn.Text = ""
-	btn.AutoButtonColor = false
-	btn.ZIndex = z
-	btn.Parent = parent
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-
-	local outer = Instance.new("UIStroke", btn)
-	outer.Name = "OuterStroke"
-	outer.Color = pal.outer
-	outer.Thickness = 2.8
-	outer.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-
-	local face = Instance.new("Frame", btn)
-	face.Name = "Face"
-	face.Size = UDim2.fromScale(1, 1)
-	face.BackgroundColor3 = Color3.new(1, 1, 1)
-	face.BorderSizePixel = 0
-	face.ClipsDescendants = true
-	face.ZIndex = z
-	Instance.new("UICorner", face).CornerRadius = UDim.new(0, 6)
-
-	local grad = Instance.new("UIGradient", face)
-	grad.Name = "Grad"
-	grad.Rotation = 90
-	grad.Color = pal.grad
-
-	if not noStuds then
-		addStudGrid(face, size.X.Offset, size.Y.Offset, 20, 11, pal.stud, 0.56, z + 1)
-	end
-
-	local innerRim = Instance.new("Frame", face)
-	innerRim.Name = "InnerRim"
-	innerRim.Size = UDim2.new(1, -4, 1, -4)
-	innerRim.Position = U(2, 2)
-	innerRim.BackgroundTransparency = 1
-	innerRim.BorderSizePixel = 0
-	innerRim.ZIndex = z + 2
-	Instance.new("UICorner", innerRim).CornerRadius = UDim.new(0, 4)
-	local innerStroke = Instance.new("UIStroke", innerRim)
-	innerStroke.Name = "InnerStroke"
-	innerStroke.Color = pal.inner
-	innerStroke.Transparency = 0.25
-	innerStroke.Thickness = 1.8
-	innerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-
-	local lbl = Instance.new("TextLabel", btn)
-	lbl.Name = "Caption"
-	lbl.Position = U(6, 4)
-	lbl.Size = UDim2.new(1, -12, 1, -8)
-	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.GothamBlack
-	lbl.Text = labelText
-	lbl.TextColor3 = Color3.new(1, 1, 1)
-	lbl.TextScaled = true
-	lbl.ZIndex = z + 3
-	local lblStroke = Instance.new("UIStroke", lbl)
-	lblStroke.Color = Color3.new(0, 0, 0)
-	lblStroke.Thickness = 2.8
-	lblStroke.LineJoinMode = Enum.LineJoinMode.Round
-
-	local btnScale = Instance.new("UIScale", btn)
-	local function toScale(v: number)
-		TweenService:Create(btnScale, TweenInfo.new(0.08), { Scale = v }):Play()
-	end
-	btn.MouseEnter:Connect(function() toScale(1.035) end)
-	btn.MouseLeave:Connect(function() toScale(1) end)
-	btn.MouseButton1Down:Connect(function() toScale(0.95) end)
-	btn.MouseButton1Up:Connect(function() toScale(1) end)
-	btn.Activated:Connect(function()
-		toScale(1)
-		onClick()
-	end)
-
-	local function setPalette(nextKey: string)
-		local nextPal = BUTTON_PALETTES[nextKey] or BUTTON_PALETTES.gold
-		outer.Color = nextPal.outer
-		grad.Color = nextPal.grad
-		innerStroke.Color = nextPal.inner
-		for _, child in face:GetChildren() do
-			if child.Name == "Stud" and child:IsA("Frame") then
-				child.BackgroundColor3 = nextPal.stud
-			end
-		end
-	end
-
-	return btn, setPalette
-end
-
 function GrowingEgg.key(p): string
 	local nest = p and p.Nest
 	local keys = { "Eggs", tostring(nest and nest.Capacity or 1) }
@@ -238,7 +79,7 @@ function GrowingEgg.new(root: Instance, callbacks: { close: () -> (), hatch: (an
 	local scale = Instance.new("UIScale", frame)
 
 	-- Red ">" collapse tab attached on the left outside edge
-	local closeTab = makeStudBtn(frame, "CloseTab", ">", U(-58, math.floor(PANEL_H * 0.5 - 24)), U(48, 48), "red", 15, function()
+	local closeTab = StudKit.button(frame, "CloseTab", ">", U(-58, math.floor(PANEL_H * 0.5 - 24)), U(48, 48), "red", 15, function()
 		callbacks.close()
 	end)
 	local closeCap = closeTab:FindFirstChild("Caption")
@@ -284,7 +125,7 @@ function GrowingEgg.new(root: Instance, callbacks: { close: () -> (), hatch: (an
 			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(252, 184, 34)),
 			ColorSequenceKeypoint.new(1, Color3.fromRGB(234, 144, 18)),
 		})
-		addStudGrid(header, PANEL_W, 56, 22, 11, Color3.fromRGB(204, 118, 12), 0.62, 13)
+		StudKit.grid(header, PANEL_W, 56, 22, 11, Color3.fromRGB(204, 118, 12), 0.62, 13)
 		local gloss = Instance.new("Frame", header)
 		gloss.Name = "Gloss"
 		gloss.Position = U(68, -24)
@@ -324,7 +165,7 @@ function GrowingEgg.new(root: Instance, callbacks: { close: () -> (), hatch: (an
 
 	local hasGrowingEggs = false
 	local lastGrowClick = 0
-	local _, setGrowPalette = makeStudBtn(header, "GrowAll", "Grow All", U(PANEL_W - 204, 7), U(192, 40), "green", 16, function()
+	local _, setGrowPalette = StudKit.button(header, "GrowAll", "Grow All", U(PANEL_W - 204, 7), U(192, 40), "green", 16, function()
 		if os.clock() - lastGrowClick < 0.45 then return end
 		lastGrowClick = os.clock()
 		if not hasGrowingEggs then
@@ -643,9 +484,9 @@ function GrowingEgg.new(root: Instance, callbacks: { close: () -> (), hatch: (an
 				end
 
 				-- Right: bright green "Open" button (no stud background, no lock button)
-				makeStudBtn(rowCard, "OpenBtn", "Open", U(cardW - actionW - 10, 15), U(actionW, 54), "green", 16, function()
+				StudKit.button(rowCard, "OpenBtn", "Open", U(cardW - actionW - 10, 15), U(actionW, 54), "green", 16, function()
 					callbacks.hatch(e)
-				end, true)
+				end, { noStuds = true })
 			else
 				local timeText = formatDuration(remaining)
 				subLbl.Text = mut and (mut .. " (" .. timeText .. ")") or ("Growing (" .. timeText .. ")")
@@ -676,7 +517,7 @@ function GrowingEgg.new(root: Instance, callbacks: { close: () -> (), hatch: (an
 				fill.ZIndex = 17
 				local fillGrad = Instance.new("UIGradient", fill)
 				fillGrad.Rotation = 90
-				fillGrad.Color = BUTTON_PALETTES.green.grad
+				fillGrad.Color = StudKit.palette("green").grad
 
 				local timeLbl = Instance.new("TextLabel", track)
 				timeLbl.Name = "TimeLeft"

@@ -18,6 +18,7 @@ local worldRenderers=worldDir:WaitForChild("Renderers")
 local worldInteractables=worldDir:WaitForChild("Interactables")
 local fxDir=modules:WaitForChild("FX")
 local D=require(uiKit:WaitForChild("Draw"))
+local studKit=require(uiKit:WaitForChild("StudKit"))
 local panels=require(uiScreens:WaitForChild("CollectionPanels"))
 local GrowingEgg=require(uiScreens:WaitForChild("GrowingEgg"))
 local hatchShow=require(uiCutscenes:WaitForChild("HatchShow"))
@@ -596,6 +597,7 @@ growingEggsPanel=GrowingEgg.new(root,{close=close,hatch=hatch,growAll=function()
 -- MY ANIMALS SLIDE-OUT RIGHT SIDEBAR & BOTTOM CARRY HOTBAR
 ----------------------------------------------------------------------
 local PETS_W, PETS_PANEL_H = 460, 396
+local PETS_STYLE = { style = "pets" }
 local PETS_OPEN_POS = UDim2.new(1, -14, .5, 0)
 local PETS_CLOSED_POS = UDim2.new(1, PETS_W + 90, .5, 0)
 
@@ -608,113 +610,6 @@ local rarityGradients = {
     Legendary = { top = Color3.fromHex("FFF4C8"), mid = Color3.fromHex("FFBE2B"), bottom = Color3.fromHex("D96B08") },
     Mythic = { top = Color3.fromHex("FFDCE2"), mid = Color3.fromHex("FF465C"), bottom = Color3.fromHex("A80E22") },
 }
-
-local function addStudGrid(parent: Frame, w: number, h: number, pitch: number, sqSize: number, color: Color3, transp: number, z: number)
-    local cols = math.max(1, math.floor(w / pitch))
-    local rows = math.max(1, math.floor(h / pitch))
-    local startX = math.floor((w - cols * pitch) * .5 + (pitch - sqSize) * .5)
-    local startY = math.floor((h - rows * pitch) * .5 + (pitch - sqSize) * .5)
-    for r = 0, rows - 1 do
-        for c = 0, cols - 1 do
-            local s = Instance.new("Frame")
-            s.Name = "Stud"
-            s.Size = U(sqSize, sqSize)
-            s.Position = U(startX + c * pitch, startY + r * pitch)
-            s.BackgroundColor3 = color
-            s.BackgroundTransparency = transp
-            s.BorderSizePixel = 0
-            s.ZIndex = z
-            s.Parent = parent
-            local cr = Instance.new("UICorner")
-            cr.CornerRadius = UDim.new(0, 2)
-            cr.Parent = s
-        end
-    end
-end
-
-local function makeStudActionBtn(parent: Instance, name: string, labelText: string, pos: UDim2, size: UDim2, palette: string, z: number, onClick: () -> ())
-    local isGreen = (palette == "green")
-    local btn = Instance.new("TextButton")
-    btn.Name = name
-    btn.Position = pos
-    btn.Size = size
-    btn.BackgroundColor3 = Color3.new(1, 1, 1)
-    btn.BorderSizePixel = 0
-    btn.Text = ""
-    btn.AutoButtonColor = false
-    btn.ZIndex = z
-    btn.Parent = parent
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
-
-    local outer = Instance.new("UIStroke", btn)
-    outer.Color = isGreen and Color3.fromRGB(14, 34, 10) or Color3.fromRGB(36, 8, 8)
-    outer.Thickness = 2.8
-    outer.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-
-    local face = Instance.new("Frame", btn)
-    face.Name = "Face"
-    face.Size = UDim2.fromScale(1, 1)
-    face.BackgroundColor3 = Color3.new(1, 1, 1)
-    face.BorderSizePixel = 0
-    face.ClipsDescendants = true
-    face.ZIndex = z
-    Instance.new("UICorner", face).CornerRadius = UDim.new(0, 7)
-
-    local grad = Instance.new("UIGradient", face)
-    grad.Rotation = 90
-    grad.Color = isGreen and ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(116, 255, 62)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(58, 240, 28)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(28, 206, 12)),
-    }) or ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 62, 54)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(238, 28, 24)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(204, 16, 16)),
-    })
-
-    addStudGrid(face, size.X.Offset, size.Y.Offset, 18, 10,
-        isGreen and Color3.fromRGB(18, 152, 8) or Color3.fromRGB(165, 10, 10), 0.62, z + 1)
-
-    local innerRim = Instance.new("Frame", face)
-    innerRim.Name = "InnerRim"
-    innerRim.Size = UDim2.new(1, -4, 1, -4)
-    innerRim.Position = U(2, 2)
-    innerRim.BackgroundTransparency = 1
-    innerRim.BorderSizePixel = 0
-    innerRim.ZIndex = z + 2
-    Instance.new("UICorner", innerRim).CornerRadius = UDim.new(0, 5)
-    local innerStroke = Instance.new("UIStroke", innerRim)
-    innerStroke.Color = isGreen and Color3.fromRGB(190, 255, 160) or Color3.fromRGB(255, 146, 142)
-    innerStroke.Transparency = 0.2
-    innerStroke.Thickness = 1.8
-    innerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-
-    local lbl = Instance.new("TextLabel", btn)
-    lbl.Name = "Caption"
-    lbl.Position = U(6, 4)
-    lbl.Size = UDim2.new(1, -12, 1, -8)
-    lbl.BackgroundTransparency = 1
-    lbl.Font = Enum.Font.GothamBlack
-    lbl.Text = labelText
-    lbl.TextColor3 = Color3.new(1, 1, 1)
-    lbl.TextScaled = true
-    lbl.ZIndex = z + 3
-    local lblStroke = Instance.new("UIStroke", lbl)
-    lblStroke.Color = Color3.new(0, 0, 0)
-    lblStroke.Thickness = 2.8
-    lblStroke.LineJoinMode = Enum.LineJoinMode.Round
-
-    local btnScale = Instance.new("UIScale", btn)
-    local function toScale(v)
-        TweenService:Create(btnScale, TweenInfo.new(.08), { Scale = v }):Play()
-    end
-    btn.MouseEnter:Connect(function() toScale(1.035) end)
-    btn.MouseLeave:Connect(function() toScale(1) end)
-    btn.MouseButton1Down:Connect(function() toScale(0.95) end)
-    btn.MouseButton1Up:Connect(function() toScale(1) end)
-    btn.Activated:Connect(function() toScale(1) onClick() end)
-    return btn
-end
 
 -- Outer transparent container ("Pets") matching GrowingEggs size; "Equip Best" & "CloseTab" float outside it.
 animalsWin=Instance.new("Frame")
@@ -731,7 +626,7 @@ animalsWin.Parent=root
 local animalsScale=Instance.new("UIScale",animalsWin)
 
 -- Red ">" collapse tab attached on the left outside edge (matches GrowingEggs CloseTab).
-local petsCloseTab=makeStudActionBtn(animalsWin,"CloseTab",">",U(-58,math.floor(PETS_PANEL_H*.5-24)),U(48,48),"red",15,close)
+local petsCloseTab=studKit.button(animalsWin,"CloseTab",">",U(-58,math.floor(PETS_PANEL_H*.5-24)),U(48,48),"red",15,close,PETS_STYLE)
 local petsCloseCap=petsCloseTab:FindFirstChild("Caption")
 if petsCloseCap and petsCloseCap:IsA("TextLabel") then
     petsCloseCap.Position=U(2,1)
@@ -794,7 +689,7 @@ bodyStuds.BorderSizePixel=0
 bodyStuds.ClipsDescendants=true
 bodyStuds.ZIndex=12
 bodyStuds.Parent=animalsPanel
-addStudGrid(bodyStuds,PETS_W,PETS_PANEL_H-54,24,12,Color3.fromRGB(34,36,46),0.34,12)
+studKit.grid(bodyStuds,PETS_W,PETS_PANEL_H-54,24,12,Color3.fromRGB(34,36,46),0.34,12)
 
 -- Warm peach/cream header with stud texture and glossy diagonal streak (no +1 Equip button).
 local animalsHeader=Instance.new("Frame")
@@ -814,7 +709,7 @@ do
         ColorSequenceKeypoint.new(0.5,Color3.fromRGB(242,190,138)),
         ColorSequenceKeypoint.new(1,Color3.fromRGB(216,158,112)),
     })
-    addStudGrid(animalsHeader,PETS_W,54,22,11,Color3.fromRGB(190,132,84),0.8,13)
+    studKit.grid(animalsHeader,PETS_W,54,22,11,Color3.fromRGB(190,132,84),0.8,13)
     local shineBar=Instance.new("Frame",animalsHeader)
     shineBar.Name="Gloss"
     shineBar.Position=U(64,-24)
@@ -879,7 +774,7 @@ do
     lay.Parent=animalsList
 end
 
-local equipBestBtn=makeStudActionBtn(animalsWin,"EquipBest","Equip Best",U(PETS_W-194,PETS_PANEL_H+10),U(194,48),"green",14,function()
+local equipBestBtn=studKit.button(animalsWin,"EquipBest","Equip Best",U(PETS_W-194,PETS_PANEL_H+10),U(194,48),"green",14,function()
     local pets=snap.Player.Pets
     if #pets==0 then return end
     -- Sort all pets by IncomePerSecond descending
@@ -927,7 +822,7 @@ local equipBestBtn=makeStudActionBtn(animalsWin,"EquipBest","Equip Best",U(PETS_
         end
     end)
     notify("Equipped best income pets!")
-end)
+end,PETS_STYLE)
 
 -- Bottom Carry Hotbar (Image 2 — shows picked-up pets with slot #, $X/s & bounce-in animation!)
 local hotbarGroup=Instance.new("Frame")
@@ -1320,7 +1215,7 @@ render=function()
 
             -- Right: Red "Unequip" (when Active in pen) or Green "Equip" (when inactive)
             local isActive=v.InPen==true
-            makeStudActionBtn(rowCard,"ToggleEquip",isActive and "Unequip" or "Equip",U(PETS_W-32-124,20),U(114,50),isActive and "red" or "green",16,function()
+            studKit.button(rowCard,"ToggleEquip",isActive and "Unequip" or "Equip",U(PETS_W-32-124,20),U(114,50),isActive and "red" or "green",16,function()
                 selected=v.Id
                 if isActive then
                     net.SetPetInPen(v.Id,false)
@@ -1338,7 +1233,7 @@ render=function()
                         net.SetPetInPen(v.Id,true)
                     end
                 end
-            end)
+            end,PETS_STYLE)
         end
     else
         local key="chest" local color="green"
