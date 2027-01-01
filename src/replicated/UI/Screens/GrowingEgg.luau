@@ -63,9 +63,9 @@ function GrowingEgg.key(p): string
 end
 
 function GrowingEgg.new(root: Instance, callbacks: { close: () -> (), hatch: (any) -> (), growAll: () -> (), notify: ((string, boolean?) -> ())? })
-	-- Top-level slide-out container named "GrowingEggs"
+	-- Top-level slide-out container
 	local frame = Instance.new("Frame")
-	frame.Name = "GrowingEggs"
+	frame.Name = "EggsDrawer"
 	frame.AnchorPoint = A(1, 0.5)
 	frame.Position = CLOSED_POS
 	frame.Size = U(PANEL_W, PANEL_H)

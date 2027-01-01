@@ -10,7 +10,7 @@ local Hotbar = {}
 
 function Hotbar.new(parent: Instance, onActivated: (any) -> ())
 	local container = Instance.new("Frame")
-	container.Name = "CarryHotbar"
+	container.Name = "Hotbar"
 	container.AnchorPoint = A(0.5, 1)
 	container.Position = UDim2.new(0.5, 0, 1, -10)
 	container.Size = U(420, 74)
