@@ -1,4 +1,5 @@
--- Client-only containers. Hiding a category never destroys a rig or edits server state.
+-- Client-only visibility containers. Hiding a category never destroys a rig or edits server state.
+-- OwnPets and OtherPets hold pen pets only; mounted (ridden) and held pets stay always visible in container.
 local Layers = {}
 function Layers.new(container, localId)
     local folders = {}
