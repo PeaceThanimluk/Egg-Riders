@@ -163,6 +163,7 @@ windows=WindowManager.new({
     onChanged=function(name,previous)
         if name and not previous and name~="Hatch" then local pet=state.activePet() state.selected=pet and pet.Id end
         if name=="Backpack" then mount.Visible=false end
+        sideMenus.menu.Visible=name~="Backpack" -- Shop and Index make room for it
         renderHotbar()
         layout()
         if name then render() else refresh(state.snap) end
