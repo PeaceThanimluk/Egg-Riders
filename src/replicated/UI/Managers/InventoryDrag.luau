@@ -5,6 +5,8 @@
 --   * Hotbar slot -> Hotbar slot (moves into empty slot or swaps two slots)
 --   * Hotbar slot -> Backpack panel (moves pet out of Hotbar into Backpack)
 -- Preserves short clicks (< DRAG_THRESHOLD px movement) so normal click-to-hold stays responsive.
+-- On touch, a Backpack pet must be held for HOLD_TO_DRAG seconds first; a finger that moves sooner scrolls the grid.
+-- (Dragging down to the Hotbar and scrolling look the same, so the direction can't tell them apart.)
 
 local UserInputService = game:GetService("UserInputService")
 local ui = script.Parent.Parent
@@ -13,6 +15,7 @@ local InventoryState = require(ui:WaitForChild("State"):WaitForChild("InventoryS
 
 local U, A = UDim2.fromOffset, Vector2.new
 local DRAG_THRESHOLD = 8
+local HOLD_TO_DRAG = 0.25
 local GHOST_SIZE = 78
 
 export type Options = {
@@ -34,7 +37,10 @@ type PendingDrag = {
 	inputType: Enum.UserInputType,
 	inputObject: InputObject,
 	startPos: Vector2,
-	active: boolean,
+	needsHold: boolean,
+	-- pressed: may still become a click. scrolling: the finger moves the grid, so nothing else may happen.
+	state: "pressed" | "dragging" | "scrolling",
+	moved: boolean,
 }
 
 local InventoryDrag = {}
@@ -122,7 +128,7 @@ function InventoryDrag.new(options: Options)
 
 	local function updateHoverTargets(screenX: number, screenY: number)
 		local drag = current
-		if not drag or not drag.active then
+		if not drag or drag.state ~= "dragging" then
 			return
 		end
 		local slot = options.hotbarSlotAt(screenX, screenY)
@@ -140,7 +146,7 @@ function InventoryDrag.new(options: Options)
 	end
 
 	local function cancel()
-		if current and current.active then
+		if current and current.state == "dragging" then
 			options.setBackpackScrolling(true)
 		end
 		current = nil
@@ -148,18 +154,35 @@ function InventoryDrag.new(options: Options)
 		clearHighlights()
 	end
 
+	local function startDragging(drag: PendingDrag, pos: Vector2)
+		drag.state = "dragging"
+		options.setBackpackScrolling(false)
+		createGhost(drag.pet, pos.X, pos.Y)
+	end
+
+	local function begin(drag: PendingDrag)
+		cancel()
+		current = drag
+		if drag.needsHold then
+			task.delay(HOLD_TO_DRAG, function()
+				if current == drag and drag.state == "pressed" and options.isBackpackOpen() then
+					startDragging(drag, drag.startPos)
+				end
+			end)
+		end
+	end
+
 	local function finish(screenX: number, screenY: number)
 		local drag = current
 		if not drag then
 			return
 		end
-		local wasActive = drag.active
-		current = nil
-		destroyGhost()
-		clearHighlights()
-		if wasActive then
-			options.setBackpackScrolling(true)
+		cancel()
+		-- Without movement it is a click, even after a long press.
+		if drag.moved then
 			suppressClickUntil = os.clock() + 0.18
+		end
+		if drag.moved and drag.state == "dragging" then
 			if not options.isBackpackOpen() then
 				return
 			end
@@ -207,13 +230,18 @@ function InventoryDrag.new(options: Options)
 		end
 
 		local pos = Vector2.new(input.Position.X, input.Position.Y)
-		if not drag.active then
-			if (pos - drag.startPos).Magnitude < DRAG_THRESHOLD then
-				return
+		if (pos - drag.startPos).Magnitude >= DRAG_THRESHOLD then
+			drag.moved = true
+		end
+		if drag.state == "pressed" and drag.moved then
+			if drag.needsHold then
+				drag.state = "scrolling"
+			else
+				startDragging(drag, pos)
 			end
-			drag.active = true
-			options.setBackpackScrolling(false)
-			createGhost(drag.pet, pos.X, pos.Y)
+		end
+		if drag.state ~= "dragging" then
+			return
 		end
 		positionGhost(pos.X, pos.Y)
 		updateHoverTargets(pos.X, pos.Y)
@@ -244,40 +272,42 @@ function InventoryDrag.new(options: Options)
 		if not options.isBackpackOpen() or not isNewPress(input) or not pet then
 			return
 		end
-		cancel()
-		current = {
+		begin({
 			source = "backpack",
 			pet = pet,
 			fromSlot = nil,
 			inputType = input.UserInputType,
 			inputObject = input,
 			startPos = Vector2.new(input.Position.X, input.Position.Y),
-			active = false,
-		}
+			needsHold = input.UserInputType == Enum.UserInputType.Touch,
+			state = "pressed",
+			moved = false,
+		})
 	end
 
 	function api.beginFromHotbar(slotIndex: number, pet: any, input: InputObject)
 		if not options.isBackpackOpen() or not isNewPress(input) or not pet then
 			return
 		end
-		cancel()
-		current = {
+		begin({
 			source = "hotbar",
 			pet = pet,
 			fromSlot = slotIndex,
 			inputType = input.UserInputType,
 			inputObject = input,
 			startPos = Vector2.new(input.Position.X, input.Position.Y),
-			active = false,
-		}
+			needsHold = false, -- the Hotbar does not scroll
+			state = "pressed",
+			moved = false,
+		})
 	end
 
 	function api.shouldIgnoreClick(): boolean
-		return (current ~= nil and current.active) or os.clock() < suppressClickUntil
+		return (current ~= nil and current.moved) or os.clock() < suppressClickUntil
 	end
 
 	function api.isDragging(): boolean
-		return current ~= nil and current.active
+		return current ~= nil and current.state == "dragging"
 	end
 
 	api.cancel = cancel
