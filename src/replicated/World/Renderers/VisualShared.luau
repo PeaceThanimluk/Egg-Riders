@@ -1,0 +1,38 @@
+--!strict
+-- Small helpers used by more than one of the world renderers.
+
+local modulesRoot = script.Parent.Parent.Parent
+local ModelFactory = require(modulesRoot:WaitForChild("Models"):WaitForChild("ModelFactory"))
+
+local VisualShared = {}
+
+-- Labels over eggs and mounts disappear past this many studs.
+VisualShared.LabelMaxDistance = 50
+VisualShared.StageDecorNames = {
+	[1] = "ForestDecor",
+	[2] = "DesertDecor",
+} :: { [number]: string }
+
+function VisualShared.setModelVisible(model: Model, visible: boolean)
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name ~= "Root" and d.Name ~= "EggCore" then
+			local baseTr = (d:GetAttribute("BaseTransparency") :: number?) or 0
+			d.Transparency = visible and baseTr or 1
+		elseif d:IsA("ParticleEmitter") or d:IsA("PointLight") then
+			d.Enabled = visible
+		end
+	end
+end
+
+function VisualShared.eggDisplayInfo(stage: number, eggType: string?): (string, Color3)
+	local meta = eggType and ModelFactory.EGG_META[eggType]
+	if meta then
+		return meta.label, meta.color
+	end
+	if stage == 2 then
+		return "Desert Egg", Color3.fromRGB(255, 224, 108)
+	end
+	return "Egg", Color3.new(1, 1, 1)
+end
+
+return VisualShared
