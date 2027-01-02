@@ -1,5 +1,5 @@
 --!strict
--- Drag-and-drop coordinator between BackpackPanel and the 9-slot Hotbar (active only while Backpack is open).
+-- Drag-and-drop coordinator between BackpackPanel and the Hotbar (active only while Backpack is open).
 -- Supports:
 --   * Backpack -> Hotbar slot (assigns into empty slot or swaps displaced pet back to Backpack)
 --   * Hotbar slot -> Hotbar slot (moves into empty slot or swaps two slots)

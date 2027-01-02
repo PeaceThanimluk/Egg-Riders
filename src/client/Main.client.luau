@@ -417,7 +417,7 @@ layout=function()
     bossBar.group.Position=UDim2.new(.5,0,0,top)
     local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/104))
     groups[sideMenus.menu].Scale=menuScale
-    -- All 9 slots show while the Backpack is open, so they may shrink to leave the food and coins corner free.
+    -- All slots show while the Backpack is open, so they may shrink to leave the food and coins corner free.
     local hotbarScale=math.clamp(s,0.72,1.08)
     if windows.current()=="Backpack" then hotbarScale=math.clamp((w-280)/Hotbar.Width,0.45,hotbarScale) end
     hotbar.scale.Scale=hotbarScale

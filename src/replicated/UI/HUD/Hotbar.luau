@@ -1,4 +1,4 @@
--- Bottom-center carry hotbar: one slot per bag pet (not in the pen, not mounted), picked with a click or keys 1-9.
+-- Bottom-center carry hotbar: one slot per bag pet (not in the pen, not mounted), picked with a click or the number keys.
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
@@ -224,7 +224,7 @@ function Hotbar.new(parent: Instance, onActivated: (any) -> (), dragHooks: DragH
 	end
 
 	-- Slots are rebuilt only when their content changes. bounceId forces a rebuild and bounces that pet's slot.
-	-- When showEmptySlots is true (e.g. Custom Backpack is open), renders all 9 numbered slots (1-9).
+	-- When showEmptySlots is true (e.g. Custom Backpack is open), renders all numbered slots, also the empty ones.
 	function api.render(player: any, selectedId: string?, allowed: boolean, bounceId: string?, showEmptySlots: boolean?)
 		slotMap = InventoryState.hotbarSlotMap(player)
 		local expand = showEmptySlots == true

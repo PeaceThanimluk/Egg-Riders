@@ -1,10 +1,10 @@
 --!strict
--- Pure client inventory state & 9-slot Hotbar assignment manager shared by Hotbar and BackpackPanel.
+-- Pure client inventory state & Hotbar slot assignment manager shared by Hotbar and BackpackPanel.
 -- Rules:
 --   * Categories: Pets and Eggs only (Gear removed).
 --   * Eligible pets: bag pets only (not InPen and not Mounted).
---   * Hotbar (1-9) and Backpack are mutually exclusive: pets assigned to Hotbar slots 1-9 do NOT appear in Backpack.
---   * Newly arrived bag pets auto-fill the first free Hotbar slot (1-9); pets explicitly moved to Backpack stay there.
+--   * Hotbar and Backpack are mutually exclusive: pets assigned to Hotbar slots do NOT appear in Backpack.
+--   * Newly arrived bag pets auto-fill the first free Hotbar slot; pets explicitly moved to Backpack stay there.
 --   * Players can drag Backpack -> Hotbar (assign/swap), Hotbar -> Hotbar (swap/move), and Hotbar -> Backpack (unassign).
 
 export type CategoryId = "Pets" | "Eggs"
@@ -19,7 +19,7 @@ local PetLimits = require(
 	game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Catalog"):WaitForChild("PetLimits")
 )
 
-local MAX_HOTBAR_SLOTS = 9
+local MAX_HOTBAR_SLOTS = 6
 
 local CATEGORIES: { CategoryDef } = table.freeze({
 	table.freeze({ id = "Pets", label = "Pets", iconKey = "paw" }),
@@ -71,7 +71,7 @@ function InventoryState.bagPets(player: any): { any }
 	return list
 end
 
--- Reconciles client Hotbar slots (1..9) with the latest server bag pets.
+-- Reconciles client Hotbar slots with the latest server bag pets.
 -- Prunes pets that moved to pen/mounted/sold and auto-assigns brand-new bag pets into empty slots.
 local function reconcile(player: any): ({ any }, { [string]: any }, { [string]: number })
 	local bagList = InventoryState.bagPets(player)
@@ -103,7 +103,7 @@ local function reconcile(player: any): ({ any }, { [string]: any }, { [string]: 
 		end
 	end
 
-	-- Auto-place newly seen bag pets into the lowest empty Hotbar slot (1..9).
+	-- Auto-place newly seen bag pets into the lowest empty Hotbar slot.
 	for _, pet in bagList do
 		local id = tostring(pet.Id)
 		if not knownBagIds[id] then
@@ -127,7 +127,7 @@ function InventoryState.sync(player: any)
 	reconcile(player)
 end
 
--- Returns a sparse map [1..9] -> pet? representing the current Hotbar slots.
+-- Returns a sparse map [slot] -> pet? representing the current Hotbar slots.
 function InventoryState.hotbarSlotMap(player: any): { [number]: any }
 	local _, bagById = reconcile(player)
 	local map: { [number]: any } = {}
@@ -150,7 +150,7 @@ function InventoryState.hasAnyHotbarPet(player: any): boolean
 	return false
 end
 
--- Returns the bag pet in hotbar slot 1..9, or nil if out of range / empty.
+-- Returns the bag pet in a hotbar slot, or nil if out of range / empty.
 function InventoryState.hotbarPetAt(player: any, slotIndex: number): any?
 	if slotIndex < 1 or slotIndex > MAX_HOTBAR_SLOTS or slotIndex % 1 ~= 0 then
 		return nil
@@ -172,7 +172,7 @@ function InventoryState.backpackPets(player: any): { any }
 	return list
 end
 
--- Assigns a bag pet to targetSlot (1..9).
+-- Assigns a bag pet to targetSlot.
 -- If already in another Hotbar slot, swaps the two slots; if from Backpack, any displaced Hotbar pet moves to Backpack.
 function InventoryState.assignToHotbar(player: any, petId: string, targetSlot: number): boolean
 	if targetSlot < 1 or targetSlot > MAX_HOTBAR_SLOTS or targetSlot % 1 ~= 0 then
@@ -196,7 +196,7 @@ function InventoryState.assignToHotbar(player: any, petId: string, targetSlot: n
 	return true
 end
 
--- Swaps (or moves into an empty slot) two Hotbar slots 1..9.
+-- Swaps (or moves into an empty slot) two Hotbar slots.
 function InventoryState.swapHotbarSlots(player: any, slotA: number, slotB: number): boolean
 	if slotA < 1 or slotA > MAX_HOTBAR_SLOTS or slotA % 1 ~= 0 then
 		return false
@@ -216,7 +216,7 @@ function InventoryState.swapHotbarSlots(player: any, slotA: number, slotB: numbe
 	return true
 end
 
--- Removes the pet from slotIndex (1..9) so it appears in the Backpack grid instead.
+-- Removes the pet from slotIndex so it appears in the Backpack grid instead.
 function InventoryState.moveHotbarSlotToBackpack(player: any, slotIndex: number): boolean
 	if slotIndex < 1 or slotIndex > MAX_HOTBAR_SLOTS or slotIndex % 1 ~= 0 then
 		return false
@@ -252,7 +252,7 @@ function InventoryState.matchesSearch(pet: any, query: string?): boolean
 	return string.find(hay, needle, 1, true) ~= nil
 end
 
--- Returns Backpack items for a category (excludes items currently assigned to Hotbar slots 1..9).
+-- Returns Backpack items for a category (excludes items currently assigned to Hotbar slots).
 function InventoryState.itemsForCategory(player: any, category: CategoryId?): { any }
 	local cat = category or InventoryState.activeCategory
 	if cat == "Pets" then

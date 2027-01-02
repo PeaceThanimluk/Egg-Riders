@@ -1,5 +1,5 @@
 --!strict
--- Custom Roblox Backpack / Inventory overlay anchored directly above the 9-slot Hotbar.
+-- Custom Roblox Backpack / Inventory overlay anchored directly above the Hotbar.
 -- Opened/closed via `~` (Backquote) and future Topbar Backpack icon (two-way synced via WindowManager).
 -- Caches 3D ViewportFrame pet cards per pet Id + visual signature so search & tab switching never rebuild rigs.
 
@@ -125,7 +125,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 	panelScale.Scale = 1
 	panelScale.Parent = outer
 
-	-- Main translucent dark panel, centered above the 9-slot Hotbar.
+	-- Main translucent dark panel, centered above the Hotbar.
 	local main = Instance.new("Frame")
 	main.Name = "Main"
 	main.Size = UDim2.fromScale(1, 1)
@@ -435,7 +435,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 			return
 		end
 
-		-- Only display bag pets NOT currently assigned to Hotbar slots 1-9.
+		-- Only display bag pets NOT currently assigned to Hotbar slots.
 		local backpackPets = InventoryState.backpackPets(player)
 		local aliveIds: { [string]: boolean } = {}
 		local visibleCount = 0
