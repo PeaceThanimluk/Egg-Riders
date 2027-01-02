@@ -15,7 +15,7 @@ local InventoryState = require(ui:WaitForChild("State"):WaitForChild("InventoryS
 
 local U, A = UDim2.fromOffset, Vector2.new
 local DRAG_THRESHOLD = 8
-local HOLD_TO_DRAG = 0.25
+local HOLD_TO_DRAG = 0.15
 local GHOST_SIZE = 78
 
 export type Options = {
