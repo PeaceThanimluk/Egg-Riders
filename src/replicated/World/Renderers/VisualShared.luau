@@ -1,6 +1,8 @@
 --!strict
 -- Small helpers used by more than one of the world renderers.
 
+local Players = game:GetService("Players")
+
 local modulesRoot = script.Parent.Parent.Parent
 local ModelFactory = require(modulesRoot:WaitForChild("Models"):WaitForChild("ModelFactory"))
 
@@ -33,6 +35,13 @@ function VisualShared.eggDisplayInfo(stage: number, eggType: string?): (string, 
 		return "Desert Egg", Color3.fromRGB(255, 224, 108)
 	end
 	return "Egg", Color3.new(1, 1, 1)
+end
+
+-- A player's HumanoidRootPart, if their character is loaded.
+function VisualShared.rootOf(userId: number?): BasePart?
+	local plr = userId and Players:GetPlayerByUserId(userId)
+	local root = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
 end
 
 return VisualShared
