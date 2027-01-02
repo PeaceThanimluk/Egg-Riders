@@ -1,4 +1,4 @@
--- The Charm Shop's keepers: a round red panda and a round raccoon.
+-- The Charm Shop's keepers: a red panda and a raccoon, in the same studded blocks as the pets.
 -- Shopkeeper.new builds one behind its counter and returns
 --   greet(text), bye(text)  a jump and a wave, or a slow wave goodbye, each with a speech bubble
 --   serve(on)               leans over the counter while its window is open
@@ -11,11 +11,12 @@ local Sfx = require(modulesRoot:WaitForChild("UI"):WaitForChild("Kit"):WaitForCh
 local Keeper = {}
 local V, cf, rot = Vector3.new, CFrame.new, CFrame.Angles
 local INK = "1E1626"
+local FACES = { "TopSurface", "BottomSurface", "FrontSurface", "BackSurface", "LeftSurface", "RightSurface" }
 
--- patch: the fur around the eyes. hat: which of the two hats below.
+-- patch: the fur around the eyes. trim: pocket and hat trim.
 local COATS = {
-    { fur = "D9703A", dark = "6B3426", pale = "FFF1DC", patch = "FFF1DC", apron = "2FA84A", scarf = "FFD34D", hat = "bowler" }, -- red panda
-    { fur = "98A2B5", dark = "4A5266", pale = "F4F6FA", patch = "4A5266", apron = "E0A32E", scarf = "FF6F7F", hat = "beret" }, -- raccoon
+    { fur = "D9703A", dark = "6B3426", pale = "FFF1DC", patch = "FFF1DC", apron = "2FA84A", trim = "1F7A36", scarf = "FFD34D" }, -- red panda
+    { fur = "98A2B5", dark = "4A5266", pale = "F4F6FA", patch = "4A5266", apron = "E0A32E", trim = "A86E1A", scarf = "E8596A" }, -- raccoon
 }
 local GREET, BYE = 2.4, 2.8 -- seconds
 
@@ -74,89 +75,81 @@ function Keeper.new(parent, at, side, charmId)
         parts[i], groupOf[i], offsets[i], frames[i] = p, group, offset, at
         return p
     end
-    local function add(group, name, shape, size, offset, color)
+    -- Studded blocks like the pets. plain: no studs, for small and thin pieces.
+    local function box(group, name, w, h, d, offset, color, plain)
         local p = Instance.new("Part")
-        p.Name, p.Size, p.Color, p.Material = name, size, Color3.fromHex(color), Enum.Material.SmoothPlastic
-        p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+        p.Name, p.Size, p.Color = name, V(w, h, d), Color3.fromHex(color)
+        p.Material = plain and Enum.Material.SmoothPlastic or Enum.Material.Plastic
+        for _, face in FACES do p[face] = plain and Enum.SurfaceType.Smooth or Enum.SurfaceType.Studs end
         p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
-        p.CastShadow = size.X > 1.4
-        if shape == "disc" then
-            p.Shape = Enum.PartType.Cylinder
-        else
-            local mesh = Instance.new("SpecialMesh")
-            mesh.MeshType, mesh.Parent = Enum.MeshType.Sphere, p
-        end
+        p.CastShadow = w > 1.4
         p.Parent = m
         return track(group, p, offset)
     end
-    local function oval(group, name, w, h, d, offset, color) return add(group, name, "oval", V(w, h, d), offset, color) end
-    -- Upright round plate, for hats.
-    local function disc(group, name, dia, h, offset, color) return add(group, name, "disc", V(h, dia, dia), offset * rot(0, 0, math.pi / 2), color) end
 
     ------------------------------------------------ body
-    oval("body", "Body", 2.6, 3.1, 2.2, cf(0, 1.45, 0), C.fur)
-    oval("body", "Belly", 1.9, 2.3, 1, cf(0, 1.4, -.72), C.pale)
-    oval("body", "Apron", 2.3, 2, 1.3, cf(0, .75, -.62), C.apron)
-    for _, s in { -1, 1 } do oval("body", "Strap", .3, 1.7, .3, cf(s * .72, 1.75, -.86) * rot(-.28, 0, s * .12), C.apron) end
-    oval("body", "Scarf", 2.1, .62, 1.9, cf(0, 2.5, -.05), C.scarf)
+    box("body", "Torso", 2.4, 2.7, 1.7, cf(0, 1.35, 0), C.fur)
+    box("body", "Chest", 1.5, .9, .2, cf(0, 2.1, -.86), C.pale, true)
+    box("body", "Apron", 2, 1.7, .24, cf(0, .9, -.92), C.apron, true)
+    box("body", "Pocket", .95, .6, .14, cf(.35, .75, -1.06), C.trim, true)
+    for _, s in { -1, 1 } do box("body", "Strap", .3, 1.1, .24, cf(s * .78, 2.15, -.9), C.apron, true) end
+    box("body", "Scarf", 2.6, .5, 1.95, cf(0, 2.52, 0), C.scarf, true)
+    box("body", "ScarfEnd", .55, 1, .2, cf(-.72, 1.95, -1.04) * rot(0, 0, .14), C.scarf, true)
     for _, s in { -1, 1 } do
         local arm = s < 0 and "left" or "right"
-        oval(arm, "Arm", .82, 1.75, .82, cf(0, -.62, 0), C.dark)
-        oval(arm, "Paw", .92, .84, .92, cf(0, -1.42, 0), C.dark)
-        oval(arm, "Pad", .44, .4, .16, cf(0, -1.46, .42), "FF9DB0")
-        for i = -1, 1 do oval(arm, "Bean", .16, .18, .12, cf(i * .22, -1.72 + math.abs(i) * .07, .32), "FF9DB0") end
+        box(arm, "Sleeve", .8, .8, .84, cf(s * .28, -.25, 0), C.fur)
+        box(arm, "Arm", .72, .8, .76, cf(s * .28, -.95, 0), C.dark)
+        box(arm, "Paw", .84, .42, .9, cf(s * .28, -1.5, 0), C.dark, true)
     end
     for i = 1, 6 do
-        local wide = ({ .8, 1.05, 1.22, 1.28, 1.16, .82 })[i]
-        oval("tail" .. i, "Tail", wide, .92, wide, cf(), i % 2 == 0 and (side == 1 and i < 6 and C.pale or C.dark) or C.fur)
+        local wide = ({ .8, 1, 1.15, 1.15, 1.05, .7 })[i]
+        box("tail" .. i, "Tail", wide, .7, wide, cf(), i % 2 == 0 and (side == 1 and i < 6 and C.pale or C.dark) or C.fur)
     end
 
     ------------------------------------------------ head
-    local skull = oval("head", "Head", 3.4, 2.8, 2.7, cf(0, 1.2, 0), C.fur)
+    local skull = box("head", "Head", 3, 2.3, 2.3, cf(0, 1.2, 0), C.fur)
     for _, s in { -1, 1 } do
-        oval("head", "Fluff", 1.25, 1.1, 1.1, cf(s * 1.08, .62, -.55) * rot(0, 0, s * .3), C.pale)
-        oval("head", "Muzzle", .86, .72, .8, cf(s * .27, .6, -1.14), C.pale)
-        oval("head", "Patch", side == 1 and 1.02 or 1.5, side == 1 and 1.12 or 1.16, side == 1 and .5 or .62, cf(s * (side == 1 and .68 or .8), 1.22, -.98) * rot(0, s * -.36, s * .22), C.patch)
-        oval("head", "Brow", .4, .24, .24, cf(s * .7, 2.02, -.98) * rot(0, 0, s * .2), C.pale)
-        oval("head", "Blush", .5, .3, .16, cf(s * 1.12, .74, -1.03) * rot(0, s * -.6, 0), "FF8FA3")
-        oval("ear" .. (s < 0 and "L" or "R"), "Ear", 1.1, 1.2, .6, cf(0, .3, 0), side == 1 and C.fur or C.dark)
-        oval("ear" .. (s < 0 and "L" or "R"), "InnerEar", .68, .78, .36, cf(0, .26, -.18), side == 1 and C.pale or "FFB4C2")
+        box("head", "Cheek", .7, .72, .3, cf(s * 1.1, .58, -1.14), C.pale, true)
+        local ear = "ear" .. (s < 0 and "L" or "R")
+        box(ear, "Ear", .95, .85, .55, cf(0, .3, 0), side == 1 and C.fur or C.dark)
+        box(ear, "InnerEar", .52, .5, .12, cf(0, .26, -.26), side == 1 and C.pale or "FFB4C2", true)
     end
-    oval("head", "Nose", .42, .3, .3, cf(0, .88, -1.5), INK)
-    oval("head", "NoseShine", .14, .08, .08, cf(-.07, .95, -1.63), "FFFFFF")
+    box("head", "Muzzle", 1.25, .74, .5, cf(0, .5, -1.32), C.pale, true)
+    box("head", "Nose", .44, .28, .2, cf(0, .78, -1.58), INK, true)
+    if side == 1 then
+        for _, s in { -1, 1 } do
+            box("head", "Brow", .56, .3, .2, cf(s * .8, 2.1, -1.1) * rot(0, 0, s * -.16), C.pale, true)
+            box("head", "Stripe", .16, .8, .7, cf(s * 1.5, .8, -.72), C.dark, true)
+        end
+    else
+        box("head", "Mask", 2.9, .74, .2, cf(0, 1.34, -1.12), C.patch, true)
+        box("head", "Brow", 2.3, .26, .2, cf(0, 1.86, -1.12), C.pale, true)
+    end
 
     -- Two sets of eyes and two mouths. face() shows one of each.
     local open, shut, smile, talk = {}, {}, {}, {}
     for _, s in { -1, 1 } do
-        local eye = cf(s * .66, 1.26, -1.2) * rot(0, s * -.3, 0)
-        table.insert(open, oval("head", "EyeWhite", .72, .9, .3, eye, "FFFFFF"))
-        table.insert(open, oval("head", "Pupil", .58, .76, .3, eye * cf(s * -.03, -.02, -.06), INK))
-        table.insert(open, oval("head", "Iris", .4, .32, .12, eye * cf(s * -.03, -.2, -.17), side == 1 and "A5642E" or "4C8FD6"))
-        table.insert(open, oval("head", "Glint", .24, .28, .1, eye * cf(-.12, .17, -.19), "FFFFFF"))
-        table.insert(open, oval("head", "GlintSmall", .1, .12, .08, eye * cf(.12, -.14, -.23), "FFFFFF"))
-        local lid = side == 1 and INK or "FFFFFF"
-        for _, k in { -1, 1 } do
-            table.insert(shut, oval("head", "Lid", .42, .15, .2, eye * cf(k * .14, 0, -.1) * rot(0, 0, k * -.62), lid))
-        end
-        table.insert(smile, oval("head", "Smile", .28, .1, .12, cf(s * .12, .54, -1.52) * rot(0, 0, s * .4), INK))
+        local eye = cf(s * .7, 1.36, -1.2)
+        if side == 2 then table.insert(open, box("head", "EyeWhite", .56, .6, .14, eye, "FFFFFF", true)) end
+        table.insert(open, box("head", "Eye", side == 1 and .5 or .38, side == 1 and .68 or .52, .16, eye * cf(0, 0, -.04), INK, true))
+        table.insert(open, box("head", "Glint", .2, .2, .1, eye * cf(-.09, .16, -.1), "FFFFFF", true))
+        table.insert(shut, box("head", "Lid", .56, .13, .14, eye * cf(0, -.06, -.02), side == 1 and INK or "FFFFFF", true))
+        table.insert(smile, box("head", "SmileEnd", .12, .22, .1, cf(s * .32, .38, -1.55), INK, true))
     end
-    table.insert(talk, oval("head", "Mouth", .5, .46, .3, cf(0, .46, -1.42), "7A2230"))
-    table.insert(talk, oval("head", "Tongue", .32, .2, .2, cf(0, .36, -1.52), "FF8FA3"))
+    table.insert(smile, box("head", "Smile", .56, .12, .1, cf(0, .27, -1.55), INK, true))
+    table.insert(talk, box("head", "Mouth", .56, .36, .1, cf(0, .32, -1.55), "7A2230", true))
+    table.insert(talk, box("head", "Tongue", .34, .14, .1, cf(0, .22, -1.58), "FF8FA3", true))
 
-    if C.hat == "bowler" then
-        local tip = cf(.42, 2.56, -.1) * rot(0, 0, -.2)
-        disc("head", "Brim", 1.75, .14, tip, "238A3B")
-        disc("head", "Band", 1.2, .24, tip * cf(0, .16, 0), "FFF1B8")
-        oval("head", "Hat", 1.24, 1.2, 1.24, tip * cf(0, .3, 0), "2FA84A")
-        for i = 0, 3 do
-            local a = math.rad(45 + i * 90)
-            oval("head", "Clover", .26, .26, .12, tip * cf(math.cos(a) * .12, .36 + math.sin(a) * .12, -.6), "9BF573")
-        end
-    else
-        local tip = cf(-.36, 2.5, 0) * rot(0, 0, .22)
-        oval("head", "Beret", 2.2, .76, 2, tip, "E0A32E")
-        disc("head", "Band", 1.3, .2, tip * cf(.08, -.24, 0), "B97F1E")
-        oval("head", "Stalk", .2, .4, .2, tip * cf(0, .42, 0), "B97F1E")
+    if side == 1 then -- shop cap, pushed to one side
+        local cap = cf(.22, 2.62, .05) * rot(0, .2, -.07)
+        box("head", "Cap", 1.35, .7, 1.5, cap, C.apron)
+        box("head", "CapPeak", 1.3, .16, .8, cap * cf(0, -.26, -1.05), C.trim, true)
+    else -- beret, and a pencil behind the ear
+        local beret = cf(-.3, 2.56, 0) * rot(0, 0, .1)
+        box("head", "Beret", 1.5, .45, 1.7, beret, C.apron)
+        box("head", "Stalk", .2, .3, .2, beret * cf(0, .35, 0), C.trim, true)
+        box("head", "Pencil", .16, .16, 1.5, cf(1.56, 1.75, -.35) * rot(.12, 0, 0), "FFD34D", true)
+        box("head", "PencilTip", .16, .16, .16, cf(1.56, 1.85, -1.17) * rot(.12, 0, 0), INK, true)
     end
     m.Parent = parent
 
