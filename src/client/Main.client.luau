@@ -34,11 +34,11 @@ local SideMenus=require(uiHUD:WaitForChild("SideMenus"))
 local TrainingGain=require(uiHUD:WaitForChild("TrainingGain"))
 local messages=require(ui:WaitForChild("Messages"))
 local net=require(netDir:WaitForChild("NetworkAdapter"))
+local state=require(ui:WaitForChild("State"):WaitForChild("PlayerState"))
 local world=require(worldRenderers:WaitForChild("WorldVisuals"))
 local theme=require(uiKit:WaitForChild("UITheme"))
 local promptAnimator=require(uiHUD:WaitForChild("PromptAnimator"))
 local zoneBanner=require(uiHUD:WaitForChild("ZoneBanner"))
-local bossPath=require(RS:WaitForChild("Shared"):WaitForChild("Math"):WaitForChild("BossPath"))
 local adminPanel=require(uiHUD:WaitForChild("AdminPanel"))
 local topbarController=require(uiHUD:WaitForChild("TopbarController"))
 local attackFX=require(fxDir:WaitForChild("AttackFX"))
@@ -72,87 +72,9 @@ local function group(name,w,h,ax,ay,x,y)
     groups[g]=scale
     return g
 end
-local snap=net.GetSnapshot()
-local selected=nil
 local alerts=true
 local windows,render,layout,refresh
 local revealing,pendingHatch=false,nil
-local function petById(id)
-    for _,v in snap.Player.Pets do if v.Id==id then return v end end
-end
-local function active()
-    local mount=petById(snap.Player.MountedPetId)
-    if mount then return mount end
-    local held=petById(snap.Player.HeldPetId)
-    if held then return held end
-    local choice=petById(selected)
-    if choice and not choice.InPen and choice.HP>0 then return choice end
-    for _,v in snap.Player.Pets do
-        if not v.InPen and v.HP>0 then return v end
-    end
-    return choice or snap.Player.Pets[1]
-end
-local function dist(pos)
-    local ch=player.Character local hrp=ch and ch:FindFirstChild("HumanoidRootPart")
-    return hrp and pos and (pos-hrp.Position).Magnitude or math.huge
-end
--- Bosses walk around, so distances use the body, not the arena centre.
-local function bossDistance(b)
-    return dist((bossPath.at(b,workspace:GetServerTimeNow())))
-end
--- Closest available/dropped egg on this stage (preferring within 9 studs per v0.13.1).
-local function eggOf(stage)
-    local now=workspace:GetServerTimeNow()
-    local bestNear,nearDist=nil,math.huge
-    local bestAny,anyDist=nil,math.huge
-    for _,e in snap.Eggs do
-        if e.Stage==stage and (e.Status=="Available" or e.Status=="Dropped")
-            and e.Position and (e.PickupAt==nil or now>=e.PickupAt) then
-            local d=dist(e.Position)
-            if d<=9 and d<nearDist then bestNear,nearDist=e,d end
-            if d<anyDist then bestAny,anyDist=e,d end
-        end
-    end
-    return bestNear or bestAny
-end
-local function focus()
-    local p=snap.Player
-    if p.CarriedEggId then
-        for _,e in snap.Eggs do if e.Id==p.CarriedEggId then return snap.Bosses[e.Stage],e end end
-    end
-    local best,near=snap.Bosses[1],math.huge
-    for i,b in snap.Bosses do
-        local d=dist(b.Position)
-        if i<=p.StagesCleared+1 and d<near then best,near=b,d end
-    end
-    return best,eggOf(best.Stage)
-end
--- Closest rival within reach who is carrying any egg.
-local function rivalInReach()
-    local best,near=nil,11
-    for _,e in snap.Eggs do
-        if e.Status=="Carried" and e.CarrierUserId and e.CarrierUserId~=player.UserId then
-            local who=Players:GetPlayerByUserId(e.CarrierUserId)
-            local hrp=who and who.Character and who.Character:FindFirstChild("HumanoidRootPart")
-            local d=hrp and dist(hrp.Position) or math.huge
-            if d<=near then best,near=e,d end
-        end
-    end
-    return best
-end
-local function income()
-    local sum,count=0,0
-    if snap.Riders then
-        for _,r in snap.Riders do
-            if r.UserId==player.UserId and r.PenIncome then
-                for _,v in r.PenIncome do sum+=v count+=1 end
-                return sum,count
-            end
-        end
-    end
-    for _,p in snap.Player.Pets do if p.InPen then sum+=p.IncomePerSecond count+=1 end end
-    return sum,count
-end
 local toast=Toast.new(overlays)
 local trainingGain=TrainingGain.new(hud)
 local function notify(msg,fail)
@@ -165,28 +87,28 @@ groups[sideMenus.menu]=sideMenus.menuScale
 groups[sideMenus.sideBar]=sideMenus.sideBarScale
 local function ride(pet)
     if not pet then return end
-    if snap.Player.MountedPetId==pet.Id then net.DismountPet()
+    if state.snap.Player.MountedPetId==pet.Id then net.DismountPet()
     elseif pet.InPen then notify("Take this pet out of the pen first",true)
-    else selected=pet.Id net.MountPet(pet.Id) end
+    else state.selected=pet.Id net.MountPet(pet.Id) end
 end
 local function toggleMount()
-    local pet=active()
+    local pet=state.activePet()
     if pet and pet.InPen then windows.open("Pets") else ride(pet) end
 end
 local function toggleHoldPet(pet)
     if not pet then return end
-    if snap.Player.HeldPetId==pet.Id then
+    if state.snap.Player.HeldPetId==pet.Id then
         net.StowPet()
     else
-        if snap.Player.CarriedEggId then notify("Place your egg before holding a pet",true) return end
-        selected=pet.Id
+        if state.snap.Player.CarriedEggId then notify("Place your egg before holding a pet",true) return end
+        state.selected=pet.Id
         net.HoldPet(pet.Id)
     end
 end
 local biteReady=0
 local function doAttack()
-    local p=snap.Player
-    local b=focus()
+    local p=state.snap.Player
+    local b=state.focusBoss()
     if not p.MountedPetId or p.Training or os.clock()<biteReady then return end
     biteReady=os.clock()+.65
     local ch=player.Character
@@ -194,9 +116,9 @@ local function doAttack()
     if hrp then
         attackFX.hitbox(hrp,16,Color3.fromRGB(115,244,255),0.45)
     end
-    local e=rivalInReach()
+    local e=state.rivalEgg()
     if e then net.AttackCarrier(e.CarrierUserId,e.Id)
-    elseif b.Status=="Alive" and bossDistance(b)<=16 then net.AttackBoss(b.Stage,b.Round)
+    elseif b.Status=="Alive" and state.bossDistance(b)<=16 then net.AttackBoss(b.Stage,b.Round)
     else world.Swing() end
 end
 local function placePetAt(position,isTouch)
@@ -204,16 +126,8 @@ local function placePetAt(position,isTouch)
     local spot,fits=world.PenPointAt(position,isTouch)
     if spot and fits then net.PlaceHeld(spot) else notify("Click an empty spot inside your pen",true) end
 end
-local function findReadyEgg()
-    local eggs=table.clone(snap.Player.Nest.Eggs or {})
-    table.sort(eggs,function(a,b) return (a.Slot or 0)<(b.Slot or 0) end)
-    for _,item in eggs do
-        if item.Ready then return item end
-    end
-    return nil
-end
 local function hatch(item)
-    local readyEgg=type(item)=="table" and item.Ready and item or findReadyEgg()
+    local readyEgg=type(item)=="table" and item.Ready and item or state.readyEgg()
     if not readyEgg or pendingHatch or revealing then return end
     pendingHatch=readyEgg.Id
     net.HatchEgg(readyEgg.Id)
@@ -234,9 +148,9 @@ local heading=txt(header,"Title","",19,6,467,43,"white",true)
 local body=box(win,"Body",0,60,586,310,3)
 local hotbar
 local function renderHotbar(bounceId)
-    local p=snap.Player
+    local p=state.snap.Player
     local allowed=not revealing and not p.Training and not world.IsInTrainingMode() and not windows.coversHud()
-    hotbar.render(p,selected,allowed,bounceId)
+    hotbar.render(p,state.selected,allowed,bounceId)
 end
 windows=WindowManager.new({
     shade=shade,
@@ -244,10 +158,10 @@ windows=WindowManager.new({
     sideBar=sideMenus.sideBar,
     canOpen=function() return not revealing end,
     onChanged=function(name,previous)
-        if name and not previous and name~="Hatch" then local pet=active() selected=pet and pet.Id end
+        if name and not previous and name~="Hatch" then local pet=state.activePet() state.selected=pet and pet.Id end
         renderHotbar()
         layout()
-        if name then render() else refresh(snap) end
+        if name then render() else refresh(state.snap) end
     end,
 })
 button(header,"Close","X",529,4,53,50,"red",windows.close)
@@ -258,8 +172,8 @@ local growingEggsPanel=GrowingEgg.new(drawers,{close=windows.close,hatch=hatch,g
 local petsDrawer=PetsDrawer.new(drawers,{
     close=windows.close,
     notify=notify,
-    getPlayer=function() return snap.Player end,
-    select=function(petId) selected=petId end,
+    getPlayer=function() return state.snap.Player end,
+    select=function(petId) state.selected=petId end,
     setInPen=net.SetPetInPen,
     dismount=net.DismountPet,
 })
@@ -276,13 +190,13 @@ windows.register("Index",page)
 windows.register("Hatch",page)
 local function holdFromHotbar(pet)
     toggleHoldPet(pet)
-    refresh(snap)
+    refresh(state.snap)
 end
 hotbar=Hotbar.new(hud,holdFromHotbar)
 local autoMountedForTraining=false
 local function stopTraining()
-    if snap.Player.Training and snap.Player.MountedPetId then
-        net.TrainManual(snap.Player.MountedPetId)
+    if state.snap.Player.Training and state.snap.Player.MountedPetId then
+        net.TrainManual(state.snap.Player.MountedPetId)
         if autoMountedForTraining then
             autoMountedForTraining=false
             net.DismountPet()
@@ -295,33 +209,33 @@ stopGroup.Visible=false
 world.SetNotifyCallback(notify)
 -- Standing in the training circle: mount a pet if needed, then train. Returning false waits for a step out and back in.
 world.SetTrainZoneCallback(function()
-    local p=snap.Player
+    local p=state.snap.Player
     if windows.current() or revealing then return end
     if p.CarriedEggId then notify("Place your egg before training",true) return false end
     if p.HeldPetId then notify("Put your pet down before training",true) return false end
-    local pet=active()
+    local pet=state.activePet()
     if not pet or pet.InPen or pet.HP<=0 then notify("No healthy pet in your bag to train",true) return false end
-    selected=pet.Id
+    state.selected=pet.Id
     autoMountedForTraining=(p.MountedPetId==nil)
     if p.MountedPetId~=pet.Id then net.MountPet(pet.Id) end
     net.TrainManual(pet.Id)
     notify("Auto training!  Press LEAVE to stop")
 end)
 world.SetTrainingStateCallback(function(inMode)
-    stopGroup.Visible = inMode or (snap.Player.Training ~= nil)
+    stopGroup.Visible = inMode or (state.snap.Player.Training ~= nil)
 end)
 local lastKey=""
 local function modalKey()
     local modal=windows.current()
     if modal=="Settings" or modal=="CharmShop" then return modal end
-    local p=snap.Player local pet=petById(selected) or active()
+    local p=state.snap.Player local pet=state.petById(state.selected) or state.activePet()
     if modal=="Index" then return panels.key(modal,p) end
     if modal=="Eggs" then return GrowingEgg.key(p) end
     if modal=="Pets" then return PetsDrawer.key(p) end
-    return table.concat({modal or "",tostring(selected),#p.Pets,p.Food,p.Nest.Status,
+    return table.concat({modal or "",tostring(state.selected),#p.Pets,p.Food,p.Nest.Status,
         p.MountedPetId or "",p.HeldPetId or "",tostring(p.CarriedEggId),tostring(pet and pet.InPen),
         pet and pet.XP or 0,pet and pet.HP or 0,pet and pet.Training or 0,
-        tostring(dist(p.Nest.Position)<=14),tostring(select(2,income()))},"/")
+        tostring(state.distanceTo(p.Nest.Position)<=14),tostring(state.penCount())},"/")
 end
 local pendingClaim
 local function claimIndex(key)
@@ -334,8 +248,8 @@ local function claimIndex(key)
 end
 local hatchActions={
     placeInFarm=function(pet)
-        selected=pet.Id
-        if snap.Player.MountedPetId==pet.Id then
+        state.selected=pet.Id
+        if state.snap.Player.MountedPetId==pet.Id then
             net.DismountPet()
             task.delay(.15,function() net.SetPetInPen(pet.Id,true) end)
         else
@@ -343,7 +257,7 @@ local hatchActions={
         end
         windows.close()
     end,
-    hold=function(pet) selected=pet.Id windows.close() net.HoldPet(pet.Id) end,
+    hold=function(pet) state.selected=pet.Id windows.close() net.HoldPet(pet.Id) end,
     openPets=function() windows.open("Pets") end,
     hatchNext=hatch,
 }
@@ -353,8 +267,7 @@ render=function()
     lastKey=modalKey()
     if modal=="Settings" or modal=="CharmShop" then return end
     body:ClearAllChildren()
-    local data=snap.Player
-    local sum,count=income()
+    local data=state.snap.Player
     heading.Text=({Pets="My pets",Eggs="Growing Eggs",Index="Index",Settings="Settings",Hatch="New companion!"})[modal]
     local gradient=header.Face:FindFirstChildOfClass("UIGradient")
     if gradient then
@@ -366,20 +279,20 @@ render=function()
     elseif modal=="Eggs" then
         growingEggsPanel.render(data)
     elseif modal=="Pets" then
-        petsDrawer.render(data,count)
+        petsDrawer.render(data,state.penCount())
     else
-        HatchResult.render(body,petById(selected) or active(),data.Nest.Eggs,hatchActions)
+        HatchResult.render(body,state.petById(state.selected) or state.activePet(),data.Nest.Eggs,hatchActions)
     end
 end
 local function live()
-    local p=snap.Player
-    local b=focus()
+    local p=state.snap.Player
+    local b=state.focusBoss()
     if not b then return end
     local carrying=p.CarriedEggId~=nil
     local rider=p.MountedPetId~=nil
-    local picked=active()
+    local picked=state.activePet()
     local training=p.Training
-    local showBossBar=b.Status=="Alive" and bossDistance(b)<60 and not training and not world.IsInTrainingMode()
+    local showBossBar=b.Status=="Alive" and state.bossDistance(b)<60 and not training and not world.IsInTrainingMode()
     bossBar.update(b,showBossBar)
     mount.Visible=not carrying and not training and not world.IsInTrainingMode() and (picked~=nil)
     local rideMode=rider and "unmount" or (picked and picked.InPen) and "pets" or "ride"
@@ -394,7 +307,7 @@ local function live()
     end
 end
 -- With the drawers, so an open window still covers the admin button.
-local syncAdmin=adminPanel.start(drawers,active,notify)
+local syncAdmin=adminPanel.start(drawers,state.activePet,notify)
 local tutorialPanel=TutorialPanel.new(overlays,function(species)
     net.ChooseStarterPet(species)
 end)
@@ -410,10 +323,10 @@ topbarController.init({
     end,
 })
 refresh=function(nextSnap)
-    if nextSnap.Revision<snap.Revision then return end
-    local deposited=snap.Player.CarriedEggId and not nextSnap.Player.CarriedEggId and #(nextSnap.Player.Nest.Eggs or {})>#(snap.Player.Nest.Eggs or {})
-    local before=snap.Player
-    snap=nextSnap
+    if nextSnap.Revision<state.snap.Revision then return end
+    local deposited=state.snap.Player.CarriedEggId and not nextSnap.Player.CarriedEggId and #(nextSnap.Player.Nest.Eggs or {})>#(state.snap.Player.Nest.Eggs or {})
+    local before=state.snap.Player
+    state.snap=nextSnap
     if deposited then notify("Egg placed! Incubating...") end
     if nextSnap.Player.StagesCleared>before.StagesCleared then
         local cleared=nextSnap.Player.StagesCleared
@@ -424,19 +337,19 @@ refresh=function(nextSnap)
             if v.Id==before.HeldPetId and v.InPen then notify(theme.FormatPetName(v).." is farming +$"..v.IncomePerSecond.." / sec") end
         end
     end
-    local p=snap.Player
+    local p=state.snap.Player
     resources.update(p.Coins,p.Food)
-    local pet=active()
+    local pet=state.activePet()
     trainingGain.update(p.Training,pet)
     local newlyPickedId=hotbar.trackPickups(p.Pets)
-    if newlyPickedId then selected=newlyPickedId end
+    if newlyPickedId then state.selected=newlyPickedId end
     live()
     renderHotbar(newlyPickedId)
-    world.Sync(snap)
-    neckCharms.sync(snap.Riders)
+    world.Sync(state.snap)
+    neckCharms.sync(state.snap.Riders)
     shopPanel.sync(p)
-    syncAdmin(snap)
-    tutorialPanel.sync(snap.Player.Tutorial)
+    syncAdmin(state.snap)
+    tutorialPanel.sync(state.snap.Player.Tutorial)
 end
 
 layout=function()
@@ -486,7 +399,7 @@ UIS.InputBegan:Connect(function(input,processed)
         for _,element in playerGui:GetGuiObjectsAtPosition(input.Position.X,input.Position.Y) do
             if element:IsA("GuiButton") then return end
         end
-        if snap.Player.HeldPetId then placePetAt(UIS:GetMouseLocation()) return end
+        if state.snap.Player.HeldPetId then placePetAt(UIS:GetMouseLocation()) return end
         if not world.IsPointingAtOwnDummy(Vector2.new(input.Position.X,input.Position.Y)) then doAttack() end
     elseif code==Enum.KeyCode.P then windows.open("Pets")
     elseif code==Enum.KeyCode.R and mount.Visible then toggleMount()
@@ -497,7 +410,7 @@ UIS.InputBegan:Connect(function(input,processed)
     end
 end)
 UIS.TouchTap:Connect(function(positions,processed)
-    if processed or revealing or tutorialPanel.isOpen() or windows.current() or not snap.Player.HeldPetId then return end
+    if processed or revealing or tutorialPanel.isOpen() or windows.current() or not state.snap.Player.HeldPetId then return end
     placePetAt(positions[1],true)
 end)
 net.On("StateChanged",refresh)
@@ -510,10 +423,10 @@ net.On("PetHatched",function(pet)
         windows.hideAll()
         renderHotbar()
         -- The neck charm's dice come first. The server threw them when it hatched the egg.
-        local roll=snap.Player.LastRoll
+        local roll=state.snap.Player.LastRoll
         if roll and roll.PetId==pet.Id then diceShow(cutscenes,roll) end
         hatchShow(cutscenes,pet,theme.FormatPetName(pet).."  •  "..(pet.WeightKg or 1).." kg",theme.FormatOdds(pet.Odds))
-        selected=pet.Id
+        state.selected=pet.Id
         revealing=false
         windows.open("Hatch")
     end)
@@ -545,7 +458,7 @@ end)
 charmShop.start(function()
     return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 end,function()
-    local p=snap.Player
+    local p=state.snap.Player
     if windows.current() or revealing or tutorialPanel.isOpen() or p.CarriedEggId or p.Training then return false end
     windows.open("CharmShop")
     return true
