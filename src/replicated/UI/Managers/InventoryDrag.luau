@@ -39,9 +39,11 @@ type PendingDrag = {
 
 local InventoryDrag = {}
 
-local function isPointerInput(input: InputObject): boolean
-	return input.UserInputType == Enum.UserInputType.MouseButton1
-		or input.UserInputType == Enum.UserInputType.Touch
+-- True when a mouse button or finger goes down on a pet. A finger that slides onto another pet also fires
+-- InputBegan there, but with the state Change; starting a drag from that would replace the one in progress.
+local function isNewPress(input: InputObject): boolean
+	return input.UserInputState == Enum.UserInputState.Begin
+		and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch)
 end
 
 function InventoryDrag.new(options: Options)
@@ -239,7 +241,7 @@ function InventoryDrag.new(options: Options)
 	local api = {}
 
 	function api.beginFromBackpack(pet: any, input: InputObject)
-		if not options.isBackpackOpen() or not isPointerInput(input) or not pet then
+		if not options.isBackpackOpen() or not isNewPress(input) or not pet then
 			return
 		end
 		cancel()
@@ -255,7 +257,7 @@ function InventoryDrag.new(options: Options)
 	end
 
 	function api.beginFromHotbar(slotIndex: number, pet: any, input: InputObject)
-		if not options.isBackpackOpen() or not isPointerInput(input) or not pet then
+		if not options.isBackpackOpen() or not isNewPress(input) or not pet then
 			return
 		end
 		cancel()
