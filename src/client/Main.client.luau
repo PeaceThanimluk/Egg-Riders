@@ -19,9 +19,11 @@ local worldInteractables=worldDir:WaitForChild("Interactables")
 local fxDir=modules:WaitForChild("FX")
 local D=require(uiKit:WaitForChild("Draw"))
 local WindowManager=require(uiManagers:WaitForChild("WindowManager"))
+local InventoryDrag=require(uiManagers:WaitForChild("InventoryDrag"))
 local panels=require(uiScreens:WaitForChild("CollectionPanels"))
 local GrowingEgg=require(uiScreens:WaitForChild("GrowingEgg"))
 local PetsDrawer=require(uiScreens:WaitForChild("PetsDrawer"))
+local BackpackPanel=require(uiScreens:WaitForChild("BackpackPanel"))
 local HatchResult=require(uiScreens:WaitForChild("HatchResult"))
 local hatchShow=require(uiCutscenes:WaitForChild("HatchShow"))
 local TutorialPanel=require(uiScreens:WaitForChild("TutorialPanel"))
@@ -149,8 +151,9 @@ local body=box(win,"Body",0,60,586,310,3)
 local hotbar
 local function renderHotbar(bounceId)
     local p=state.snap.Player
+    local backpackOpen=windows.current()=="Backpack"
     local allowed=not revealing and not p.Training and not world.IsInTrainingMode() and not windows.coversHud()
-    hotbar.render(p,state.selected,allowed,bounceId)
+    hotbar.render(p,state.selected,allowed,bounceId,backpackOpen)
 end
 windows=WindowManager.new({
     shade=shade,
@@ -159,6 +162,7 @@ windows=WindowManager.new({
     canOpen=function() return not revealing end,
     onChanged=function(name,previous)
         if name and not previous and name~="Hatch" then local pet=state.activePet() state.selected=pet and pet.Id end
+        if name=="Backpack" then mount.Visible=false end
         renderHotbar()
         layout()
         if name then render() else refresh(state.snap) end
@@ -177,8 +181,27 @@ local petsDrawer=PetsDrawer.new(drawers,{
     setInPen=net.SetPetInPen,
     dismount=net.DismountPet,
 })
+local function holdFromHotbar(pet)
+    toggleHoldPet(pet)
+    refresh(state.snap)
+end
+local inventoryDrag
+local backpackPanel=BackpackPanel.new(drawers,{
+    onSelectPet=holdFromHotbar,
+    onBeginDrag=function(pet,input)
+        if inventoryDrag then inventoryDrag.beginFromBackpack(pet,input) end
+    end,
+    shouldIgnoreClick=function()
+        return inventoryDrag ~= nil and inventoryDrag.shouldIgnoreClick()
+    end,
+})
 windows.register("Pets",{kind="drawer",setVisible=petsDrawer.setVisible})
 windows.register("Eggs",{kind="drawer",setVisible=growingEggsPanel.setVisible})
+windows.register("Backpack",{kind="drawer",setVisible=function(visible,instant)
+    if not visible and inventoryDrag then inventoryDrag.cancel() end
+    backpackPanel.setVisible(visible,instant)
+    topbarController.setBackpackOpen(visible)
+end})
 windows.register("CharmShop",{kind="window",setVisible=shopPanel.setVisible})
 windows.register("Settings",{kind="window",setVisible=function(visible)
     settingsPanel.window.Visible=visible
@@ -188,11 +211,28 @@ end})
 local page={kind="window",setVisible=function(visible) win.Visible=visible end}
 windows.register("Index",page)
 windows.register("Hatch",page)
-local function holdFromHotbar(pet)
-    toggleHoldPet(pet)
-    refresh(state.snap)
-end
-hotbar=Hotbar.new(hud,holdFromHotbar)
+hotbar=Hotbar.new(hud,holdFromHotbar,{
+    onBeginDrag=function(slotIndex,pet,input)
+        if inventoryDrag then inventoryDrag.beginFromHotbar(slotIndex,pet,input) end
+    end,
+    shouldIgnoreClick=function()
+        return inventoryDrag ~= nil and inventoryDrag.shouldIgnoreClick()
+    end,
+})
+inventoryDrag=InventoryDrag.new({
+    overlay=overlays,
+    isBackpackOpen=function() return windows.current()=="Backpack" end,
+    getPlayer=function() return state.snap.Player end,
+    hotbarSlotAt=function(x,y) return hotbar.slotIndexAtPoint(x,y) end,
+    isOverBackpack=function(x,y) return backpackPanel.containsPoint(x,y) end,
+    setHotbarDropHighlight=function(slotIndex) hotbar.setDropHighlight(slotIndex) end,
+    setBackpackDropHighlight=function(active) backpackPanel.setDropHighlight(active) end,
+    setBackpackScrolling=function(enabled) backpackPanel.setScrollingEnabled(enabled) end,
+    onChanged=function()
+        renderHotbar()
+        if windows.current()=="Backpack" then render() end
+    end,
+})
 local autoMountedForTraining=false
 local function stopTraining()
     if state.snap.Player.Training and state.snap.Player.MountedPetId then
@@ -232,6 +272,7 @@ local function modalKey()
     if modal=="Index" then return panels.key(modal,p) end
     if modal=="Eggs" then return GrowingEgg.key(p) end
     if modal=="Pets" then return PetsDrawer.key(p) end
+    if modal=="Backpack" then return BackpackPanel.key(p) end
     return table.concat({modal or "",tostring(state.selected),#p.Pets,p.Food,p.Nest.Status,
         p.MountedPetId or "",p.HeldPetId or "",tostring(p.CarriedEggId),tostring(pet and pet.InPen),
         pet and pet.XP or 0,pet and pet.HP or 0,pet and pet.Training or 0,
@@ -268,7 +309,7 @@ render=function()
     if modal=="Settings" or modal=="CharmShop" then return end
     body:ClearAllChildren()
     local data=state.snap.Player
-    heading.Text=({Pets="My pets",Eggs="Growing Eggs",Index="Index",Settings="Settings",Hatch="New companion!"})[modal]
+    heading.Text=({Pets="My pets",Eggs="Growing Eggs",Backpack="Backpack",Index="Index",Settings="Settings",Hatch="New companion!"})[modal] or ""
     local gradient=header.Face:FindFirstChildOfClass("UIGradient")
     if gradient then
         gradient.Color=modal=="Index" and ColorSequence.new(D.color("FF8AFF"),D.color("C734FA"))
@@ -280,6 +321,8 @@ render=function()
         growingEggsPanel.render(data)
     elseif modal=="Pets" then
         petsDrawer.render(data,state.penCount())
+    elseif modal=="Backpack" then
+        backpackPanel.render(data)
     else
         HatchResult.render(body,state.petById(state.selected) or state.activePet(),data.Nest.Eggs,hatchActions)
     end
@@ -294,12 +337,13 @@ local function live()
     local training=p.Training
     local showBossBar=b.Status=="Alive" and state.bossDistance(b)<60 and not training and not world.IsInTrainingMode()
     bossBar.update(b,showBossBar)
-    mount.Visible=not carrying and not training and not world.IsInTrainingMode() and (picked~=nil)
+    mount.Visible=not carrying and not training and not world.IsInTrainingMode() and windows.current()~="Backpack" and (picked~=nil)
     local rideMode=rider and "unmount" or (picked and picked.InPen) and "pets" or "ride"
     rideUI.update(rideMode,picked,UIS.PreferredInput==Enum.PreferredInput.Touch)
     local hotbarLift=hotbar.group.Visible and (math.floor(hotbar.group.Size.Y.Offset*hotbar.scale.Scale)+18) or 14
     mount.Position=UDim2.new(.5,0,1,-hotbarLift)
     stopGroup.Visible=(training~=nil or world.IsInTrainingMode())
+    if (training~=nil or world.IsInTrainingMode()) and windows.current()=="Backpack" then windows.close() end
     local modal=windows.current()
     if modal then
         if lastKey~=modalKey() then render() end
@@ -320,6 +364,15 @@ topbarController.init({
     end,
     onClose=function()
         if windows.current()=="Settings" then windows.close() end
+    end,
+    canOpenBackpack=function()
+        return not revealing and not tutorialPanel.isOpen() and not state.snap.Player.Training and not world.IsInTrainingMode()
+    end,
+    onBackpackOpen=function()
+        if windows.current()~="Backpack" then windows.open("Backpack") end
+    end,
+    onBackpackClose=function()
+        if windows.current()=="Backpack" then windows.close() end
     end,
 })
 refresh=function(nextSnap)
@@ -364,7 +417,10 @@ layout=function()
     bossBar.group.Position=UDim2.new(.5,0,0,top)
     local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/104))
     groups[sideMenus.menu].Scale=menuScale
-    hotbar.scale.Scale=math.clamp(s,0.72,1.08)
+    local backpackScale=math.clamp(math.min((w-24)/BackpackPanel.TotalVisualWidth,(h-110)/(BackpackPanel.Height+90)),0.45,1.05)
+    backpackPanel.scale.Scale=backpackScale
+    backpackPanel.group.Position=UDim2.new(.5,0,1,-(10+math.round(82*backpackScale)))
+    hotbar.scale.Scale=windows.current()=="Backpack" and backpackScale or math.clamp(s,0.72,1.08)
     local drawerScale=math.clamp(math.min((w-28)/680,(h-90)/520),.44,.80)
     petsDrawer.scale.Scale=drawerScale
     growingEggsPanel.scale.Scale=drawerScale
@@ -391,8 +447,19 @@ UIS.InputBegan:Connect(function(input,processed)
     if processed or revealing or UIS:GetFocusedTextBox() then return end
     local code=input.KeyCode
     if tutorialPanel.isOpen() then return end
+    if code==Enum.KeyCode.Backquote then
+        if not state.snap.Player.Training and not world.IsInTrainingMode() then
+            windows.open("Backpack")
+        end
+        return
+    end
     if windows.current() then
-        if code==Enum.KeyCode.P or code==Enum.KeyCode.ButtonB or code==Enum.KeyCode.X then windows.close() end
+        if code==Enum.KeyCode.P or code==Enum.KeyCode.ButtonB or code==Enum.KeyCode.X then windows.close() return end
+        if windows.current()=="Backpack" and code.Value>=Enum.KeyCode.One.Value and code.Value<=Enum.KeyCode.Nine.Value then
+            local idx=(code.Value-Enum.KeyCode.One.Value)+1
+            local targetPet=hotbar.petAt(idx)
+            if targetPet then holdFromHotbar(targetPet) end
+        end
         return
     end
     if input.UserInputType==Enum.UserInputType.MouseButton1 then
