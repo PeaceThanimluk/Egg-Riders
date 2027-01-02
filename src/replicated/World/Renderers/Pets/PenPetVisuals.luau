@@ -406,8 +406,10 @@ local function present(entry: PenPetAgent, t: number, eye: Vector3)
 		where = entry.hopFrom:Lerp(entry.pos, k) + Vector3.new(0, math.sin(k * math.pi) * 2.2, 0)
 		if k >= 1 then
 			entry.hopFrom = nil
-			FX.poof(entry.pos - Vector3.new(0, entry.groundY * 0.7, 0), Color3.fromRGB(150, 255, 140))
-			Sfx.at(entry.pos, "thud", 1.2, 0.5)
+			if entry.rig.model:IsDescendantOf(Workspace) then
+				FX.poof(entry.pos - Vector3.new(0, entry.groundY * 0.7, 0), Color3.fromRGB(150, 255, 140))
+				Sfx.at(entry.pos, "thud", 1.2, 0.5)
+			end
 		end
 	end
 	if entry.mine and layers.visible("OwnPets") and t >= entry.nextPay then
@@ -428,18 +430,22 @@ local function updateHover()
 	local mousePos = UserInputService:GetMouseLocation()
 	local cam = Workspace.CurrentCamera
 	if cam and #penPetRigs > 0 then
-		local filterModels = table.create(#penPetRigs)
-		for idx, entry in ipairs(penPetRigs) do
-			filterModels[idx] = entry.rig.model
+		local filterModels = {}
+		for _, entry in ipairs(penPetRigs) do
+			if entry.rig.model:IsDescendantOf(Workspace) then
+				table.insert(filterModels, entry.rig.model)
+			end
 		end
-		penPetHoverParams.FilterDescendantsInstances = filterModels
-		local ray = cam:ViewportPointToRay(mousePos.X, mousePos.Y)
-		local hit = Workspace:Raycast(ray.Origin, ray.Direction * 180, penPetHoverParams)
-		if hit and hit.Instance then
-			for _, entry in ipairs(penPetRigs) do
-				if hit.Instance:IsDescendantOf(entry.rig.model) then
-					hoveredEntry = entry
-					break
+		if #filterModels > 0 then
+			penPetHoverParams.FilterDescendantsInstances = filterModels
+			local ray = cam:ViewportPointToRay(mousePos.X, mousePos.Y)
+			local hit = Workspace:Raycast(ray.Origin, ray.Direction * 180, penPetHoverParams)
+			if hit and hit.Instance then
+				for _, entry in ipairs(penPetRigs) do
+					if entry.rig.model:IsDescendantOf(Workspace) and hit.Instance:IsDescendantOf(entry.rig.model) then
+						hoveredEntry = entry
+						break
+					end
 				end
 			end
 		end
