@@ -717,6 +717,52 @@ task.spawn(function()
 	end
 end)
 
+-- Streaming-safe Stage 04 Snow Aurora Borealis gentle wave & ray shimmer animation!
+type AuroraRibbonAnim = { beam: Beam, c0: number, c1: number, amp: number, phase: number }
+type AuroraRayAnim = { beam: Beam, w0: number, w1: number, phase: number }
+local auroraRibbons: { AuroraRibbonAnim } = {}
+local auroraRays: { AuroraRayAnim } = {}
+local auroraSeen: { [Instance]: boolean } = {}
+
+local function registerAuroraBeam(inst: Instance)
+	if not inst:IsA("Beam") or auroraSeen[inst] then return end
+	local bc0 = inst:GetAttribute("BaseCurve0")
+	local bc1 = inst:GetAttribute("BaseCurve1")
+	if type(bc0) == "number" and type(bc1) == "number" then
+		auroraSeen[inst] = true
+		table.insert(auroraRibbons, {
+			beam = inst,
+			c0 = bc0,
+			c1 = bc1,
+			amp = (inst:GetAttribute("SwayAmp") :: number?) or 14,
+			phase = (inst:GetAttribute("SwayPhase") :: number?) or 0,
+		})
+		return
+	end
+	local bw0 = inst:GetAttribute("BaseWidth0")
+	local bw1 = inst:GetAttribute("BaseWidth1")
+	if type(bw0) == "number" and type(bw1) == "number" then
+		auroraSeen[inst] = true
+		table.insert(auroraRays, {
+			beam = inst,
+			w0 = bw0,
+			w1 = bw1,
+			phase = (inst:GetAttribute("RayPhase") :: number?) or 0,
+		})
+	end
+end
+
+task.spawn(function()
+	local sd = mapFolder and mapFolder:WaitForChild("SnowDecor", 30)
+	if sd then
+		local svfx = sd:WaitForChild("SnowAmbienceVFX", 30)
+		if svfx then
+			for _, d in ipairs(svfx:GetDescendants()) do registerAuroraBeam(d) end
+			svfx.DescendantAdded:Connect(registerAuroraBeam)
+		end
+	end
+end)
+
 -- ============================================================
 -- 3. MAIN RENDER LOOP
 -- ============================================================
@@ -865,5 +911,23 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local bob = math.sin(t * 1.9 + i * 0.9) * 0.48
 		local spinSpeed = if item.isOrbit then (if i % 2 == 0 then 1.1 else -1.1) else 0.55
 		if item.part.Parent then item.part.CFrame = (item.baseCF + Vector3.new(0, bob, 0)) * CFrame.Angles(0, t * spinSpeed, 0) end
+	end
+
+	-- Stage 04 Snow Aurora Borealis gentle undulating ribbon sway & breathing vertical curtain rays!
+	if snowBlend > 0.02 then
+		for _, r in ipairs(auroraRibbons) do
+			if r.beam.Parent then
+				local sway = math.sin(t * 0.34 + r.phase) * r.amp
+				r.beam.CurveSize0 = r.c0 + sway
+				r.beam.CurveSize1 = r.c1 - sway * 0.85
+			end
+		end
+		for _, ray in ipairs(auroraRays) do
+			if ray.beam.Parent then
+				local breath = 1 + 0.14 * math.sin(t * 0.72 + ray.phase)
+				ray.beam.Width0 = ray.w0 * breath
+				ray.beam.Width1 = ray.w1 * breath
+			end
+		end
 	end
 end)
