@@ -15,6 +15,7 @@ local BACKPACK_DISABLE_RETRIES = 20
 local BACKPACK_DISABLE_INTERVAL = 0.25
 
 local Hotbar = {}
+Hotbar.Width = HOTBAR_WIDTH
 local disablingDefaultBackpack = false
 
 local function tryDisableDefaultBackpack(): boolean

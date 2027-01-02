@@ -10,9 +10,9 @@ local InventoryState = require(ui:WaitForChild("State"):WaitForChild("InventoryS
 
 local U, A = UDim2.fromOffset, Vector2.new
 
--- Main panel width matches 9 hotbar slots (9 * 70 + 8 * 8 = 694) so panel and hotbar align edge-to-edge.
-local PANEL_W = 694
-local PANEL_H = 314
+-- 4 columns and 2 full rows of cards: small enough to sit between the side buttons.
+local PANEL_W = 474
+local PANEL_H = 290
 local TAB_W = 70
 local TAB_H = 74
 local TAB_GAP = 8
@@ -64,7 +64,7 @@ export type Callbacks = {
 local BackpackPanel = {}
 BackpackPanel.Width = PANEL_W
 BackpackPanel.Height = PANEL_H
-BackpackPanel.TotalVisualWidth = PANEL_W + (TAB_W + TAB_GAP) * 2
+BackpackPanel.TabsWidth = TAB_W + TAB_GAP -- sticks out on the left
 
 local function resolvePetTextColor(pet: any): Color3
 	if pet.Mutation and MUTATION_COLORS[pet.Mutation] then
@@ -99,7 +99,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 	panelScale.Scale = 1
 	panelScale.Parent = outer
 
-	-- Main translucent dark panel aligned edge-to-edge above the 9-slot Hotbar.
+	-- Main translucent dark panel, centered above the 9-slot Hotbar.
 	local main = Instance.new("Frame")
 	main.Name = "Main"
 	main.Size = UDim2.fromScale(1, 1)
@@ -122,7 +122,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 	local titleLabel = Instance.new("TextLabel")
 	titleLabel.Name = "Title"
 	titleLabel.Position = U(18, 8)
-	titleLabel.Size = U(280, 28)
+	titleLabel.Size = U(230, 28)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Font = Enum.Font.GothamBlack
 	titleLabel.Text = "All Items"
@@ -140,7 +140,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 	local countLabel = Instance.new("TextLabel")
 	countLabel.Name = "Count"
 	countLabel.Position = U(18, 36)
-	countLabel.Size = U(280, 20)
+	countLabel.Size = U(230, 20)
 	countLabel.BackgroundTransparency = 1
 	countLabel.Font = Enum.Font.GothamBold
 	countLabel.Text = "Pets: 0"
@@ -205,7 +205,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 	clearBtn.ZIndex = 16
 	clearBtn.Parent = searchHolder
 
-	-- 6-column scrollable grid of cached item cards.
+	-- 4-column scrollable grid of cached item cards.
 	local grid = Instance.new("ScrollingFrame")
 	grid.Name = "Grid"
 	grid.Position = U(14, 62)
@@ -242,7 +242,8 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 	emptyLabel.Name = "Empty"
 	emptyLabel.AnchorPoint = A(0.5, 0.5)
 	emptyLabel.Position = UDim2.new(0.5, 0, 0.58, 0)
-	emptyLabel.Size = U(PANEL_W - 80, 34)
+	emptyLabel.Size = U(PANEL_W - 80, 48)
+	emptyLabel.TextWrapped = true
 	emptyLabel.BackgroundTransparency = 1
 	emptyLabel.Font = Enum.Font.GothamBold
 	emptyLabel.Text = ""

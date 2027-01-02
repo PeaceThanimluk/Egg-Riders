@@ -163,7 +163,6 @@ windows=WindowManager.new({
     onChanged=function(name,previous)
         if name and not previous and name~="Hatch" then local pet=state.activePet() state.selected=pet and pet.Id end
         if name=="Backpack" then mount.Visible=false end
-        sideMenus.menu.Visible=name~="Backpack" -- Shop and Index make room for it
         renderHotbar()
         layout()
         if name then render() else refresh(state.snap) end
@@ -198,7 +197,7 @@ local backpackPanel=BackpackPanel.new(drawers,{
 })
 windows.register("Pets",{kind="drawer",setVisible=petsDrawer.setVisible})
 windows.register("Eggs",{kind="drawer",setVisible=growingEggsPanel.setVisible})
-windows.register("Backpack",{kind="drawer",setVisible=function(visible,instant)
+windows.register("Backpack",{kind="drawer",keepsSideButtons=true,setVisible=function(visible,instant)
     if not visible and inventoryDrag then inventoryDrag.cancel() end
     backpackPanel.setVisible(visible,instant)
     topbarController.setBackpackOpen(visible)
@@ -418,10 +417,16 @@ layout=function()
     bossBar.group.Position=UDim2.new(.5,0,0,top)
     local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/104))
     groups[sideMenus.menu].Scale=menuScale
-    local backpackScale=math.clamp(math.min((w-24)/BackpackPanel.TotalVisualWidth,(h-110)/(BackpackPanel.Height+90)),0.45,1.05)
-    backpackPanel.scale.Scale=backpackScale
-    backpackPanel.group.Position=UDim2.new(.5,0,1,-(10+math.round(82*backpackScale)))
-    hotbar.scale.Scale=windows.current()=="Backpack" and backpackScale or math.clamp(s,0.72,1.08)
+    -- All 9 slots show while the Backpack is open, so they may shrink to leave the food and coins corner free.
+    local hotbarScale=math.clamp(s,0.72,1.08)
+    if windows.current()=="Backpack" then hotbarScale=math.clamp((w-280)/Hotbar.Width,0.45,hotbarScale) end
+    hotbar.scale.Scale=hotbarScale
+    -- The Backpack fits beside Shop and Index, or on an upright phone under all the side buttons.
+    local aboveHotbar=10+math.round(82*hotbarScale)
+    local beside=(w*.5-22-176*menuScale)/(BackpackPanel.Width*.5+BackpackPanel.TabsWidth)
+    local under=math.min((w-24)/(BackpackPanel.Width+2*BackpackPanel.TabsWidth),(h*.6-87*s-8-aboveHotbar)/BackpackPanel.Height)
+    backpackPanel.scale.Scale=math.clamp(math.max(beside,under),0.45,.94*s)
+    backpackPanel.group.Position=UDim2.new(.5,0,1,-aboveHotbar)
     local drawerScale=math.clamp(math.min((w-28)/680,(h-90)/520),.44,.80)
     petsDrawer.scale.Scale=drawerScale
     growingEggsPanel.scale.Scale=drawerScale

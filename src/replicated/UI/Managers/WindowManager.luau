@@ -6,6 +6,8 @@
 
 export type Window = {
 	kind: "drawer" | "window",
+	-- For a drawer that leaves room for the side buttons, so they stay while it is open.
+	keepsSideButtons: boolean?,
 	-- instant: skip the closing / opening animation, if the window has one
 	setVisible: (visible: boolean, instant: boolean?) -> (),
 }
@@ -77,7 +79,7 @@ function WindowManager.new(options: Options)
 		window.setVisible(true)
 		options.shade.Visible = not isDrawer
 		options.hud.Visible = isDrawer
-		options.sideBar.Visible = not isDrawer
+		options.sideBar.Visible = not isDrawer or window.keepsSideButtons == true
 		options.onChanged(name, previous)
 	end
 
