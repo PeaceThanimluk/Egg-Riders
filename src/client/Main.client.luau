@@ -1,7 +1,6 @@
 -- Egg Riders Stud HUD | real v0.5.0 actions via the existing client adapter
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
-local TweenService=game:GetService("TweenService")
 local UIS=game:GetService("UserInputService")
 local player=Players.LocalPlayer
 local playerGui=player:WaitForChild("PlayerGui")
@@ -23,6 +22,7 @@ local WindowManager=require(uiManagers:WaitForChild("WindowManager"))
 local panels=require(uiScreens:WaitForChild("CollectionPanels"))
 local GrowingEgg=require(uiScreens:WaitForChild("GrowingEgg"))
 local PetsDrawer=require(uiScreens:WaitForChild("PetsDrawer"))
+local HatchResult=require(uiScreens:WaitForChild("HatchResult"))
 local hatchShow=require(uiCutscenes:WaitForChild("HatchShow"))
 local TutorialPanel=require(uiScreens:WaitForChild("TutorialPanel"))
 local RideButton=require(uiHUD:WaitForChild("RideButton"))
@@ -31,6 +31,7 @@ local Toast=require(uiHUD:WaitForChild("Toast"))
 local Resources=require(uiHUD:WaitForChild("Resources"))
 local Hotbar=require(uiHUD:WaitForChild("Hotbar"))
 local SideMenus=require(uiHUD:WaitForChild("SideMenus"))
+local TrainingGain=require(uiHUD:WaitForChild("TrainingGain"))
 local messages=require(ui:WaitForChild("Messages"))
 local net=require(netDir:WaitForChild("NetworkAdapter"))
 local world=require(worldRenderers:WaitForChild("WorldVisuals"))
@@ -44,8 +45,8 @@ local attackFX=require(fxDir:WaitForChild("AttackFX"))
 local diceShow=require(uiCutscenes:WaitForChild("DiceShow"))
 local charmShop=require(worldInteractables:WaitForChild("CharmShop"))
 local neckCharms=require(worldRenderers:WaitForChild("Charms"):WaitForChild("NeckCharmVisuals"))
-local U,A=UDim2.fromOffset,Vector2.new
-local box,tile,txt,icon,button=D.box,D.tile,D.text,D.icon,D.button
+local A=Vector2.new
+local box,tile,txt,button=D.box,D.tile,D.text,D.button
 gui.ResetOnSpawn=false gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
 gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
 local root=box(gui,"StudHUD",0,0,0,0,1)
@@ -90,20 +91,6 @@ local function active()
         if not v.InPen and v.HP>0 then return v end
     end
     return choice or snap.Player.Pets[1]
-end
-local function fullName(pet)
-    return (pet.Mutation and pet.Mutation.." " or "")..pet.Species
-end
-local shades={Silver="E0EEFF",Gold="FFDA47",Diamond="67FFFF",Rainbow="FF8EEF"}
-local function odds(value)
-    if not value then return "Starter" end
-    local rounded=math.round(value*100)/100
-    local whole=math.floor(rounded)
-    local frac=rounded-whole
-    local digits=tostring(whole):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,","")
-    if frac>0 then return "≈ 1 in "..digits..string.format("%.2f",frac):sub(2) end
-    if math.abs(value-whole)>1e-6 then return "≈ 1 in "..digits end
-    return "1 in "..digits
 end
 local function dist(pos)
     local ch=player.Character local hrp=ch and ch:FindFirstChild("HumanoidRootPart")
@@ -167,34 +154,7 @@ local function income()
     return sum,count
 end
 local toast=Toast.new(overlays)
-local gainLabel=txt(hud,"TrainingGain","",0,0,168,32,"FFF16D")
-gainLabel.AnchorPoint=A(.5,.5)
-gainLabel.Visible=false
-local lastSession,lastHits,lastLevel
-local function displayHit(session,pet)
-    if not session or not pet then
-        gainLabel.Visible=false
-        lastSession=nil
-        return
-    end
-    local hits=pet.TrainingHits or 0
-    if lastSession==session.Started and hits>lastHits then
-        local leveled=pet.Level>lastLevel
-        local size=math.clamp(math.min(root.AbsoluteSize.X/900,root.AbsoluteSize.Y/500),.6,1.25)
-        gainLabel.Size=U((leveled and 240 or 112)*size,32*size)
-        gainLabel.Text=(leveled and "LEVEL UP!  " or "").."+"..((hits-lastHits)*(session.LastGain or session.Gain)).." XP"
-        gainLabel.TextColor3=D.color(leveled and "82FF87" or "FFDE52")
-        gainLabel.TextTransparency=0 gainLabel.KitStroke.Transparency=0
-        gainLabel.Visible=true
-        local x=math.clamp(.5+root.AbsoluteSize.Y*.39/root.AbsoluteSize.X,.62,.79)
-        gainLabel.Position=UDim2.fromScale(x,.43)
-        local fade=TweenInfo.new(session.Interval*.92,Enum.EasingStyle.Quart,Enum.EasingDirection.In)
-        TweenService:Create(gainLabel,TweenInfo.new(session.Interval*.92),{Position=UDim2.fromScale(x,.29)}):Play()
-        TweenService:Create(gainLabel,fade,{TextTransparency=1}):Play()
-        TweenService:Create(gainLabel.KitStroke,fade,{Transparency=1}):Play()
-    end
-    lastSession,lastHits,lastLevel=session.Started,hits,pet.Level
-end
+local trainingGain=TrainingGain.new(hud)
 local function notify(msg,fail)
     if alerts or fail then toast.show(msg) end
 end
@@ -350,7 +310,6 @@ end)
 world.SetTrainingStateCallback(function(inMode)
     stopGroup.Visible = inMode or (snap.Player.Training ~= nil)
 end)
-local petColors={Starter="blue",Common="teal",Uncommon="green",Rare="purple",Epic="gold",Legendary="red"}
 local lastKey=""
 local function modalKey()
     local modal=windows.current()
@@ -373,20 +332,30 @@ local function claimIndex(key)
     end
     task.delay(5,function() if pendingClaim==key then pendingClaim=nil end end)
 end
+local hatchActions={
+    placeInFarm=function(pet)
+        selected=pet.Id
+        if snap.Player.MountedPetId==pet.Id then
+            net.DismountPet()
+            task.delay(.15,function() net.SetPetInPen(pet.Id,true) end)
+        else
+            net.SetPetInPen(pet.Id,true)
+        end
+        windows.close()
+    end,
+    hold=function(pet) selected=pet.Id windows.close() net.HoldPet(pet.Id) end,
+    openPets=function() windows.open("Pets") end,
+    hatchNext=hatch,
+}
 render=function()
     local modal=windows.current()
     if not modal then return end
     lastKey=modalKey()
     if modal=="Settings" or modal=="CharmShop" then return end
     body:ClearAllChildren()
-    local data=snap.Player local nest=data.Nest
-    local pet=petById(selected) or active()
+    local data=snap.Player
     local sum,count=income()
     heading.Text=({Pets="My pets",Eggs="Growing Eggs",Index="Index",Settings="Settings",Hatch="New companion!"})[modal]
-    local function row(name,value,y)
-        txt(body,"Label",name,241,y,158,26,"ice",true)
-        txt(body,"Value",value,400,y,162,26)
-    end
     local gradient=header.Face:FindFirstChildOfClass("UIGradient")
     if gradient then
         gradient.Color=modal=="Index" and ColorSequence.new(D.color("FF8AFF"),D.color("C734FA"))
@@ -399,47 +368,7 @@ render=function()
     elseif modal=="Pets" then
         petsDrawer.render(data,count)
     else
-        local key="chest" local color="green"
-        if pet then key="Pet:"..pet.Species color=petColors[pet.Rarity] or "purple" end
-        local slot=tile(body,"Artwork",20,24,199,206,color,3)
-        icon(slot,key,12,11,175,true,pet and pet.Mutation)
-        if modal=="Hatch" and pet then
-            txt(body,"Species",fullName(pet),231,15,338,42,shades[pet.Mutation] or "FFF074")
-            txt(body,"Odds",odds(pet.Odds),230,62,338,40,"FFF074")
-            if pet.EggOdds and pet.EggType then
-                local eggLabel=(pet.EggType:gsub("(%l)(%u)","%1 %2"))
-                row(eggLabel,odds(pet.EggOdds),103)
-                row(pet.Rarity,odds(pet.SpeciesOdds),129)
-                row(pet.Mutation or "Mutation",pet.MutationOdds and odds(pet.MutationOdds) or "None",155)
-            else
-                row(pet.Rarity,odds(pet.SpeciesOdds),114)
-                row(pet.Mutation or "Mutation",pet.MutationOdds and odds(pet.MutationOdds) or "None",154)
-            end
-            txt(body,"Income","$"..pet.IncomePerSecond.."/s  •  "..(pet.WeightKg or 1).." kg",19,241,201,36,"ice")
-            local waiting=0
-            for _,item in nest.Eggs or {} do if item.Ready then waiting+=1 end end
-            if not pet.InPen then
-                button(body,"PlaceFarm","Place in Farm",239,184,158,44,"green",function()
-                    selected=pet.Id
-                    if data.MountedPetId==pet.Id then
-                        net.DismountPet()
-                        task.delay(.15,function() net.SetPetInPen(pet.Id,true) end)
-                    else
-                        net.SetPetInPen(pet.Id,true)
-                    end
-                    windows.close()
-                end)
-                button(body,"HoldNew","Hold to place",405,184,155,44,"teal",function()
-                    selected=pet.Id windows.close() net.HoldPet(pet.Id)
-                end)
-            end
-            if waiting>0 then
-                button(body,"Visit","My Animals",239,236,140,46,"blue",function() windows.open("Pets") end)
-                button(body,"Next","NEXT EGG! ("..waiting..")",387,236,173,46,"gold",hatch)
-            else
-                button(body,"Visit","My Animals",239,236,321,46,"blue",function() windows.open("Pets") end)
-            end
-        end
+        HatchResult.render(body,petById(selected) or active(),data.Nest.Eggs,hatchActions)
     end
 end
 local function live()
@@ -492,13 +421,13 @@ refresh=function(nextSnap)
     end
     if before.HeldPetId and not nextSnap.Player.HeldPetId then
         for _,v in nextSnap.Player.Pets do
-            if v.Id==before.HeldPetId and v.InPen then notify(fullName(v).." is farming +$"..v.IncomePerSecond.." / sec") end
+            if v.Id==before.HeldPetId and v.InPen then notify(theme.FormatPetName(v).." is farming +$"..v.IncomePerSecond.." / sec") end
         end
     end
     local p=snap.Player
     resources.update(p.Coins,p.Food)
     local pet=active()
-    displayHit(p.Training,pet)
+    trainingGain.update(p.Training,pet)
     local newlyPickedId=hotbar.trackPickups(p.Pets)
     if newlyPickedId then selected=newlyPickedId end
     live()
@@ -583,7 +512,7 @@ net.On("PetHatched",function(pet)
         -- The neck charm's dice come first. The server threw them when it hatched the egg.
         local roll=snap.Player.LastRoll
         if roll and roll.PetId==pet.Id then diceShow(cutscenes,roll) end
-        hatchShow(cutscenes,pet,fullName(pet).."  •  "..(pet.WeightKg or 1).." kg",odds(pet.Odds))
+        hatchShow(cutscenes,pet,theme.FormatPetName(pet).."  •  "..(pet.WeightKg or 1).." kg",theme.FormatOdds(pet.Odds))
         selected=pet.Id
         revealing=false
         windows.open("Hatch")

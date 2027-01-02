@@ -94,6 +94,26 @@ function UITheme.FormatTime(seconds: number): string
 	return string.format("%02d:%02d", mins, secs)
 end
 
+-- "1 in 1,250", with ≈ in front when the number is rounded. A pet without odds is a starter.
+function UITheme.FormatOdds(value: number?): string
+	if not value then
+		return "Starter"
+	end
+	local rounded = math.round(value * 100) / 100
+	local whole = math.floor(rounded)
+	local frac = rounded - whole
+	local digits = tostring(whole):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+	if frac > 0 then
+		return "≈ 1 in " .. digits .. string.format("%.2f", frac):sub(2)
+	end
+	return (if math.abs(value - whole) > 1e-6 then "≈ 1 in " else "1 in ") .. digits
+end
+
+-- "Gold Dragon", or just "Dragon" without a mutation.
+function UITheme.FormatPetName(pet: any): string
+	return (pet.Mutation and pet.Mutation .. " " or "") .. pet.Species
+end
+
 function UITheme.CreateIcon(iconKey: string, size: UDim2, parent: Instance): ImageLabel
 	local cell = UITheme.Icons[iconKey] or UITheme.Icons.Trophy
 	local img = Instance.new("ImageLabel")
