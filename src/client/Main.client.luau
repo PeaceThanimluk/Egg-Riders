@@ -515,21 +515,6 @@ world.SetTrainZoneCallback(function()
     net.TrainManual(pet.Id)
     notify("Auto training!  Press LEAVE to stop")
 end)
-world.SetTrainDummyCallback(function()
-    if snap.Player.CarriedEggId then notify("Place your egg before training",true) return end
-    if not snap.Player.MountedPetId then notify("Mount your pet first! (Press R)",true) return end
-    local pet = petById(snap.Player.MountedPetId)
-    if not pet or pet.HP<=0 then notify("Wait for your pet to recover",true) return end
-    local dummyPos=(snap.Player.Nest and snap.Player.Nest.DummyPosition) or world.GetLocalDummyPosition()
-    if dummyPos and dist(dummyPos)>15 then notify("Move within 15 studs of your Training Dummy",true) return end
-    selected = pet.Id
-    if windows.current() then windows.close() end
-    dummyGuide = false
-    if snap.Player.Training then return end
-    autoMountedForTraining = false
-    net.TrainManual(pet.Id)
-    notify("Auto training! Your pet attacks by itself  •  Press LEAVE to stop")
-end)
 world.SetTrainingStateCallback(function(inMode)
     stopGroup.Visible = inMode or (snap.Player.Training ~= nil)
 end)

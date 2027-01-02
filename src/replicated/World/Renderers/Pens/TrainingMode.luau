@@ -41,7 +41,6 @@ local trainingDummyGroup: Folder
 local latestSnapshot: any = nil
 local lastSession: number? = nil
 local trainingDummies: { [string]: DummyEntry } = {}
-local trainDummyCallback: (() -> ())? = nil
 local trainingStateChangedCallback: ((boolean) -> ())? = nil
 local localTrainingActive = false
 local localTrainingPenId: string? = nil
@@ -215,10 +214,6 @@ local function restoreCamera()
 	end
 end
 
-function Training.SetTrainDummyCallback(cb: () -> ())
-	trainDummyCallback = cb
-end
-
 local trainZoneCallback: (() -> boolean?)? = nil
 function Training.SetTrainZoneCallback(cb: () -> boolean?)
 	trainZoneCallback = cb
@@ -332,18 +327,6 @@ function Training.TryClickOwnDummy(screenPos: Vector2): boolean
 end
 
 -- Both camera modes follow server-approved positions. Manual click-to-strike only (v0.6.0).
-function Training.EnterTrainingMode()
-	if not localTrainingActive and trainDummyCallback then trainDummyCallback() end
-end
-
-function Training.ExitTrainingMode()
-	pendingFirstStrike = false
-	local p = latestSnapshot and latestSnapshot.Player
-	if p and p.Training and p.MountedPetId then
-		NetworkAdapter.TrainManual(p.MountedPetId)
-	end
-end
-
 function Training.StrikeTrainingDummy(): boolean
 	local p = latestSnapshot and latestSnapshot.Player
 	local session = p and p.Training

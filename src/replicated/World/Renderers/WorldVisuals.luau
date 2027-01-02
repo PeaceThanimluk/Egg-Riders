@@ -57,18 +57,12 @@ NestEggs.setup(layers)
 DummySign.setup(container, NetworkAdapter.UpgradeDummy)
 
 -- Calls that other scripts make through this module.
-WorldVisuals.SetTrainDummyCallback = Training.SetTrainDummyCallback
 WorldVisuals.SetTrainZoneCallback = Training.SetTrainZoneCallback
 WorldVisuals.SetTrainingStateCallback = Training.SetTrainingStateCallback
 WorldVisuals.IsInTrainingMode = Training.IsInTrainingMode
 WorldVisuals.GetLocalDummyPosition = Training.GetLocalDummyPosition
-WorldVisuals.HitTrainingDummy = Training.HitTrainingDummy
 WorldVisuals.IsPointingAtOwnDummy = Training.IsPointingAtOwnDummy
-WorldVisuals.TryClickOwnDummy = Training.TryClickOwnDummy
 WorldVisuals.CancelPendingFirstStrike = Training.CancelPendingFirstStrike
-WorldVisuals.EnterTrainingMode = Training.EnterTrainingMode
-WorldVisuals.ExitTrainingMode = Training.ExitTrainingMode
-WorldVisuals.StrikeTrainingDummy = Training.StrikeTrainingDummy
 WorldVisuals.Swing = Mounts.Swing
 
 function WorldVisuals.SetNotifyCallback(cb: (string, boolean?) -> ())
