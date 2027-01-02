@@ -67,7 +67,6 @@ local BackpackPanel = {}
 BackpackPanel.Width = PANEL_W
 BackpackPanel.Height = PANEL_H
 BackpackPanel.TabsWidth = TAB_W + TAB_GAP -- sticks out on the left
-BackpackPanel.ShiftRight = (CARD_W + CARD_GAP) / 2 -- half a column: there is more free room on the right
 
 local function resolvePetTextColor(pet: any): Color3
 	if pet.Mutation and MUTATION_COLORS[pet.Mutation] then
