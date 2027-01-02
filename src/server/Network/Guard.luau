@@ -4,7 +4,8 @@ Guard.__index = Guard
 local signatures = {
     AdminCommand = "ssn", MountPet = "s", SellPet = "s", ClaimIndex = "s", DismountPet = "", AttackBoss = "nn", PickUpEgg = "s",
     AttackCarrier = "ns", PlaceEgg = "s", FeedPet = "s", TrainPet = "s",
-    TrainManual = "s", StrikeDummy = "", HatchEgg = "s", SetPetInPen = "sb", HoldPet = "s", PlaceHeld = "nn", EquipCharm = "n", StowPet = "", UpgradeHouse = "n", UpgradeDummy = "n",
+    TrainManual = "s", StrikeDummy = "", HatchEgg = "s", GrowAllEggs = "", SetPetInPen = "sb", HoldPet = "s", PlaceHeld = "nn", StowPet = "", UpgradeHouse = "n", UpgradeDummy = "n", ChooseStarterPet = "s",
+    BuyNeckCharm = "s", EquipNeckCharm = "s",
 }
 local function token(value)
     return type(value) == "string" and #value > 0 and #value <= 48

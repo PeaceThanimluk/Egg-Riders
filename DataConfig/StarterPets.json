@@ -1,0 +1,23 @@
+[
+  {
+    "Id": "starter_1",
+    "Name": "Starter Animal 1",
+    "HP": 100,
+    "ATK": 10,
+    "Money": 0
+  },
+  {
+    "Id": "starter_2",
+    "Name": "Starter Animal 2",
+    "HP": 100,
+    "ATK": 10,
+    "Money": 0
+  },
+  {
+    "Id": "starter_3",
+    "Name": "Starter Animal 3",
+    "HP": 100,
+    "ATK": 10,
+    "Money": 0
+  }
+]
