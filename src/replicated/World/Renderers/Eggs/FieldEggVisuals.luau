@@ -8,7 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local renderersDir = script.Parent.Parent
 local modulesRoot = renderersDir.Parent.Parent
-local ModelFactory = require(modulesRoot:WaitForChild("Models"):WaitForChild("ModelFactory"))
+local EggModel = require(modulesRoot:WaitForChild("Models"):WaitForChild("Eggs"):WaitForChild("EggModel"))
 local NetworkAdapter = require(modulesRoot:WaitForChild("Net"):WaitForChild("NetworkAdapter"))
 local EggWeight = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Math"):WaitForChild("EggWeight"))
 local EggSites = require(script.Parent:WaitForChild("EggSites"))
@@ -56,7 +56,7 @@ local function raycastSolidOverhead(origin: Vector3, maxDist: number): RaycastRe
 end
 
 local function buildFieldEggVisual(id: string, stage: number, eggType: string?): FieldEggVisual
-	local model, core = ModelFactory.BuildVoxelEgg("FieldEgg_" .. id, 1.0, stage, eggType)
+	local model, core = EggModel.Build("FieldEgg_" .. id, 1.0, stage, eggType)
 	local shellCF, shellSize = model:GetBoundingBox()
 	local pivotY = model:GetPivot().Position.Y
 	local bottomOffset = pivotY - (shellCF.Position.Y - shellSize.Y * 0.5)

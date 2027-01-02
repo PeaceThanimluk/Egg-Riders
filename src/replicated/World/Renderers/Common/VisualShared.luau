@@ -4,7 +4,7 @@
 local Players = game:GetService("Players")
 
 local modulesRoot = script.Parent.Parent.Parent.Parent
-local ModelFactory = require(modulesRoot:WaitForChild("Models"):WaitForChild("ModelFactory"))
+local EggModel = require(modulesRoot:WaitForChild("Models"):WaitForChild("Eggs"):WaitForChild("EggModel"))
 
 local VisualShared = {}
 
@@ -27,7 +27,7 @@ function VisualShared.setModelVisible(model: Model, visible: boolean)
 end
 
 function VisualShared.eggDisplayInfo(stage: number, eggType: string?): (string, Color3)
-	local meta = eggType and ModelFactory.EGG_META[eggType]
+	local meta = eggType and EggModel.EGG_META[eggType]
 	if meta then
 		return meta.label, meta.color
 	end

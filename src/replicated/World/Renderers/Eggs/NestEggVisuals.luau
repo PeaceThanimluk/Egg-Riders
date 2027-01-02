@@ -9,7 +9,7 @@ local modulesRoot = renderersDir.Parent.Parent
 local sharedMathDir = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Math")
 
 local UITheme = require(modulesRoot:WaitForChild("UI"):WaitForChild("Kit"):WaitForChild("UITheme"))
-local ModelFactory = require(modulesRoot:WaitForChild("Models"):WaitForChild("ModelFactory"))
+local EggModel = require(modulesRoot:WaitForChild("Models"):WaitForChild("Eggs"):WaitForChild("EggModel"))
 local NetworkAdapter = require(modulesRoot:WaitForChild("Net"):WaitForChild("NetworkAdapter"))
 local EggWeight = require(sharedMathDir:WaitForChild("EggWeight"))
 local VisualShared = require(renderersDir:WaitForChild("Common"):WaitForChild("VisualShared"))
@@ -50,7 +50,7 @@ function NestEggs.nextSpot(nest: any): Vector3
 end
 
 local function buildNestEgg(key: string, item: any, eggType: string?, weight: number, ownerId: number, pos: Vector3): NestEgg
-	local m, core = ModelFactory.BuildVoxelEgg("NestEgg_" .. key, 1.0, item.Stage, eggType)
+	local m, core = EggModel.Build("NestEgg_" .. key, 1.0, item.Stage, eggType)
 	local eggCF, bounds = m:GetBoundingBox()
 	local pivotY = m:GetPivot().Position.Y
 	local bottomOffset = pivotY - (eggCF.Position.Y - bounds.Y * 0.5)

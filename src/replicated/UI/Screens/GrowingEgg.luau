@@ -5,7 +5,7 @@
 local TweenService = game:GetService("TweenService")
 local D = require(script.Parent.Parent:WaitForChild("Kit"):WaitForChild("Draw"))
 local StudKit = require(script.Parent.Parent:WaitForChild("Kit"):WaitForChild("StudKit"))
-local Models = require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("ModelFactory"))
+local EggModel = require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("Eggs"):WaitForChild("EggModel"))
 
 local U, A = UDim2.fromOffset, Vector2.new
 local DEFAULT_HATCH_SECONDS = 15
@@ -356,7 +356,7 @@ function GrowingEgg.new(root: Instance, callbacks: { close: () -> (), hatch: (an
 		local middleW = cardW - middleX - actionW - 18
 
 		for idx, e in eggs do
-			local meta = e.EggType and Models.EGG_META[e.EggType]
+			local meta = e.EggType and EggModel.EGG_META[e.EggType]
 			local eggName = meta and meta.label or (STAGE_NAMES[e.Stage] or "Egg")
 			local eggColor = (meta and meta.color) or STAGE_COLORS[e.Stage] or Color3.fromRGB(255, 198, 72)
 
