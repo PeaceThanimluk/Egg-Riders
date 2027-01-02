@@ -1,12 +1,15 @@
--- The neck charms as little 3D pendants, one builder per Shared.CharmCatalog id.
--- Used by the shop cards, the booth shelves, the riders' necks and the dice show.
+-- The neck charms as little brick-built pendants, one builder per Shared.CharmCatalog id.
+-- Used by the shop cards, the Charm Shop, the riders' necks and the dice show.
 -- Every pendant hangs from the origin: the gold bail is at (0,0,0), the charm reaches down to about
--- y = -2.2, is about 2 studs wide and faces -Z, the same way a character does.
+-- y = -2.4, is about 2 studs wide and faces -Z, the same way a character does.
+-- Blocks only, like the shop: bricks carry pegs, small and thin pieces are plain. The pegs are real parts, because
+-- surface studs stay one stud wide and would not shrink with a charm that is scaled down to fit a neck.
 local Models = {}
 local V, cf, rot = Vector3.new, CFrame.new, CFrame.Angles
 local NEON = Enum.Material.Neon
-local BLOCK, BALL, CYLINDER = Enum.PartType.Block, Enum.PartType.Ball, Enum.PartType.Cylinder
-local GOLD = "FFC52E"
+local PITCH, PEG, BUMP = .5, .3, .07 -- distance between pegs, their width, and how far they stick out
+local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+local GOLD, AMBER = "FFC52E", "E8981C"
 
 -- Card gradient (top, bottom) and accent per rarity.
 Models.Rarity = {
@@ -20,263 +23,246 @@ Models.Rarity = {
 
 local function part(m, shape, size, at, color, material)
     local p = Instance.new("Part")
-    p.Shape, p.Size, p.CFrame, p.Color = shape, size, at, Color3.fromHex(color)
+    p.Shape, p.Size, p.CFrame, p.Color = shape, size, at, color
     p.Material = material or Enum.Material.SmoothPlastic
     p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
     p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
     p.Parent = m
     return p
 end
--- Polished surface, for metal and gems.
-local function shine(p, amount)
-    p.Reflectance = amount or .06
+-- Plain piece, turned by `deg` in the plane of the pendant. d is its thickness; everything is centred front to back,
+-- so a thicker piece shows on both sides.
+local function tile(m, x, y, w, h, d, color, deg, material)
+    return part(m, Enum.PartType.Block, V(w, h, d), cf(x, y, 0) * rot(0, 0, math.rad(deg or 0)), Color3.fromHex(color), material)
+end
+-- Pegs are a shade off their brick, or they would vanish when seen from the front.
+local function raised(color)
+    local c = Color3.fromHex(color)
+    if c.R + c.G + c.B > 2.3 then return c:Lerp(BLACK, .1) end
+    return c:Lerp(WHITE, .2)
+end
+-- One peg goes right through the piece and comes out on both sides.
+local function peg(m, at, d, color, material)
+    return part(m, Enum.PartType.Cylinder, V(d + BUMP * 2, PEG, PEG), at * rot(0, math.pi / 2, 0), color, material)
+end
+-- Piece with a peg on every half stud.
+local function brick(m, x, y, w, h, d, color, deg, material)
+    local p = tile(m, x, y, w, h, d, color, deg, material)
+    local tone = raised(color)
+    local cols, rows = math.floor(w / PITCH + .01), math.floor(h / PITCH + .01)
+    for i = 1, cols do
+        for j = 1, rows do
+            peg(m, p.CFrame * cf((i - (cols + 1) / 2) * PITCH, (j - (rows + 1) / 2) * PITCH, 0), d, tone, material)
+        end
+    end
     return p
-end
--- Block turned by `deg` in the plane of the pendant. d is its thickness front to back.
-local function box(m, x, y, z, w, h, d, color, deg, material)
-    return part(m, BLOCK, V(w, h, d), cf(x, y, z) * rot(0, 0, math.rad(deg or 0)), color, material)
-end
--- Stretched ball, the soft shape most of the charms are made of. Same arguments as box.
-local function oval(m, x, y, z, w, h, d, color, deg)
-    local p = box(m, x, y, z, w, h, d, color, deg)
-    local mesh = Instance.new("SpecialMesh")
-    mesh.MeshType = Enum.MeshType.Sphere
-    mesh.Parent = p
-    return p
-end
--- Round plate facing the viewer.
-local function disc(m, x, y, z, dia, d, color, material)
-    return part(m, CYLINDER, V(d, dia, dia), cf(x, y, z) * rot(0, math.pi / 2, 0), color, material)
-end
--- Round stick. deg 0 stands up.
-local function stick(m, x, y, z, long, dia, color, deg)
-    return part(m, CYLINDER, V(long, dia, dia), cf(x, y, z) * rot(0, 0, math.rad((deg or 0) + 90)), color)
-end
-local function ball(m, x, y, z, dia, color, material)
-    return part(m, BALL, V(dia, dia, dia), cf(x, y, z), color, material)
-end
--- Eight-pointed star out of two squares.
-local function star(m, x, y, size, d, color, turn, material)
-    for i = 0, 1 do box(m, x, y, 0, size, size, d, color, (turn or 0) + i * 45, material) end
-end
--- Soft highlight on the front and back of a rounded shape.
-local function glint(m, x, y, z, w, h, deg)
-    for _, s in { -1, 1 } do oval(m, x * -s, y, z * s, w, h, .1, "FFFFFF", deg * -s) end
 end
 
 local BUILD = {}
 function BUILD.LuckyAcorn(m)
-    stick(m, 0, -.42, 0, .4, .22, "5E3A20", -10)
-    oval(m, 0, -1.5, 0, 1.4, 1.62, 1.4, "E9A64C")
-    ball(m, 0, -2.26, 0, .26, "B87430")
-    oval(m, 0, -.92, 0, 1.62, .96, 1.62, "7C4B29")
-    oval(m, 0, -1.12, 0, 1.76, .4, 1.76, "996138")
-    oval(m, .46, -.42, 0, .74, .38, .2, "57C84D", 28)
-    glint(m, .28, -1.56, .62, .24, .5, 14)
+    tile(m, 0, -.52, .26, .4, .26, "5E3A20", -8)
+    tile(m, .46, -.5, .66, .3, .3, "4FB545", 24)
+    tile(m, 0, -.8, 1.3, .3, 1.1, "6B4023")
+    brick(m, 0, -1.15, 1.9, .5, 1.5, "8A5630")
+    brick(m, 0, -1.65, 1.5, .5, 1.2, "E2A04F")
+    tile(m, 0, -2.04, 1, .3, .85, "D08C3C")
+    tile(m, 0, -2.27, .4, .2, .4, "A8672B")
 end
 function BUILD.PawTag(m)
-    shine(disc(m, 0, -1.3, 0, 1.98, .3, GOLD))
-    disc(m, 0, -1.3, 0, 1.7, .38, "F4F8FF")
-    oval(m, 0, -1.56, 0, .84, .68, .62, "3F78F0")
-    for _, toe in { { -.52, -1.18, 22 }, { -.2, -.88, 8 }, { .2, -.88, -8 }, { .52, -1.18, -22 } } do
-        oval(m, toe[1], toe[2], 0, .32, .44, .6, "3F78F0", toe[3])
+    tile(m, 0, -1.35, 2, 1.5, .3, GOLD)
+    tile(m, 0, -1.35, 1.5, 2, .3, GOLD)
+    tile(m, 0, -1.35, 1.74, 1.24, .38, "F4F1E6")
+    tile(m, 0, -1.35, 1.24, 1.74, .38, "F4F1E6")
+    tile(m, 0, -1.44, .56, .2, .54, "3A6FE0")
+    brick(m, 0, -1.78, 1, .5, .54, "3A6FE0")
+    for _, s in { -1, 1 } do
+        tile(m, s * .21, -.88, .28, .42, .54, "3A6FE0")
+        tile(m, s * .62, -1.2, .28, .38, .54, "3A6FE0")
     end
 end
 function BUILD.CatBell(m)
-    shine(ball(m, 0, -1.4, 0, 1.5, GOLD))
-    shine(oval(m, 0, -1.42, 0, 1.66, .26, 1.66, "F0A41C"))
-    for _, z in { -.6, .6 } do
-        ball(m, 0, -1.72, z, .3, "4A2A10")
-        oval(m, 0, -1.92, z * .86, .14, .46, .3, "4A2A10")
-    end
-    glint(m, .3, -1.02, .6, .2, .34, 24)
-    for _, s in { -1, 1 } do
-        oval(m, s * .46, -.56, 0, .86, .62, .5, "FF4B5F", s * 14)
-        oval(m, s * .42, -.56, 0, .42, .24, .56, "D32A40", s * 14)
-    end
-    ball(m, 0, -.56, 0, .42, "FF7383")
+    tile(m, 0, -.9, 1, .24, .9, GOLD)
+    brick(m, 0, -1.27, 1.56, .5, 1.3, GOLD)
+    tile(m, 0, -1.6, 1.8, .18, 1.5, AMBER)
+    tile(m, 0, -1.87, 1.56, .36, 1.3, GOLD)
+    tile(m, 0, -2.15, 1, .2, .9, GOLD)
+    tile(m, 0, -1.88, .9, .14, 1.34, "4A2A10") -- the slit it rings through
+    tile(m, 0, -1.88, .28, .28, 1.38, "4A2A10")
+    for _, s in { -1, 1 } do brick(m, s * .5, -.56, .62, .52, .5, "E8485A", s * 14) end
+    tile(m, 0, -.56, .32, .32, .62, "B92E42")
 end
 function BUILD.CloverLeaf(m)
-    oval(m, .2, -2.02, 0, .17, .84, .2, "1F9A3D", 20)
-    for i = 0, 3 do
-        local deg = 45 + i * 90
-        -- Each leaf is a heart: two lobes leaning apart.
-        for _, s in { -1, 1 } do
-            local a = math.rad(deg + s * 17)
-            oval(m, math.cos(a) * .55, -1.24 + math.sin(a) * .55, 0, .58, .96, .4, s == 1 and "3CCF5B" or "4BE06A", deg + s * 17 - 90)
+    tile(m, .14, -2.1, .18, .6, .2, "1F7A36", 16)
+    for _, sx in { -1, 1 } do
+        for _, sy in { -1, 1 } do -- each leaf has its corners cut, so four of them read as a clover
+            local x, y = sx * .5, -1.24 + sy * .5
+            tile(m, x, y, .9, .6, .4, "3DBE57")
+            tile(m, x, y, .6, .9, .4, "3DBE57")
+            peg(m, cf(x + sx * .1, y + sy * .1, 0), .4, raised("3DBE57"))
         end
-        local a = math.rad(deg)
-        oval(m, math.cos(a) * .5, -1.24 + math.sin(a) * .5, 0, .08, .66, .48, "C6FFB4", deg - 90)
     end
-    shine(ball(m, 0, -1.24, 0, .46, GOLD))
+    for _, deg in { 0, 90 } do tile(m, 0, -1.24, 1, .18, .48, "23853B", deg) end
+    tile(m, 0, -1.24, .34, .34, .56, GOLD)
 end
 function BUILD.LuckyBone(m)
     local tilt = math.rad(38)
-    local function at(x, y) return x * math.cos(tilt) - y * math.sin(tilt), -1.32 + x * math.sin(tilt) + y * math.cos(tilt) end
-    stick(m, 0, -1.32, 0, 1.5, .5, "FFF3D2", 38)
-    for _, s in { -1, 1 } do
-        for _, side in { -1, 1 } do
-            local x, y = at(side * .27, s * .76)
-            ball(m, x, y, 0, .66, "FFF9E6")
-        end
+    local function put(make, x, y, w, h, d, color)
+        make(m, x * math.cos(tilt) - y * math.sin(tilt), -1.27 + x * math.sin(tilt) + y * math.cos(tilt), w, h, d, color, 38)
     end
-    stick(m, 0, -1.32, 0, .34, .62, "F0495C", 38)
-    shine(ball(m, 0, -1.32, -.3, .28, GOLD))
-    shine(ball(m, 0, -1.32, .3, .28, GOLD))
+    put(tile, 0, 0, .5, 1.3, .44, "F3E3BF")
+    for _, s in { -1, 1 } do
+        for _, side in { -1, 1 } do put(brick, side * .29, s * .78, .56, .56, .56, "FFF6DF") end
+    end
+    put(tile, 0, 0, .62, .4, .56, "D9404F")
+    put(tile, 0, 0, .24, .24, .66, GOLD)
 end
 function BUILD.SpeckledEgg(m)
-    oval(m, 0, -1.4, 0, 1.56, 1.96, 1.56, "FFF4DA")
-    oval(m, 0, -1.86, 0, 1.36, 1, 1.36, "FFE6BC")
-    for i, dot in { { -.34, -.94, .36 }, { .36, -1.32, .46 }, { -.3, -1.7, .4 }, { .16, -.7, .24 }, { .28, -1.98, .3 } } do
-        local x, y = dot[1], dot[2]
-        local z = .78 * math.sqrt(math.max(0, 1 - (x / .78) ^ 2 - ((y + 1.4) / .98) ^ 2))
-        for _, s in { -1, 1 } do oval(m, x * -s, y, z * s * .95, dot[3], dot[3] * 1.1, .2, ({ "58B8FF", "FF7FB2", "7CDD55", "FFC52E", "B58CFF" })[i]) end
+    for i, row in { { -.68, .7, .24 }, { -.95, 1.1, .3 }, { -1.27, 1.4, .34 }, { -1.69, 1.6, .5 }, { -2.06, 1.3, .24 }, { -2.24, .8, .12 } } do
+        tile(m, 0, row[1], row[2], row[3], row[2] * .9, i > 4 and "F0DDB4" or "FFF3D6")
     end
-    shine(oval(m, 0, -.46, 0, .74, .3, .74, GOLD))
+    tile(m, 0, -.5, .44, .2, .44, GOLD)
+    for _, dot in { { -.28, -.98, .99, "4FA9F0" }, { .42, -1.3, 1.26, "F0709F" }, { -.48, -1.66, 1.44, "6CC94C" }, { .14, -1.72, 1.44, "F2B61F" } } do
+        peg(m, cf(dot[1], dot[2], 0), dot[3], Color3.fromHex(dot[4])) -- the speckles are the pegs
+    end
 end
 function BUILD.Horseshoe(m)
-    for i = 0, 12 do -- round plates close enough together to read as one bent bar
-        local a = math.rad(-138 + i * 23)
-        shine(disc(m, math.sin(a) * .7, -1.3 + math.cos(a) * .76, 0, .5, .38, "CAD6EC"))
+    local nails = Color3.fromHex("56688F")
+    tile(m, 0, -.66, 1.1, .46, .4, "B9C4D8")
+    for _, x in { -.3, .3 } do peg(m, cf(x, -.68, 0), .4, nails) end
+    for _, s in { -1, 1 } do
+        tile(m, s * .68, -.98, .5, .64, .4, "B9C4D8")
+        tile(m, s * .8, -1.5, .46, .62, .4, "B9C4D8")
+        peg(m, cf(s * .7, -1.02, 0), .4, nails)
+        peg(m, cf(s * .8, -1.48, 0), .4, nails)
+        tile(m, s * .62, -1.98, .56, .4, .5, GOLD)
     end
-    for i = 0, 4 do
-        local a = math.rad(-92 + i * 46)
-        disc(m, math.sin(a) * .7, -1.3 + math.cos(a) * .76, 0, .19, .46, "56688F")
-    end
-    for _, s in { -1, 1 } do shine(oval(m, s * .47, -1.94, 0, .66, .36, .54, GOLD, s * -20)) end
 end
 function BUILD.HoneyComb(m)
     local function cell(x, y, honey)
-        for i = 0, 2 do box(m, x, y, 0, 1.02, .59, .3, "D07D12", i * 60) end
-        oval(m, x, y, 0, .84, .84, .56, honey)
+        for i = 0, 2 do tile(m, x, y, 1, .577, .4, "C9781A", i * 60) end -- three blocks make a hexagon
+        brick(m, x, y, .56, .56, .54, honey)
     end
-    cell(0, -.94, "FFB52B")
-    cell(-.5, -1.8, "FFD45C")
-    cell(.5, -1.8, "FFB52B")
-    oval(m, .52, -2.3, 0, .26, .56, .26, "FFC43A")
-    -- A small bee having a look.
-    for _, z in { -.42, .42 } do
-        oval(m, -.32, -1.3, z, .5, .36, .32, "FFE14A", 16)
-        oval(m, -.32, -1.3, z, .13, .39, .35, "33220F", 16)
-        oval(m, -.24, -1.06, z, .2, .36, .1, "F2FBFF", -24)
-    end
+    cell(0, -.9, "FFB52B")
+    cell(-.52, -1.77, "FFCF50")
+    cell(.52, -1.77, "FFB52B")
+    tile(m, .52, -2.24, .2, .36, .2, "FFB52B")
+    -- A bee having a look.
+    tile(m, -.6, -1.04, .5, .34, .66, "FFDC3C", 14)
+    tile(m, -.6, -1.04, .12, .36, .68, "33220F", 14)
+    tile(m, -.54, -.8, .24, .2, .5, "EAF6FF", 14)
 end
 function BUILD.SeaShell(m)
-    for i = -2, 2 do
-        local a = math.rad(i * 26)
-        oval(m, math.sin(a) * .82, -1.94 + math.cos(a) * .82, 0, .56, 1.6, .62 - math.abs(i) * .07, i % 2 == 0 and "FF8FBE" or "FFC4DC", -i * 26)
+    for i = -2, 2 do -- ribs fanned out from the hinge, the middle one thickest
+        local a = math.rad(i * 24)
+        local x, y = math.sin(a), math.cos(a)
+        local deep, color = .54 - math.abs(i) * .07, i % 2 == 0 and "F27FB0" or "FFC4DC"
+        tile(m, x * .8, -1.92 + y * .8, .42, 1.4, deep, color, -i * 24)
+        peg(m, cf(x * 1.24, -1.92 + y * 1.24, 0), deep, raised(color))
     end
-    oval(m, 0, -1.98, 0, 1, .42, .6, "E9689F")
-    for _, z in { -.32, .32 } do shine(ball(m, 0, -1.62, z, .46, "FFFFFF"), .1) end
+    tile(m, 0, -1.98, .96, .34, .62, "D95C92")
+    tile(m, 0, -1.64, .36, .36, .74, "FFFFFF")
 end
 function BUILD.FrostFlake(m)
+    for i = 0, 2 do tile(m, 0, -1.32, .24, 2, .26, "BFEFFF", i * 60) end
     for i = 0, 5 do
         local a = math.rad(i * 60)
-        local x, y = math.sin(a), math.cos(a)
-        oval(m, x * .52, -1.3 + y * .52, 0, .24, 1.12, .3, "C8F4FF", -i * 60)
-        for _, s in { -1, 1 } do
-            oval(m, x * .62 + y * s * .17, -1.3 + y * .62 - x * s * .17, 0, .16, .52, .22, "7FDCFF", -i * 60 - s * 50)
-        end
+        local x, y = math.sin(a) * .68, -1.32 + math.cos(a) * .68
+        tile(m, x, y, .56, .18, .34, "6FCBF2", -i * 60)
+        peg(m, cf(x, y, 0), .34, WHITE)
     end
-    box(m, 0, -1.3, 0, .46, .46, .42, "FFFFFF", 45, NEON)
+    tile(m, 0, -1.32, .5, .5, .44, "FFFFFF", 45, NEON)
 end
 function BUILD.StormBolt(m)
-    shine(disc(m, 0, -1.34, 0, 1.96, .26, "8FA9FF"))
-    disc(m, 0, -1.34, 0, 1.7, .34, "24347F")
-    for _, z in { -.2, .2 } do -- the lower half starts to the side of the upper one, which makes the zigzag
-        box(m, -.06, -1.06, z, .32, .72, .16, "FFE438", -24, NEON)
-        box(m, 0, -1.38, z, .76, .22, .18, "FFE438", -8, NEON)
-        box(m, .08, -1.72, z, .26, .76, .16, "FFE438", -24, NEON)
-    end
-    for _, puff in { { -.42, -.66, .6 }, { .42, -.68, .56 }, { 0, -.54, .72 } } do oval(m, puff[1], puff[2], 0, puff[3] * 1.15, puff[3] * .86, .66, "EAF1FF") end
+    brick(m, .12, -.5, 1.1, .5, .8, "DCE6FA")
+    brick(m, 0, -.86, 2, .5, .9, "F4F7FF")
+    -- The lower half starts to the side of the upper one, which makes the zigzag.
+    tile(m, -.12, -1.26, .46, .7, .4, "FFD92E", -24, NEON)
+    tile(m, .04, -1.56, 1, .26, .44, "FFD92E", -8, NEON)
+    tile(m, .2, -1.94, .34, .84, .4, "FFD92E", -24, NEON)
 end
 function BUILD.MoonCrescent(m)
-    for i = -6, 6 do -- plates that swell toward the middle
-        local a = math.rad(180 + i * 21)
-        shine(disc(m, math.cos(a) * .62, -1.34 + math.sin(a) * .74, 0, .2 + .5 * math.cos(math.rad(i * 13.5)), .24 + .2 * math.cos(math.rad(i * 14)), "FFE08A"), .08)
+    tile(m, -.62, -1.34, .6, .8, .5, "FFDD82")
+    for _, y in { -.25, .25 } do peg(m, cf(-.64, -1.34 + y, 0), .5, raised("FFDD82")) end
+    for _, s in { -1, 1 } do
+        brick(m, -.42, -1.34 + s * .58, .64, .5, .5, "FFDD82")
+        tile(m, -.02, -1.34 + s * .8, .76, .36, .42, "FFDD82")
+        tile(m, .44, -1.34 + s * .84, .36, .2, .34, "F2C65A")
     end
-    star(m, .3, -1.3, .42, .3, "FFFFFF", 0, NEON)
-    star(m, .64, -.82, .2, .26, "FFF3C4", 0, NEON)
-    star(m, .58, -1.84, .18, .26, "FFF3C4", 0, NEON)
+    for _, star in { { .22, -1.24, .6 }, { .72, -1.62, .32 } } do
+        for _, deg in { 0, 90 } do tile(m, star[1], star[2], star[3], star[3] * .32, .3, "FFFFFF", deg, NEON) end
+    end
 end
 function BUILD.MysticEye(m)
-    shine(oval(m, 0, -1.34, 0, 2.2, 1.6, .5, GOLD))
-    oval(m, 0, -1.34, 0, 1.92, 1.28, .62, "5A1FC4")
-    oval(m, 0, -1.34, 0, 1.56, .98, .74, "FFFFFF")
-    disc(m, 0, -1.34, 0, .74, .78, "2FC4FF", NEON)
-    disc(m, 0, -1.34, 0, .4, .84, "120D22")
-    for _, z in { -.43, .43 } do ball(m, z < 0 and .13 or -.13, -1.2, z, .16, "FFFFFF") end
-    for i = -1, 1 do ball(m, i * .56, -.6 + math.abs(i) * -.12, 0, .3, "FF6BF0", NEON) end
-    oval(m, 0, -2.24, 0, .24, .44, .24, "FF6BF0")
+    tile(m, 0, -1.34, 2.2, .6, .34, GOLD)
+    tile(m, 0, -1.34, 1.5, 1.3, .34, GOLD)
+    tile(m, 0, -1.34, 1.9, .36, .44, "FFFFFF")
+    tile(m, 0, -1.34, 1.24, .96, .44, "FFFFFF")
+    tile(m, 0, -1.34, .7, .8, .56, "2FB4F0", 0, NEON)
+    tile(m, 0, -1.34, .34, .46, .64, "17122A")
+    tile(m, .16, -1.16, .18, .18, .7, "FFFFFF")
+    for i = -1, 1 do tile(m, i * .5, -.58, .24, .3, .28, "8A45E0") end
+    tile(m, 0, -2.14, .24, .34, .24, "8A45E0")
 end
 function BUILD.NovaStar(m)
-    for i = 0, 4 do
-        oval(m, math.sin(math.rad(i * 72 + 36)) * .46, -1.32 + math.cos(math.rad(i * 72 + 36)) * .46, 0, .4, 1.02, .3, "6E2CF0", -(i * 72 + 36))
+    for i = 0, 1 do
+        tile(m, 0, -1.34, 1.7, .36, .3, "6E2CF0", 45 + i * 90)
+        tile(m, 0, -1.34, 2.1, .28, .38, "F055D8", i * 90)
+        tile(m, 0, -1.34, 1.5, .56, .46, "F055D8", i * 90)
+        for _, s in { -1, 1 } do peg(m, cf(s * .56 * (1 - i), -1.34 + s * .56 * i, 0), .46, raised("F055D8")) end
     end
-    for i = 0, 4 do
-        oval(m, math.sin(math.rad(i * 72)) * .48, -1.32 + math.cos(math.rad(i * 72)) * .48, 0, .6, 1.14, .44, "FF5FE6", -i * 72)
-        oval(m, math.sin(math.rad(i * 72)) * .44, -1.32 + math.cos(math.rad(i * 72)) * .44, 0, .24, .74, .54, "FFC0F6", -i * 72)
-    end
-    ball(m, 0, -1.32, 0, .58, "FFFFFF", NEON)
+    tile(m, 0, -1.34, .6, .6, .54, "FFC0F4", 45)
+    tile(m, 0, -1.34, .44, .44, .64, "FFFFFF", 0, NEON)
 end
 function BUILD.GolemHeart(m)
     for _, s in { -1, 1 } do
-        oval(m, s * .33, -1.3, 0, 1.04, 1.8, .72, s == 1 and "8E99AB" or "99A4B6", s * -36)
-        oval(m, s * .5, -.6, 0, .82, .36, .72, "58C24A", s * -20)
-        oval(m, s * .84, -.86, 0, .34, .56, .64, "45A83A", s * 6)
+        brick(m, s * .52, -.8, .9, .5, .6, s > 0 and "8792A4" or "98A3B5")
+        tile(m, s * .6, -.54, .8, .2, .7, "4FB04A") -- moss
+        brick(m, s * .5, -1.3, 1, .5, .6, s > 0 and "98A3B5" or "8792A4")
     end
-    for _, z in { -.34, .34 } do
-        box(m, 0, -1.26, z, .46, .46, .14, "4EFF94", 45, NEON)
-        box(m, -.42, -1.06, z, .1, .38, .08, "4EFF94", 52, NEON)
-        box(m, .42, -1.38, z, .1, .38, .08, "4EFF94", 40, NEON)
-        box(m, .04, -1.74, z * .86, .1, .34, .08, "4EFF94", -12, NEON)
-    end
+    tile(m, 0, -1.71, 1.4, .32, .6, "8792A4")
+    tile(m, 0, -2.01, .8, .28, .6, "98A3B5")
+    tile(m, 0, -2.24, .34, .18, .6, "8792A4")
+    tile(m, .12, -1.14, .2, .4, .7, "4EFF94", 0, NEON) -- a crack with light behind it
+    tile(m, -.04, -1.4, .44, .2, .7, "4EFF94", 0, NEON)
+    tile(m, -.16, -1.66, .2, .4, .7, "4EFF94", 0, NEON)
 end
 function BUILD.SunCrest(m) -- the same sun as on the plaza floor
-    for i = 0, 9 do
-        local a = math.rad(i * 36)
-        shine(oval(m, math.sin(a) * .84, -1.34 + math.cos(a) * .84, 0, .36, .62, .3, i % 2 == 0 and GOLD or "FF9F2E", -i * 36))
-    end
-    disc(m, 0, -1.34, 0, 1.56, .36, "FFF0C7")
-    disc(m, 0, -1.34, 0, 1.36, .42, "22D6C4")
-    star(m, 0, -1.34, .84, .48, "FFF8E2")
-    disc(m, 0, -1.34, 0, .66, .58, "FFC61F", NEON)
+    for i = 0, 3 do tile(m, 0, -1.34, .4, 2.1, .3, i % 2 == 0 and GOLD or "F08F28", i * 45) end
+    for i = 0, 1 do tile(m, 0, -1.34, 1.3, 1.3, .38, "FFF0C7", i * 45) end
+    for i = 0, 1 do tile(m, 0, -1.34, 1.06, 1.06, .44, "22C4B4", i * 45) end
+    brick(m, 0, -1.34, .62, .62, .56, "FFC61F", 0, NEON)
 end
 function BUILD.PhoenixPlume(m)
-    local tones = { "FFE45A", "FFB03A", "FF7E2B", "F6502F", "DB2440", "B0164C" }
-    local reach = { .5, .68, .82, .84, .74, .54 }
-    for i, tone in tones do
-        local y = -.5 - i * .24
-        for _, s in { -1, 1 } do
-            oval(m, s * reach[i] * .46, y, 0, .4, reach[i] + .42, .34, tone, s * -52)
+    local tilt = math.rad(32)
+    for i, barb in { { .55, "FFD84A" }, { .8, "FFA836" }, { .95, "FF7E2B" }, { .92, "EC4A2C" }, { .7, "C42344" } } do
+        local long = barb[1]
+        for _, s in { -1, 1 } do -- just tall enough to touch the next one
+            tile(m, s * math.cos(tilt) * long / 2, -.64 - i * .27 + math.sin(tilt) * long / 2, long, .228, .4, barb[2], s * 32)
         end
     end
-    oval(m, 0, -1.24, 0, .15, 1.9, .44, "FFF3B0")
-    oval(m, 0, -2.02, 0, .74, .82, .44, "FF4F2A")
-    disc(m, 0, -2.04, 0, .4, .5, "FFE45A", NEON)
-    disc(m, 0, -2.04, 0, .18, .56, "E8263A")
+    tile(m, 0, -1.2, .16, 1.7, .5, "FFF0B0")
+    brick(m, 0, -2.06, .56, .56, .56, "FF8A2B")
 end
 function BUILD.DragonSoul(m)
-    box(m, 0, -1.42, 0, .98, .98, .5, "FF1F3F", 45, NEON)
-    box(m, 0, -1.42, 0, .6, .6, .62, "FF9A8A", 45, NEON)
-    shine(oval(m, 0, -.52, 0, 1, .4, .62, GOLD))
+    tile(m, 0, -1.4, .96, .96, .5, "F01C3C", 45, NEON)
+    tile(m, 0, -1.4, .56, .56, .62, "FF8A7C", 45, NEON)
+    tile(m, 0, -.52, .9, .3, .6, GOLD)
     for _, s in { -1, 1 } do -- two claws holding the gem
-        oval(m, s * .56, -.72, 0, .44, .8, .56, "2B2142", s * 48)
-        oval(m, s * .86, -1.2, 0, .42, .96, .58, "3F3162", s * 6)
-        oval(m, s * .7, -1.76, 0, .38, .8, .54, "2B2142", s * -36)
-        shine(oval(m, s * .36, -2.1, 0, .26, .6, .4, GOLD, s * -62))
-        shine(oval(m, s * .56, -.26, 0, .24, .66, .34, GOLD, s * -34))
-        for _, z in { -.28, .28 } do ball(m, s * .86, -1.18, z, .2, "FF1F3F", NEON) end
+        tile(m, s * .5, -.3, .24, .5, .4, GOLD, s * -24)
+        brick(m, s * .62, -.78, .56, .5, .56, "3F3162")
+        brick(m, s * .86, -1.3, .5, .7, .56, "3F3162")
+        brick(m, s * .68, -1.84, .5, .5, .56, "3F3162")
+        tile(m, s * .34, -2.08, .36, .24, .46, GOLD)
     end
 end
 
 function Models.build(id)
     local m = Instance.new("Model")
     m.Name = "NeckCharm_" .. id
-    local bail = shine(part(m, CYLINDER, V(.24, .5, .5), cf(), GOLD))
+    local bail = part(m, Enum.PartType.Block, V(.24, .5, .5), cf(), Color3.fromHex(GOLD))
     bail.Name = "Bail"
-    part(m, CYLINDER, V(.28, .24, .24), cf(), "9A6410") -- the hole of the ring
-    shine(ball(m, 0, -.3, 0, .24, GOLD))
+    part(m, Enum.PartType.Block, V(.28, .22, .22), cf(), Color3.fromHex("8A5A12")) -- the hole of the ring
+    tile(m, 0, -.33, .2, .24, .2, AMBER)
     BUILD[id](m)
     m.PrimaryPart = bail
     return m
@@ -294,7 +280,6 @@ function Models.view(parent, id, x, y, size)
     for _, p in model:GetChildren() do
         -- Neon ignores the light in here and comes out about twice as bright, which turns green into cyan.
         if p.Material == NEON then p.Material = Enum.Material.SmoothPlastic end
-        p.Reflectance = 0 -- there is no sky in here to reflect
     end
     model.Parent = view
     local camera = Instance.new("Camera")
