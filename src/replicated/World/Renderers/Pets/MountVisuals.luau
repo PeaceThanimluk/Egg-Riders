@@ -26,7 +26,7 @@ local VisualShared = require(renderersDir:WaitForChild("Common"):WaitForChild("V
 
 local Mounts = {}
 
-local layers: any
+local container: Instance
 local latestSnapshot: any = nil
 local mountRigs: { [number]: any } = {}
 local heldRigs: { [number]: any } = {}
@@ -230,14 +230,14 @@ local function syncHeldPets(riders: { any }, synced: boolean)
 				local rig = ModelFactory.BuildAnimalRig("Held_" .. r.UserId, r.HeldSpecies)
 				ModelFactory.ScaleRig(rig, heldScale)
 				ModelFactory.Mutate(rig, r.HeldMutation)
-				rig.model.Parent = layers.pets(r.UserId)
+				rig.model.Parent = container
 				heldRigs[r.UserId] = {
 					species = r.HeldSpecies, mutation = r.HeldMutation, scale = heldScale, rig = rig, since = os.clock(),
 					pose = { joints = {} },
 				}
 				local plr = Players:GetPlayerByUserId(r.UserId)
 				local root = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-				if synced and layers.pets(r.UserId).Parent and root and root:IsA("BasePart") then
+				if synced and container.Parent and root and root:IsA("BasePart") then
 					FX.poof(root.Position + Vector3.new(0, 3.5, 0), FX.colorOf(r.HeldSpecies, r.HeldMutation))
 					Sfx.at(root.Position, "pop", 1.2, 0.45)
 				end
@@ -357,7 +357,7 @@ local function syncMounts(riders: { any }, owner: any)
 				local rig = ModelFactory.BuildAnimalRig("Mount_" .. tostring(rider.UserId), rider.MountSpecies)
 				ModelFactory.ScaleRig(rig, mountScale)
 				ModelFactory.Mutate(rig, rider.MountMutation)
-				rig.model.Parent = layers.pets(rider.UserId)
+				rig.model.Parent = container
 				local hpBar = buildMountHealthBar(rig, rider.MountSpecies, rider.MountMutation)
 				mountRigs[rider.UserId] = {
 					species = rider.MountSpecies,
@@ -414,8 +414,8 @@ local function poseCharacters()
 	end
 end
 
-function Mounts.setup(visibilityLayers: any)
-	layers = visibilityLayers
+function Mounts.setup(parentContainer: Instance)
+	container = parentContainer
 	RunService.PreSimulation:Connect(poseCharacters)
 end
 

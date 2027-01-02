@@ -52,7 +52,7 @@ PenPets.setup(container, layers)
 FieldEggs.setup(container, layers)
 Bosses.setup(container)
 Training.setup(container)
-Mounts.setup(layers)
+Mounts.setup(container)
 NestEggs.setup(layers)
 DummySign.setup(container, NetworkAdapter.UpgradeDummy)
 
