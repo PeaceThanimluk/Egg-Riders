@@ -101,18 +101,18 @@ local presetJungle: ZonePreset = {
 	DofFar = 0.20, DofFocus = 56, DofRadius = 88,
 }
 
--- Nordic Viking Snow Outpost (Aurora Twilight — deep indigo twilight sky, crisp snow readability, warm lantern glow!)
+-- Nordic Viking Snow Outpost (Soft Aurora Twilight — smooth creamy snow fill, zero harsh light rings, vivid sky aurora!)
 local presetSnow: ZonePreset = {
-	ClockTime = 18.05, Brightness = 1.55, ExposureCompensation = 0.02,
-	Ambient = Color3.fromRGB(64, 82, 118), OutdoorAmbient = Color3.fromRGB(88, 112, 152),
-	ColorShift_Top = Color3.fromRGB(168, 214, 255), ColorShift_Bottom = Color3.fromRGB(48, 62, 92),
-	ShadowSoftness = 0.52, GeographicLatitude = 62,
-	AtmDensity = 0.36, AtmOffset = 0.14, AtmColor = Color3.fromRGB(108, 146, 198),
-	AtmDecay = Color3.fromRGB(36, 56, 102), AtmGlare = 0.12, AtmHaze = 3.80,
-	SunIntensity = 0.06, SunSpread = 0.85,
-	BloomIntensity = 0.44, BloomSize = 26, BloomThreshold = 1.18,
-	CCBright = 0.01, CCContrast = 0.10, CCSat = 0.08, CCTint = Color3.fromRGB(228, 238, 255),
-	DofFar = 0.16, DofFocus = 64, DofRadius = 96,
+	ClockTime = 18.02, Brightness = 1.72, ExposureCompensation = -0.05,
+	Ambient = Color3.fromRGB(108, 126, 158), OutdoorAmbient = Color3.fromRGB(134, 154, 188),
+	ColorShift_Top = Color3.fromRGB(182, 220, 255), ColorShift_Bottom = Color3.fromRGB(84, 102, 136),
+	ShadowSoftness = 0.78, GeographicLatitude = 62,
+	AtmDensity = 0.34, AtmOffset = 0.16, AtmColor = Color3.fromRGB(118, 154, 206),
+	AtmDecay = Color3.fromRGB(40, 62, 110), AtmGlare = 0.10, AtmHaze = 3.20,
+	SunIntensity = 0.05, SunSpread = 0.85,
+	BloomIntensity = 0.20, BloomSize = 32, BloomThreshold = 1.72,
+	CCBright = 0.00, CCContrast = 0.04, CCSat = 0.06, CCTint = Color3.fromRGB(236, 243, 255),
+	DofFar = 0.14, DofFocus = 68, DofRadius = 104,
 }
 
 local function lerpNum(a: number, b: number, t: number): number
