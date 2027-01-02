@@ -13,9 +13,9 @@ local playerGui = localPlayer:WaitForChild("PlayerGui")
 local hudGui = playerGui:WaitForChild("EggRidersHUD") :: ScreenGui
 
 local uiModules = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("UI")
-local UITheme = require(uiModules:WaitForChild("UITheme"))
-local NetworkAdapter = require(uiModules:WaitForChild("NetworkAdapter"))
-local WorldVisuals = require(uiModules:WaitForChild("WorldVisuals"))
+local UITheme = require(uiModules:WaitForChild("Core"):WaitForChild("UITheme"))
+local NetworkAdapter = require(uiModules:WaitForChild("Core"):WaitForChild("NetworkAdapter"))
+local WorldVisuals = require(uiModules:WaitForChild("World"):WaitForChild("WorldVisuals"))
 
 for _, child in ipairs(hudGui:GetChildren()) do
 	child:Destroy()

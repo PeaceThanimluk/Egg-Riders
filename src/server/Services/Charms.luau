@@ -1,18 +1,16 @@
 -- Lucky charms dropped by bosses. Only the server rolls them.
 -- The player picks one to wear in the inventory; only that one gives luck.
+local CharmData = require(script.Parent.Parent.Data.CharmData)
 local Charms = {}
-local tiers = {
-    { "Common", 5 }, { "Uncommon", 10 }, { "Rare", 20 }, { "Epic", 35 }, { "Legendary", 60 },
-}
--- Chance is per eligible player per kill. Pool entries are {tier, weight out of 100}: tougher boss, better charms.
-local drops = {
-    { Chance = 65, Pool = { {1,70}, {2,25}, {3,5} } },
-    { Chance = 85, Pool = { {2,45}, {3,35}, {4,16}, {5,4} } },
-}
+local tiers = CharmData.Tiers
+local tierOrder = CharmData.TierOrder
+local drops = CharmData.Drops
 
 function Charms.setup(player)
     player.Charms, player.Luck = {}, 0
-    for i, t in tiers do player.Charms[i] = { Rarity = t[1], Luck = t[2], Count = 0, Worn = 0 } end
+    for i, rarity in tierOrder do
+        player.Charms[i] = { Rarity = rarity, Luck = tiers[rarity].Luck, Count = 0, Worn = 0 }
+    end
 end
 
 function Charms.give(player, tier, stage)
@@ -33,12 +31,12 @@ end
 -- roll(limit) is the world's own dice.
 function Charms.drop(player, stage, roll)
     local info = drops[stage]
-    if not info or roll(100) > info.Chance then return end
-    local ticket = roll(100)
-    for _, row in info.Pool do
-        ticket -= row[2]
+    if not info or roll(CharmData.RollMax) > info.Chance then return end
+    local ticket = roll(CharmData.RollMax)
+    for _, rarity in info.PoolOrder do
+        ticket -= info.Pool[rarity]
         if ticket <= 0 then
-            Charms.give(player, row[1], stage)
+            Charms.give(player, tiers[rarity].Tier, stage)
             return
         end
     end

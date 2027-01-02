@@ -3,6 +3,7 @@ local core = script.Parent.Parent
 local Game = require(core.Services.Phase1)
 local Guard = require(core.Network.Guard)
 local Config = require(core.Data.Phase1Config)
+local BossData = require(core.Data.BossData)
 local V = Vector3.new
 
 local function setup(weightDraw)
@@ -392,7 +393,7 @@ function cases.disconnectAndExpire()
     assert(cmd(2,18,"PickUpEgg",w.stages[1].egg.Id) == "OK")
     w:advance(18+Config.CarrySeconds)
     assert(not w.players[2].CarriedEggId and not w.stages[1].egg)
-    w:advance(18+Config.CarrySeconds+Config.RespawnSeconds)
+    w:advance(18+Config.CarrySeconds+BossData.RespawnSeconds)
     assert(w.stages[1].boss.Round == 2)
 end
 function cases.progressAndIncome()
@@ -456,9 +457,9 @@ function cases.leaveOnCarryDeadline()
             w:advance(deadline + 1)
         end
         assert(not w.stages[1].egg and not w.stages[1].boss.CageOpen, mode)
-        assert(w.stages[1].boss.RespawnAt == deadline + Config.RespawnSeconds, mode)
+        assert(w.stages[1].boss.RespawnAt == deadline + BossData.RespawnSeconds, mode)
         assert(cmd(2,deadline+2,"PickUpEgg",eggId) == "EGG_UNAVAILABLE")
-        w:advance(deadline + Config.RespawnSeconds)
+        w:advance(deadline + BossData.RespawnSeconds)
         assert(w.stages[1].boss.Round == 2 and w.stages[1].egg.Id ~= eggId)
     end
 end
@@ -532,7 +533,7 @@ function cases.sevenRidersOneHatch()
     end
     pos[7] = w.players[7].Nest.Position
     assert(cmd(7,7,"PlaceEgg",eggId) == "OK")
-    w:advance(7+Config.RespawnSeconds)
+    w:advance(7+BossData.RespawnSeconds)
     local beforeHatch = w.revision
     w:advance(7+Config.HatchSeconds)
     assert(w.players[7].Nest.Eggs[1].Ready)
@@ -572,7 +573,7 @@ function cases.golemHitboxFollowsChase()
         assert((at-last).Magnitude<=1.06 and at.Magnitude<=30.01)
         last=at
     end
-    assert(last.X>28 and (last-pos[1]).Magnitude < Config.BossRange)
+    assert(last.X>28 and (last-pos[1]).Magnitude < BossData.Combat.Range)
     pos[2]=st.center
     assert(cmd(2,3.5,"AttackBoss",1,1)=="TOO_FAR")
     assert(cmd(1,3.5,"AttackBoss",1,1)=="OK")
@@ -591,7 +592,7 @@ function cases.golemGoesAroundCage()
     local spots={[1]=V(0,3,-42)}
     for i=0,60 do
         w:stepBoss(st,i/10,spots)
-        assert((w:bossAt(st,i/10)-V(0,0,-9)).Magnitude>=Config.CageKeepOut-.01)
+        assert((w:bossAt(st,i/10)-V(0,0,-9)).Magnitude>=BossData.Movement.CageKeepOut-.01)
     end
     assert(w:bossAt(st,6).Z < -27)
     w:stepBoss(st,6.5,{})
@@ -609,8 +610,8 @@ function cases.bossWalksAndStrikes()
         w:stepBoss(st,now,{})
         local at=w:bossAt(st,now)
         moved+=(at-last).Magnitude
-        assert((at-last).Magnitude<1 and at.Magnitude<=Config.BossRoam+.01)
-        assert((at-V(0,0,-9)).Magnitude>=Config.CageKeepOut-.01)
+        assert((at-last).Magnitude<1 and at.Magnitude<=BossData.Movement.Roam+.01)
+        assert((at-V(0,0,-9)).Magnitude>=BossData.Movement.CageKeepOut-.01)
         last=at
     end
     assert(moved>60)
@@ -624,7 +625,7 @@ function cases.bossWalksAndStrikes()
     assert(p.Pets[1].HP==100)
     w:stepBoss(st,132,{near()})
     w:stepBoss(st,132.6,{near()})
-    assert(p.Pets[1].HP==100-Config.Stages[1].Hit)
+    assert(p.Pets[1].HP==100-BossData.Stages[1].Hit)
 end
 
 function cases.charmsAndLuck()
@@ -710,7 +711,7 @@ function cases.stageTwoGate()
     assert(cmd(1,22,"PickUpEgg","stage02_1") == "OK" and w.stages[1].egg.Status == "Available")
     assert(w:deposit(1,23,w.players[1].Nest.Position,"stage02_1") == "OK")
     assert(w.players[1].Nest.Eggs[1].Stage == 2)
-    assert(w.stages[2].boss.RespawnAt == 23+Config.RespawnSeconds and not w.stages[1].boss.RespawnAt)
+    assert(w.stages[2].boss.RespawnAt == 23+BossData.RespawnSeconds and not w.stages[1].boss.RespawnAt)
     w:advance(23+Config.HatchSeconds)
     assert(cmd(1,23+Config.HatchSeconds,"HatchEgg","stage02_1") == "OK")
     local pet = w.players[1].Pets[2]
@@ -741,6 +742,127 @@ function cases.holdAndPlace()
     assert(cmd(1,13,"HoldPet","pet_1") == "OK")
     w:resetRider(1,pos[1],14)
     assert(not p.HeldPetId)
+end
+
+function cases.bossSkillSelectionAndCooldowns()
+    -- TotalSkill derivation and contiguous validation
+    assert(Game.totalSkills(BossData.Bosses.ForestGolem) == 2)
+    assert(Game.totalSkills(BossData.Bosses.FrostDragon) == 1)
+    assert(Game.totalSkills({ Id = "Empty", Skills = {} }) == 0)
+    assert(Game.totalSkills({ Id = "None" }) == 0)
+    assert(not pcall(Game.totalSkills, { Skills = { [1] = { Id = "A", Cooldown = 1 }, [3] = { Id = "B", Cooldown = 1 } } }))
+    assert(not pcall(Game.totalSkills, { Skills = { { Id = "", Cooldown = 1 } } }))
+    assert(not pcall(Game.totalSkills, { Skills = { { Id = "A", Cooldown = -1 } } }))
+
+    -- Deterministic dice queue for two-stage selection tests
+    local queue, qIdx = {}, 0
+    local function setRolls(...)
+        queue, qIdx = { ... }, 0
+    end
+    local function nextRoll(limit)
+        qIdx += 1
+        local v = queue[qIdx] or limit
+        assert(v >= 1 and v <= limit, "roll out of bounds")
+        return v
+    end
+    local pens = { { Id = "Pen_01", Position = V(0, 0, 120) } }
+    local w = Game.new(pens, { V(0, 0, 0), V(0, 0, -160) }, nextRoll)
+    local st = w.stages[1]
+
+    -- Stage 1: SkillChance = 40 -> 41..100 picks Basic Attack (nil), 1..40 picks Special Skill
+    setRolls(41)
+    assert(w:selectBossAttack(st, 10) == nil)
+    setRolls(100)
+    assert(w:selectBossAttack(st, 10) == nil)
+
+    -- Pick skill #1 (HeavyStrike, cd=6) at t=10 -> HeavyStrike on cd until 16, GroundSmash still ready
+    setRolls(40, 1)
+    local first = w:selectBossAttack(st, 10)
+    assert(first and first.Id == "HeavyStrike")
+    assert(not w:isSkillReady(st, "HeavyStrike", 15.9))
+    assert(w:isSkillReady(st, "GroundSmash", 10))
+
+    -- At t=12, only GroundSmash is available -> Stage 2 picks GroundSmash (cd=10, ready at 22)
+    setRolls(1, 1)
+    local second = w:selectBossAttack(st, 12)
+    assert(second and second.Id == "GroundSmash")
+    assert(not w:isSkillReady(st, "GroundSmash", 21.9))
+
+    -- At t=14, both skills are on cooldown -> immediate Basic Attack fallback, no reroll
+    setRolls(1)
+    assert(w:selectBossAttack(st, 14) == nil and qIdx == 1)
+
+    -- At t=16, HeavyStrike cooldown expires -> can be selected again while GroundSmash is still on cd
+    assert(w:isSkillReady(st, "HeavyStrike", 16) and not w:isSkillReady(st, "GroundSmash", 16))
+    setRolls(25, 1)
+    local third = w:selectBossAttack(st, 16)
+    assert(third and third.Id == "HeavyStrike")
+
+    -- Consecutive use of the same skill allowed once its cooldown expires (t=22 -> both ready, pick #1 = HeavyStrike)
+    setRolls(10, 1)
+    local fourth = w:selectBossAttack(st, 22)
+    assert(fourth and fourth.Id == "HeavyStrike")
+
+    -- Zero-skill boss safely falls back to Basic Attack without consuming rolls
+    local emptyStage = { tuning = { Id = "NoSkillBoss", SkillChance = 100, Skills = {} }, skillCooldowns = {} }
+    setRolls(1)
+    assert(w:selectBossAttack(emptyStage, 30) == nil and qIdx == 0)
+
+    -- Equal probability check across available skills (Stage 2 pick index 1 vs 2)
+    st.skillCooldowns = {}
+    setRolls(1, 2)
+    local picked2 = w:selectBossAttack(st, 100)
+    assert(picked2 and picked2.Id == "GroundSmash")
+end
+
+function cases.bossSkillExecution()
+    local queue, qIdx = {}, 0
+    local function setRolls(...)
+        queue, qIdx = { ... }, 0
+    end
+    local function nextRoll(limit)
+        qIdx += 1
+        local v = queue[qIdx] or limit
+        return math.clamp(v, 1, limit)
+    end
+    local pens = {
+        { Id = "Pen_01", Position = V(40, 0, 120) },
+        { Id = "Pen_02", Position = V(80, 0, 120) },
+    }
+    local w = Game.new(pens, { V(0, 0, 0), V(0, 0, -160) }, nextRoll)
+    w:join(1, 0)
+    w:join(2, 0)
+    local spots = { [1] = V(0, 0, 6), [2] = V(3, 0, 6) }
+    local function at(id) return spots[id] end
+    assert(w:command(1, "MountPet", 0, at, "pet_1") == "OK")
+    assert(w:command(2, "MountPet", 0, at, "pet_1") == "OK")
+
+    -- ForestGolem GroundSmash hits both riders within strike reach
+    local st1 = w.stages[1]
+    setRolls(1, 2) -- Stage 1: Special Skill (1<=40), Stage 2: #2 GroundSmash
+    w:stepBoss(st1, 1, spots)
+    assert(st1.lastAttack == "GroundSmash" and st1.boss.StrikeUserId == 1)
+    w:stepBoss(st1, 1.6, spots)
+    assert(w.players[1].Pets[1].HP == 100 - BossData.Bosses.ForestGolem.Hit)
+    assert(w.players[2].Pets[1].HP == 100 - BossData.Bosses.ForestGolem.Hit)
+
+    -- ForestGolem HeavyStrike hits only the locked target (player 1)
+    setRolls(1, 1) -- Only HeavyStrike is off cooldown at t=3
+    w:stepBoss(st1, 3, spots)
+    assert(st1.lastAttack == "HeavyStrike")
+    w:stepBoss(st1, 3.6, spots)
+    assert(w.players[1].Pets[1].HP == 100 - BossData.Bosses.ForestGolem.Hit * 2)
+    assert(w.players[2].Pets[1].HP == 100 - BossData.Bosses.ForestGolem.Hit)
+
+    -- FrostDragon (Stage 2) IceProjectile executes cleanly
+    local st2 = w.stages[2]
+    local spots2 = { [1] = V(0, 0, -154) }
+    setRolls(1, 1) -- Stage 1: Special Skill, Stage 2: #1 IceProjectile
+    w:stepBoss(st2, 1, spots2)
+    assert(st2.lastAttack == "IceProjectile")
+    local hpBefore = w.players[1].Pets[1].HP
+    w:stepBoss(st2, 1.6, spots2)
+    assert(w.players[1].Pets[1].HP == hpBefore - BossData.Bosses.FrostDragon.Hit)
 end
 
 return function()

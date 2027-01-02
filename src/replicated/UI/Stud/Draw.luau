@@ -1,6 +1,6 @@
 -- Egg Riders | Stud UI drawing helpers, client only
 local K = require(script.Parent:WaitForChild("KitUI"))
-local Models = require(script.Parent.Parent:WaitForChild("ModelFactory"))
+local Models = require(script.Parent.Parent:WaitForChild("Models"):WaitForChild("ModelFactory"))
 local Symbols=require(script.Parent:WaitForChild("Symbols"))
 local D={Motion=true}
 local U,A=UDim2.fromOffset,Vector2.new

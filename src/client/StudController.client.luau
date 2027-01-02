@@ -6,15 +6,26 @@ local player=Players.LocalPlayer
 local playerGui=player:WaitForChild("PlayerGui")
 local gui=playerGui:WaitForChild("EggRidersHUD",30) or playerGui:WaitForChild("EggRidersHUD")
 local ui=RS:WaitForChild("Modules"):WaitForChild("UI")
-local D=require(ui:WaitForChild("Stud"):WaitForChild("Draw"))
-local panels=require(ui.Stud:WaitForChild("CollectionPanels"))
-local hatchShow=require(ui.Stud:WaitForChild("HatchShow"))
-local net=require(ui:WaitForChild("NetworkAdapter"))
-local world=require(ui:WaitForChild("WorldVisuals"))
-local theme=require(ui:WaitForChild("UITheme"))
-local zoneBanner=require(ui:WaitForChild("ZoneBanner"))
+local uiCore=ui:WaitForChild("Core")
+local uiStud=ui:WaitForChild("Stud")
+local uiPanels=ui:WaitForChild("Panels")
+local uiWorld=ui:WaitForChild("World")
+local uiFX=ui:WaitForChild("FX")
+local uiTutorial=ui:WaitForChild("Tutorial")
+local D=require(uiStud:WaitForChild("Draw"))
+local panels=require(uiPanels:WaitForChild("CollectionPanels"))
+local hatchShow=require(uiPanels:WaitForChild("HatchShow"))
+local TutorialPanel=require(uiTutorial:WaitForChild("TutorialPanel"))
+local RideButton=require(uiPanels:WaitForChild("RideButton"))
+local BossHealthBar=require(uiPanels:WaitForChild("BossHealthBar"))
+local net=require(uiCore:WaitForChild("NetworkAdapter"))
+local world=require(uiWorld:WaitForChild("WorldVisuals"))
+local theme=require(uiCore:WaitForChild("UITheme"))
+local promptAnimator=require(uiCore:WaitForChild("PromptAnimator"))
+local zoneBanner=require(uiPanels:WaitForChild("ZoneBanner"))
 local bossPath=require(RS:WaitForChild("Shared"):WaitForChild("BossPath"))
-local adminPanel=require(ui:WaitForChild("AdminPanel"))
+local adminPanel=require(uiPanels:WaitForChild("AdminPanel"))
+local attackFX=require(uiFX:WaitForChild("AttackFX"))
 local U,A=UDim2.fromOffset,Vector2.new
 local box,tile,txt,icon,button,bar=D.box,D.tile,D.text,D.icon,D.button,D.bar
 gui.ResetOnSpawn=false gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
@@ -22,6 +33,7 @@ gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
 local root=box(gui,"StudHUD",0,0,0,0,1)
 root.Size=UDim2.fromScale(1,1)
 zoneBanner.Start(root)
+promptAnimator.Start()
 local hud=box(root,"Game",0,0,0,0,1)
 hud.Size=UDim2.fromScale(1,1)
 local groups={}
@@ -43,6 +55,8 @@ end
 local function active()
     local mount=petById(snap.Player.MountedPetId)
     if mount then return mount end
+    local held=petById(snap.Player.HeldPetId)
+    if held then return held end
     local choice=petById(selected)
     if choice and not choice.InPen and choice.HP>0 then return choice end
     for _,v in snap.Player.Pets do
@@ -144,43 +158,311 @@ local function notify(msg,fail)
     toast.Text=msg toast.TextColor3=D.color(fail and "FF9770" or "FFF369")
     task.delay(2.1,function() if toastId==id then toast.Text="" end end)
 end
-local resources=group("Resources",196,92,0,0,12,8)
-local wallet=tile(resources,"Wallet",0,0,190,48,"teal",2)
-icon(wallet,"cash",-3,-5,54)
-local cash=txt(wallet,"Coins","0",53,3,74,34,"white",true)
-local rate=txt(wallet,"Rate","+0/s",127,11,56,21,"FFF681")
-local pouch=tile(resources,"Food",0,56,137,40,"gold",2)
-icon(pouch,"meat",2,-3,42)
-local food=txt(pouch,"Count","0 Food",46,5,84,25)
-local luckTile=tile(resources,"Luck",143,56,126,40,"purple",2,function() panels.openTab("Charms") open("Inventory") end)
-icon(luckTile,"crystal",1,-3,42)
-local luckText=txt(luckTile,"Percent","Luck +0%",42,8,79,21,"FFF681")
-local menu=group("Menu",173,226,0,.5,14,0)
-local menuList={{"Pets","paw","blue"},{"Inventory","eggIcon","gold"},{"Home","house","green"},{"Index","trophy","purple"}}
-for i,m in menuList do
+local resources2=group("Resourse(2)",320,124,0,1,14,-14)
+local res2Layout=Instance.new("UIListLayout",resources2)
+res2Layout.FillDirection=Enum.FillDirection.Vertical
+res2Layout.HorizontalAlignment=Enum.HorizontalAlignment.Left
+res2Layout.VerticalAlignment=Enum.VerticalAlignment.Bottom
+res2Layout.SortOrder=Enum.SortOrder.LayoutOrder
+res2Layout.Padding=UDim.new(0,4)
+local food2=box(resources2,"Food",0,0,260,52,2)
+food2.LayoutOrder=1
+local foodLayout=Instance.new("UIListLayout",food2)
+foodLayout.FillDirection=Enum.FillDirection.Horizontal
+foodLayout.VerticalAlignment=Enum.VerticalAlignment.Center
+foodLayout.SortOrder=Enum.SortOrder.LayoutOrder
+foodLayout.Padding=UDim.new(0,8)
+local foodIconHolder=box(food2,"Icon",0,0,50,50,3)
+foodIconHolder.LayoutOrder=1
+icon(foodIconHolder,"meat",0,0,50)
+local food=Instance.new("TextLabel")
+food.Name="Count"
+food.LayoutOrder=2
+food.Size=U(200,46)
+food.BackgroundTransparency=1
+food.Font=Enum.Font.FredokaOne
+food.Text="0"
+food.TextColor3=Color3.fromRGB(255,195,55)
+food.TextXAlignment=Enum.TextXAlignment.Left
+food.TextScaled=true
+food.ZIndex=3
+food.Parent=food2
+local foodStroke=Instance.new("UIStroke",food)
+foodStroke.Color=Color3.new(0,0,0)
+foodStroke.Thickness=3.4
+foodStroke.LineJoinMode=Enum.LineJoinMode.Round
+
+local luckGroup=group("Luck",186,44,1,0,-12,8)
+local luck2=Instance.new("Frame")
+luck2.Name="LuckFrame"
+luck2.Size=UDim2.fromScale(1,1)
+luck2.BackgroundTransparency=1
+luck2.BorderSizePixel=0
+luck2.ZIndex=2
+luck2.Parent=luckGroup
+local luckLayout=Instance.new("UIListLayout",luck2)
+luckLayout.FillDirection=Enum.FillDirection.Horizontal
+luckLayout.HorizontalAlignment=Enum.HorizontalAlignment.Right
+luckLayout.VerticalAlignment=Enum.VerticalAlignment.Center
+luckLayout.SortOrder=Enum.SortOrder.LayoutOrder
+luckLayout.Padding=UDim.new(0,6)
+local luckIconHolder=box(luck2,"Icon",0,0,30,30,4)
+luckIconHolder.LayoutOrder=1
+do
+    local leaves={
+        {dx=-1,dy=-1},
+        {dx=1,dy=-1},
+        {dx=-1,dy=1},
+        {dx=1,dy=1},
+    }
+    local leafGradColor=ColorSequence.new(Color3.fromRGB(128,255,108),Color3.fromRGB(32,165,42))
+    local outlineCol=Color3.fromRGB(10,46,18)
+    for i,lf in ipairs(leaves) do
+        local cx,cy=15+lf.dx*5,13+lf.dy*5
+        local a=Instance.new("Frame",luckIconHolder)
+        a.Name="Leaf"..i.."A"
+        a.AnchorPoint=A(0.5,0.5)
+        a.Size=U(10,10)
+        a.Position=U(cx-lf.dx*1.8,cy+lf.dy*1.2)
+        a.BackgroundColor3=Color3.new(1,1,1)
+        a.BorderSizePixel=0
+        a.ZIndex=5
+        Instance.new("UICorner",a).CornerRadius=UDim.new(1,0)
+        local ga=Instance.new("UIGradient",a) ga.Rotation=90 ga.Color=leafGradColor
+        local sa=Instance.new("UIStroke",a) sa.Color=outlineCol sa.Thickness=1.6
+
+        local b=Instance.new("Frame",luckIconHolder)
+        b.Name="Leaf"..i.."B"
+        b.AnchorPoint=A(0.5,0.5)
+        b.Size=U(10,10)
+        b.Position=U(cx+lf.dx*1.2,cy-lf.dy*1.8)
+        b.BackgroundColor3=Color3.new(1,1,1)
+        b.BorderSizePixel=0
+        b.ZIndex=5
+        Instance.new("UICorner",b).CornerRadius=UDim.new(1,0)
+        local gb=Instance.new("UIGradient",b) gb.Rotation=90 gb.Color=leafGradColor
+        local sb=Instance.new("UIStroke",b) sb.Color=outlineCol sb.Thickness=1.6
+
+        local mid=Instance.new("Frame",luckIconHolder)
+        mid.Name="Leaf"..i.."Mid"
+        mid.AnchorPoint=A(0.5,0.5)
+        mid.Size=U(8,8)
+        mid.Position=U(15+lf.dx*3.2,13+lf.dy*3.2)
+        mid.Rotation=45
+        mid.BackgroundColor3=Color3.fromRGB(64,212,68)
+        mid.BorderSizePixel=0
+        mid.ZIndex=6
+    end
+    local stem=Instance.new("Frame",luckIconHolder)
+    stem.Name="Stem"
+    stem.AnchorPoint=A(0.5,0)
+    stem.Size=U(3,10)
+    stem.Position=U(15,18)
+    stem.Rotation=-18
+    stem.BackgroundColor3=Color3.fromRGB(36,160,44)
+    stem.BorderSizePixel=0
+    stem.ZIndex=4
+    Instance.new("UICorner",stem).CornerRadius=UDim.new(1,0)
+    local ss=Instance.new("UIStroke",stem) ss.Color=outlineCol ss.Thickness=1.4
+end
+local luckText=Instance.new("TextLabel")
+luckText.Name="Percent"
+luckText.LayoutOrder=2
+luckText.Size=U(0,30)
+luckText.AutomaticSize=Enum.AutomaticSize.X
+luckText.BackgroundTransparency=1
+luckText.Font=Enum.Font.FredokaOne
+luckText.RichText=true
+luckText.Text='<font color="#FFFFFF">LUCK </font><font color="#7DFF6B">+0%</font>'
+luckText.TextColor3=Color3.new(1,1,1)
+luckText.TextXAlignment=Enum.TextXAlignment.Left
+luckText.TextSize=23
+luckText.ZIndex=4
+luckText.Parent=luck2
+local luckStroke=Instance.new("UIStroke",luckText)
+luckStroke.Color=Color3.fromRGB(10,38,16)
+luckStroke.Thickness=3
+luckStroke.LineJoinMode=Enum.LineJoinMode.Round
+local wallet2=box(resources2,"Wallet",0,0,320,66,2)
+wallet2.LayoutOrder=2
+local walletLayout=Instance.new("UIListLayout",wallet2)
+walletLayout.FillDirection=Enum.FillDirection.Horizontal
+walletLayout.VerticalAlignment=Enum.VerticalAlignment.Center
+walletLayout.SortOrder=Enum.SortOrder.LayoutOrder
+walletLayout.Padding=UDim.new(0,10)
+local cashIconHolder=box(wallet2,"Icon",0,0,64,64,3)
+cashIconHolder.LayoutOrder=1
+icon(cashIconHolder,"cash",0,0,64)
+local cash=Instance.new("TextLabel")
+cash.Name="Coins"
+cash.LayoutOrder=2
+cash.Size=U(244,58)
+cash.BackgroundTransparency=1
+cash.Font=Enum.Font.FredokaOne
+cash.Text="$0"
+cash.TextColor3=Color3.fromRGB(0,245,50)
+cash.TextXAlignment=Enum.TextXAlignment.Left
+cash.TextScaled=true
+cash.ZIndex=3
+cash.Parent=wallet2
+local cashStroke=Instance.new("UIStroke",cash)
+cashStroke.Color=Color3.new(0,0,0)
+cashStroke.Thickness=3.4
+cashStroke.LineJoinMode=Enum.LineJoinMode.Round
+local menu=group("Menu",176,112,0,.5,14,0)
+menu.Position=UDim2.new(0,14,.4,0)
+local menuLayout=Instance.new("UIListLayout",menu)
+menuLayout.FillDirection=Enum.FillDirection.Vertical
+menuLayout.HorizontalAlignment=Enum.HorizontalAlignment.Left
+menuLayout.VerticalAlignment=Enum.VerticalAlignment.Center
+menuLayout.SortOrder=Enum.SortOrder.LayoutOrder
+menuLayout.Padding=UDim.new(0,10)
+
+local function buildStudMenuBtn(name: string, order: number, labelText: string, gradSeq: ColorSequence, rimColor: Color3, onActivated: (() -> ())?)
+    local btn=Instance.new("TextButton")
+    btn.Name=name
+    btn.LayoutOrder=order
+    btn.Size=U(174,50)
+    btn.BackgroundColor3=Color3.new(1,1,1)
+    btn.BorderSizePixel=0
+    btn.Text=""
+    btn.AutoButtonColor=false
+    btn.ZIndex=3
+    btn.Parent=menu
+    Instance.new("UICorner",btn).CornerRadius=UDim.new(0,8)
+
+    local outerStroke=Instance.new("UIStroke",btn)
+    outerStroke.Color=rimColor
+    outerStroke.Thickness=3.5
+    outerStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+
+    -- Inner clipped face holding gradient, subtle stud grid, and inner highlight rim
+    local face=Instance.new("Frame",btn)
+    face.Name="Face"
+    face.Size=UDim2.fromScale(1,1)
+    face.BackgroundColor3=Color3.new(1,1,1)
+    face.BorderSizePixel=0
+    face.ClipsDescendants=true
+    face.ZIndex=3
+    Instance.new("UICorner",face).CornerRadius=UDim.new(0,8)
+    local grad=Instance.new("UIGradient",face)
+    grad.Rotation=90
+    grad.Color=gradSeq
+
+    -- Crisp bright inner border rim matching the reference buttons
+    local innerRim=Instance.new("Frame",face)
+    innerRim.Name="InnerRim"
+    innerRim.Size=UDim2.new(1,-4,1,-4)
+    innerRim.Position=U(2,2)
+    innerRim.BackgroundTransparency=1
+    innerRim.BorderSizePixel=0
+    innerRim.ZIndex=5
+    Instance.new("UICorner",innerRim).CornerRadius=UDim.new(0,6)
+    local innerStroke=Instance.new("UIStroke",innerRim)
+    innerStroke.Color=Color3.new(1,1,1)
+    innerStroke.Transparency=0.45
+    innerStroke.Thickness=2
+    innerStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+
+    local lbl=Instance.new("TextLabel",btn)
+    lbl.Name="Label"
+    lbl.Position=U(50,5)
+    lbl.Size=U(114,38)
+    lbl.BackgroundTransparency=1
+    lbl.Font=Enum.Font.FredokaOne
+    lbl.Text=labelText
+    lbl.TextColor3=Color3.new(1,1,1)
+    lbl.TextXAlignment=Enum.TextXAlignment.Left
+    lbl.TextScaled=true
+    lbl.ZIndex=7
+    local lblStroke=Instance.new("UIStroke",lbl)
+    lblStroke.Color=rimColor
+    lblStroke.Thickness=3.5
+    lblStroke.LineJoinMode=Enum.LineJoinMode.Round
+
+    local btnScale=Instance.new("UIScale",btn)
+    btn.MouseEnter:Connect(function() btnScale.Scale=1.035 end)
+    btn.MouseLeave:Connect(function() btnScale.Scale=1 end)
+    btn.MouseButton1Down:Connect(function() btnScale.Scale=0.96 end)
+    btn.MouseButton1Up:Connect(function() btnScale.Scale=1 end)
+    if onActivated then
+        btn.Activated:Connect(function() btnScale.Scale=1 onActivated() end)
+    end
+    return btn
+end
+
+-- Shop button (top, bright green; UI frame & button only)
+local SHOP_RIM=Color3.fromRGB(10,56,12)
+local shopBtn=buildStudMenuBtn("Shop",1,"Shop",ColorSequence.new({
+    ColorSequenceKeypoint.new(0,Color3.fromRGB(112,255,82)),
+    ColorSequenceKeypoint.new(0.45,Color3.fromRGB(42,222,36)),
+    ColorSequenceKeypoint.new(1,Color3.fromRGB(16,174,20)),
+}),SHOP_RIM,nil)
+local shopIcon=icon(shopBtn,"shop",5,4,42)
+if shopIcon then shopIcon.ZIndex=7 end
+
+-- Index button (below Shop, sky-blue stud plate matching reference image)
+local INDEX_RIM=Color3.fromRGB(10,38,72)
+local indexBtn=buildStudMenuBtn("Index",2,"Index",ColorSequence.new({
+    ColorSequenceKeypoint.new(0,Color3.fromRGB(115,228,255)),
+    ColorSequenceKeypoint.new(0.45,Color3.fromRGB(34,176,255)),
+    ColorSequenceKeypoint.new(1,Color3.fromRGB(14,124,240)),
+}),INDEX_RIM,function() open("Index") end)
+local bookHolder=box(indexBtn,"BookIcon",11,9,32,32,7)
+do
+    local cover=Instance.new("Frame",bookHolder)
+    cover.Name="Cover"
+    cover.Size=U(24,28)
+    cover.Position=U(4,2)
+    cover.BackgroundColor3=Color3.new(1,1,1)
+    cover.BorderSizePixel=0
+    cover.ZIndex=7
+    Instance.new("UICorner",cover).CornerRadius=UDim.new(0,4)
+    local cg=Instance.new("UIGradient",cover) cg.Rotation=90 cg.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(205,222,238))
+    local cs=Instance.new("UIStroke",cover)
+    cs.Color=INDEX_RIM
+    cs.Thickness=2.4
+    local spine=Instance.new("Frame",cover)
+    spine.Name="Spine"
+    spine.Size=U(5,28)
+    spine.Position=U(0,0)
+    spine.BackgroundColor3=Color3.fromRGB(190,214,236)
+    spine.BorderSizePixel=0
+    spine.ZIndex=8
+    Instance.new("UICorner",spine).CornerRadius=UDim.new(0,3)
+    local line1=Instance.new("Frame",cover)
+    line1.Size=U(12,3) line1.Position=U(8,7)
+    line1.BackgroundColor3=Color3.fromRGB(58,86,118)
+    line1.BorderSizePixel=0 line1.ZIndex=8
+    Instance.new("UICorner",line1).CornerRadius=UDim.new(1,0)
+    local line2=Instance.new("Frame",cover)
+    line2.Size=U(12,3) line2.Position=U(8,13)
+    line2.BackgroundColor3=Color3.fromRGB(58,86,118)
+    line2.BorderSizePixel=0 line2.ZIndex=8
+    Instance.new("UICorner",line2).CornerRadius=UDim.new(1,0)
+    local line3=Instance.new("Frame",cover)
+    line3.Size=U(9,3) line3.Position=U(8,19)
+    line3.BackgroundColor3=Color3.fromRGB(58,86,118)
+    line3.BorderSizePixel=0 line3.ZIndex=8
+    Instance.new("UICorner",line3).CornerRadius=UDim.new(1,0)
+end
+
+local sideBar=group("SideBar",82,174,1,.5,-14,0)
+sideBar.Position=UDim2.new(1,-14,.4,0)
+local sideBarLayout=Instance.new("UIListLayout",sideBar)
+sideBarLayout.FillDirection=Enum.FillDirection.Vertical
+sideBarLayout.HorizontalAlignment=Enum.HorizontalAlignment.Center
+sideBarLayout.VerticalAlignment=Enum.VerticalAlignment.Center
+sideBarLayout.SortOrder=Enum.SortOrder.LayoutOrder
+sideBarLayout.Padding=UDim.new(0,12)
+local sideBarList={{"Inventory","eggIcon","gold"},{"Pets","paw","blue"}}
+for i,m in sideBarList do
     local name=m[1]
-    local f=tile(menu,name,(i-1)%2*90,math.floor((i-1)/2)*89,80,80,m[3],3,function() open(name) end)
+    local f=tile(sideBar,name,0,0,80,80,m[3],3,function() open(name) end)
+    f.LayoutOrder=i
     icon(f,m[2],11,0,58,true)
     txt(f,"Caption",name,2,50,76,23)
 end
-local options=tile(menu,"Settings",0,178,170,46,"red",3,function() open("Settings") end)
-icon(options,"gear",3,-1,43) txt(options,"Label","Settings",49,6,111,27)
-local status=group("Objective",356,81,.5,0,0,5)
-local title=txt(status,"Title","Loading...",0,0,356,29,"FFF075")
-local life=bar(status,"BossHP",8,32,340,22,"red")
-local progress=bar(status,"TrainingXP",8,32,340,25,"purple",true)
-status.TrainingXP.Visible=false
-local hint=txt(status,"Details","",0,57,356,22)
-local guide=txt(hud,"Direction","",0,0,300,25,"FFEC74")
-guide.AnchorPoint=A(.5,.5) guide.Position=UDim2.fromScale(.5,.72)
-local companion=group("Companion",276,88,.5,1,0,-12)
-local card=tile(companion,"PetCard",0,0,276,88,"dark",2,function() open("Pets") end)
-local thumb=box(card,"Thumb",4,2,75,75,3)
-local petName=txt(card,"NameLevel","",81,5,185,24,"white",true)
-local hp=bar(card,"HP",81,31,184,19,"red")
-local xp=bar(card,"XP",81,54,184,18,"blue",true)
-local speed=txt(card,"Speed","",3,60,75,19,"FFF075")
-local acts=group("Actions",162,180,1,1,-17,-14)
 local function ride(pet)
     if not pet then return end
     if snap.Player.MountedPetId==pet.Id then net.DismountPet()
@@ -189,18 +471,17 @@ local function ride(pet)
 end
 local function toggleMount()
     local pet=active()
-    if snap.Player.HeldPetId then net.StowPet() return end
     if pet and pet.InPen then open("Pets") else ride(pet) end
 end
--- Lift the active pet. It is put down with a click on the ground of the own pen.
-local function doHold()
-    local p=snap.Player
-    if p.CarriedEggId or p.Training or p.HeldPetId then return end
-    local pet=active()
+local function toggleHoldPet(pet)
     if not pet then return end
-    if pet.InPen then open("Pets") return end
-    selected=pet.Id
-    net.HoldPet(pet.Id)
+    if snap.Player.HeldPetId==pet.Id then
+        net.StowPet()
+    else
+        if snap.Player.CarriedEggId then notify("Place your egg before holding a pet",true) return end
+        selected=pet.Id
+        net.HoldPet(pet.Id)
+    end
 end
 local biteReady=0
 local function doAttack()
@@ -208,16 +489,15 @@ local function doAttack()
     local b=focus()
     if not p.MountedPetId or p.Training or os.clock()<biteReady then return end
     biteReady=os.clock()+.65
+    local ch=player.Character
+    local hrp=ch and ch:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        attackFX.hitbox(hrp,16,Color3.fromRGB(115,244,255),0.45)
+    end
     local e=rivalInReach()
     if e then net.AttackCarrier(e.CarrierUserId,e.Id)
     elseif b.Status=="Alive" and bossDistance(b)<=16 then net.AttackBoss(b.Stage,b.Round)
     else world.Swing() end
-end
-local function doEgg()
-    if snap.Player.CarriedEggId then return end
-    for _,e in snap.Eggs do
-        if (e.Status=="Available" or e.Status=="Dropped") and dist(e.Position)<=9 then net.PickUpEgg(e.Id) return end
-    end
 end
 local function placePetAt(position,isTouch)
     if not world.InsideOwnPen() then notify("Carry your pet into your pen first",true) return end
@@ -239,10 +519,11 @@ local function hatch(item)
     net.HatchEgg(readyEgg.Id)
     task.delay(5,function() if pendingHatch==readyEgg.Id then pendingHatch=nil end end)
 end
-local mount,mountText=button(acts,"Ride","Ride",0,126,162,54,"green",toggleMount)
-local attack,attackText=button(acts,"Attack","Attack",0,63,162,54,"red",doAttack)
-local egg,eggText=button(acts,"Egg","Pick up",0,0,162,54,"gold",doEgg)
-local hold,holdText=button(acts,"Hold","Hold",0,63,162,54,"blue",doHold)
+local rideUI=RideButton.new(hud,toggleMount)
+local mount=rideUI.group
+groups[mount]=rideUI.scale
+local bossBar=BossHealthBar.new(hud)
+groups[bossBar.group]=bossBar.scale
 local shade=box(root,"Shade",0,0,0,0,10,"TextButton")
 shade.Size=UDim2.fromScale(1,1) shade.BackgroundColor3=Color3.new() shade.BackgroundTransparency=.45 shade.Visible=false
 local win=tile(root,"Window",0,0,586,377,"navy",11)
@@ -260,7 +541,7 @@ local function close()
 end
 button(header,"Close","X",529,4,53,50,"red",close)
 shade.Activated:Connect(close)
-settingsPanel=require(ui.Stud:WaitForChild("SettingsPanel")).new(root,close,require(ui:WaitForChild("Sfx")),world)
+settingsPanel=require(uiPanels:WaitForChild("SettingsPanel")).new(root,close,require(uiCore:WaitForChild("Sfx")),world)
 
 ----------------------------------------------------------------------
 -- MY ANIMALS PANEL (Image 1) & BOTTOM CARRY HOTBAR (Image 2)
@@ -383,7 +664,7 @@ renderHotbar=function(forceBounceId: string?)
     local p=snap.Player
     local carried={}
     for _,v in p.Pets do
-        if not v.InPen then table.insert(carried,v) end
+        if not v.InPen and v.Id~=p.MountedPetId then table.insert(carried,v) end
     end
     carriedPetsCache=carried
 
@@ -410,26 +691,38 @@ renderHotbar=function(forceBounceId: string?)
         local slot=Instance.new("TextButton")
         slot.Name="Slot_"..i
         slot.Size=U(70,70)
-        slot.BackgroundColor3=Color3.fromRGB(22,58,22)
-        slot.BackgroundTransparency=0.22
+        slot.BackgroundColor3=Color3.fromRGB(24,26,30)
+        slot.BackgroundTransparency=0.42
         slot.AutoButtonColor=false
         slot.Text=""
         slot.LayoutOrder=i
         slot.ZIndex=15
         slot.Parent=hotbarGroup
 
-        local corner=Instance.new("UICorner") corner.CornerRadius=UDim.new(0,12) corner.Parent=slot
+        local corner=Instance.new("UICorner") corner.CornerRadius=UDim.new(0,8) corner.Parent=slot
         local stroke=Instance.new("UIStroke")
-        stroke.Color=(isMounted or isHeld) and Color3.fromRGB(255,214,56) or isSelected and Color3.fromRGB(115,245,125) or Color3.fromRGB(14,32,14)
-        stroke.Thickness=isSelected and 3 or 2.2
+        stroke.Color=(isMounted or isHeld) and Color3.fromRGB(255,214,56) or Color3.new(1,1,1)
+        stroke.Thickness=2.5
+        stroke.Transparency=(isMounted or isHeld) and 0 or 1
+        stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
         stroke.Parent=slot
 
         -- 3D Pet Portrait centered
         icon(slot,"Pet:"..v.Species,5,8,60,false,v.Mutation)
 
-        -- Top-left slot number (1, 2, 3...)
-        local num=txt(slot,"Num",tostring(i),5,2,20,20,"white",true)
+        -- Top-left crisp white slot number (1, 2, 3...) matching Roblox hotbar style
+        local num=Instance.new("TextLabel")
+        num.Name="Num"
+        num.Position=U(6,4)
+        num.Size=U(18,18)
+        num.BackgroundTransparency=1
+        num.Font=Enum.Font.GothamBold
+        num.Text=tostring(i)
+        num.TextColor3=Color3.new(1,1,1)
+        num.TextXAlignment=Enum.TextXAlignment.Left
+        num.TextScaled=true
         num.ZIndex=17
+        num.Parent=slot
 
         -- Top-right emerald "$X/s"
         local inc=txt(slot,"Inc","$"..v.IncomePerSecond.."/s",20,2,46,18,"62FF62")
@@ -438,12 +731,7 @@ renderHotbar=function(forceBounceId: string?)
 
         local scObj=Instance.new("UIScale",slot)
         slot.Activated:Connect(function()
-            selected=v.Id
-            if snap.Player.MountedPetId==v.Id then
-                net.DismountPet()
-            else
-                net.MountPet(v.Id)
-            end
+            toggleHoldPet(v)
             refresh(snap)
         end)
 
@@ -487,9 +775,6 @@ local leave=button(stopGroup,"Leave","LEAVE",0,0,224,56,"red",function()
     end
 end)
 stopGroup.Visible=false
-local readyGroup=group("ReadyEgg",170,52,.5,1,0,-110)
-local readyButton,readyText=button(readyGroup,"Hatch","Hatch!",0,0,170,52,"gold",hatch)
-readyGroup.Visible=false
 world.SetNotifyCallback(notify)
 -- Standing in the training circle: mount a pet if needed, then train. Returning false waits for a step out and back in.
 world.SetTrainZoneCallback(function()
@@ -530,11 +815,6 @@ local function modalKey()
     if modal=="Settings" then return "Settings" end
     local p=snap.Player local pet=petById(selected) or active()
     if modal=="Index" or modal=="Inventory" then return panels.key(modal,p) end
-    if modal=="Home" then
-        local first=(p.Nest.Eggs or {})[1]
-        return table.concat({modal,p.Nest.Capacity or 1,p.Nest.DummyLevel or 1,#(p.Nest.Eggs or {}),
-            tostring(first and first.Ready),p.CarriedEggId or "",tostring(select(2,income())),tostring(homeGuide)},"/")
-    end
     return table.concat({modal or "",tostring(selected),#p.Pets,p.Food,p.Nest.Status,
         p.MountedPetId or "",tostring(p.CarriedEggId),tostring(pet and pet.InPen),
         pet and pet.XP or 0,pet and pet.HP or 0,pet and pet.Training or 0,
@@ -557,8 +837,7 @@ render=function()
     local data=snap.Player local nest=data.Nest
     local pet=petById(selected) or active()
     local sum,count=income()
-    local home=dist(nest.Position)<=14
-    heading.Text=({Pets="My pets",Inventory="Inventory",Index="Index",Settings="Settings",Home="My paddock",Hatch="New companion!"})[modal]
+    heading.Text=({Pets="My pets",Inventory="Inventory",Index="Index",Settings="Settings",Hatch="New companion!"})[modal]
     local function row(name,value,y)
         txt(body,"Label",name,241,y,158,26,"ice",true)
         txt(body,"Value",value,400,y,162,26)
@@ -572,25 +851,6 @@ render=function()
         panels.index(body,data,render,claimIndex)
     elseif modal=="Inventory" then
         panels.inventory(body,data,hatch,goHome,render,net.EquipCharm)
-    elseif modal=="Home" then
-        local cap,level=nest.Capacity or 1,nest.DummyLevel or 1
-        heading.Text="Home   •   "..data.PenId:gsub("_"," ")
-        local function upgrade(x,id,symbol,label,desc,price,callback,c)
-            local panel=tile(body,id,x,9,267,182,"dark",3)
-            icon(panel,symbol,7,4,65,true)
-            txt(panel,"Level",label,76,15,179,34,c,true)
-            txt(panel,"Effect",desc,6,71,254,30,"white")
-            button(panel,"Upgrade",price and ("Upgrade   •   "..theme.FormatNumber(price)) or "MAX LEVEL",12,111,243,55,price and "green" or "navy",function()
-                if price then callback() end
-            end)
-        end
-        upgrade(15,"House","house","House  Lv. "..cap,"Egg slots   "..cap..(data.HouseCost and "  →  "..(cap+1) or ""),data.HouseCost,function() net.UpgradeHouse(cap) end,"ice")
-        upgrade(301,"Dummy","sneaker","Dummy  Lv. "..level,(data.DummyGain or 5)..(data.NextGain and "  →  "..data.NextGain or "").." XP / hit",data.DummyCost,function() net.UpgradeDummy(level) end,"FFCC51")
-        txt(body,"Balance","",15,201,215,25,"FFF177",true)
-        txt(body,"Income",count.." / 4 in pen   •   +"..sum.." coins / sec",226,201,339,25,"8FFFD0")
-        button(body,"Pets","Manage pen",15,238,178,53,"teal",function() open("Pets") end)
-        button(body,"Inventory","Inventory  "..#(nest.Eggs or {}).." / "..cap,203,238,176,53,"gold",function() panels.openTab("Eggs") open("Inventory") end)
-        button(body,"Guide",homeGuide and "Hide marker" or "Find my pen",389,238,180,53,"blue",function() if homeGuide then homeGuide=false close() else goHome() end end)
     elseif modal=="Pets" then
         for _,c in animalsList:GetChildren() do
             if not c:IsA("UIListLayout") then c:Destroy() end
@@ -626,7 +886,10 @@ render=function()
             local bgCol=petColors[v.Rarity] or "blue"
             local portBox=tile(rowCard,"PortraitBg",8,8,72,72,bgCol,15,function()
                 selected=v.Id
-                if not v.InPen then ride(v) end
+                if not v.InPen then
+                    toggleHoldPet(v)
+                    close()
+                end
             end)
             icon(portBox,"Pet:"..v.Species,3,2,66,false,v.Mutation)
 
@@ -691,7 +954,7 @@ render=function()
         end
     else
         local key="chest" local color="green"
-        if modal~="Home" and pet then key="Pet:"..pet.Species color=petColors[pet.Rarity] or "purple" end
+        if pet then key="Pet:"..pet.Species color=petColors[pet.Rarity] or "purple" end
         local slot=tile(body,"Artwork",20,24,199,206,color,3)
         icon(slot,key,12,11,175,true,pet and pet.Mutation)
         if modal=="Hatch" and pet then
@@ -737,94 +1000,47 @@ end
 local function hintKey(k)
     return showHints and UIS.PreferredInput==Enum.PreferredInput.KeyboardAndMouse and (" ["..k.."]") or ""
 end
-local portrait
 local function live()
     local p=snap.Player
-    local b,e=focus()
+    local b=focus()
     if not b then return end
-    local dealt=p.BossDamagePercent[b.Stage] or 0
     local holding=p.HeldPetId~=nil
     local inPen=world.InsideOwnPen()
-    local now=workspace:GetServerTimeNow()
     local nest=p.Nest
     local homeDist=dist(nest.Position)
-    local bossDist=bossDistance(b)
     local carrying=p.CarriedEggId~=nil
     local rider=p.MountedPetId~=nil
-    local rival=e and e.CarrierUserId and e.CarrierUserId~=player.UserId and Players:GetPlayerByUserId(e.CarrierUserId)
-    local target=rival and rival.Character and rival.Character:FindFirstChild("HumanoidRootPart")
-    local pvp=rivalInReach()~=nil
-    mount.Visible=not carrying
     local picked=active()
-    mountText.Text=(holding and "Put away" or rider and "Dismount" or picked and picked.InPen and "My pets" or "Ride")..hintKey("R")
-    attack.Visible=rider and (pvp or b.Status=="Alive" and bossDist<=16) or false
-    attackText.Text=(pvp and "Strike" or "Attack")..hintKey("F")
-    local loose=false
-    for _,item in snap.Eggs do
-        if (item.Status=="Available" or item.Status=="Dropped") and dist(item.Position)<=9 then loose=true end
-    end
-    egg.Visible=not carrying and rider and loose
-    hold.Visible=not holding and not carrying and not attack.Visible and not egg.Visible and picked~=nil and not picked.InPen and (not rider or inPen)
-    holdText.Text="Hold"..hintKey("G")
-    eggText.Text="Pick up"..hintKey("E")
-    egg.Position=U(0,attack.Visible and 0 or 63)
-    local function distance(d) return d==math.huge and "..." or math.floor(d+.5).." studs" end
-    local timer=nest.HatchAt and theme.FormatTime(nest.HatchAt-now)
-    local eggs=nest.Eggs or {}
-    local ready=0
-    for _,item in eggs do if item.Ready then ready+=1 end end
-    readyGroup.Visible=ready>0 and not revealing and not carrying and not homeGuide
-    local above=p.Training and 70*groups[stopGroup].Scale or 103*groups[companion].Scale
-    readyGroup.Position=UDim2.new(.5,0,1,-math.floor(above)-9)
-    readyText.Text="HATCH!  ("..ready..")"
-    if ready>0 then timer="READY" end
     local training=p.Training
-    local farBoss=b.Status=="Alive" and bossDist>=60
-    status.BossHP.Visible=not training and not farBoss
-    status.TrainingXP.Visible=training~=nil
+    local showBossBar=b.Status=="Alive" and bossDistance(b)<60 and not training and not world.IsInTrainingMode()
+    bossBar.update(b,showBossBar)
+    mount.Visible=not carrying and not training and not world.IsInTrainingMode() and (picked~=nil)
+    local rideMode=rider and "unmount" or (picked and picked.InPen) and "pets" or "ride"
+    rideUI.update(rideMode,picked,UIS.PreferredInput==Enum.PreferredInput.Touch)
+    local hotbarLift=hotbarGroup.Visible and (math.floor(74*hotbarScale.Scale)+18) or 14
+    mount.Position=UDim2.new(.5,0,1,-hotbarLift)
+    local function distance(d) return d==math.huge and "..." or math.floor(d+.5).." studs" end
     stopGroup.Visible=(training~=nil or world.IsInTrainingMode())
-    companion.Visible=picked~=nil and not training
-    hint.Position=U(0,farBoss and 31 or 57)
-    if training and picked then
-        attack.Visible=false egg.Visible=false hold.Visible=false
-        title.Text=fullName(picked).."   •   LV. "..picked.Level
-        progress(picked.XP,picked.NextXP,picked.XP.." / "..picked.NextXP.." XP")
-        hint.Text="AUTO ATTACK     •     NEXT  LV. "..(picked.Level+1).."     •     +"..training.Gain.." XP / HIT   •   DUMMY "..(nest.DummyLevel or 1)
-        hint.Position=U(0,60)
-    elseif b.Status=="Alive" then
-        title.Text=string.format("STAGE %02d   •   ",b.Stage)..distance(bossDist)
-        life(b.HP,b.MaxHP,b.HP.." / "..b.MaxHP.." HP")
-        hint.Text=ready>0 and "Egg ready!  Tap HATCH" or timer and "Hatching in "..timer or holding and (inPen and "Click the ground to place your pet" or "Carry your pet to your pen") or bossDist<40 and string.format("Damage %.1f%%   /   Food + gate %d%%",dealt,b.FoodThresholdPercent) or p.StagesCleared>0 and p.StagesCleared<#snap.Bosses and "Gate open!  Stage 02 is behind the first arena" or "Reach the arena to fight the boss"
-    else
-        title.Text=carrying and (inPen and "PRESS E AT THE ARROW" or "RETURN TO YOUR NEST") or rival and "CHASE THE CARRIER" or e and "CLAIM THE EGG" or "BOSS DEFEATED"
-        life(0,1,b.RespawnAt and "Respawn  "..theme.FormatTime(b.RespawnAt-now) or carrying and distance(homeDist) or target and distance(dist(target.Position)) or e and e.Position and distance(dist(e.Position)) or "Egg in transit")
-        hint.Text=ready>0 and "Egg ready!  Tap HATCH" or timer and "Hatching in "..timer or string.format("Your damage  %.1f%%",dealt)
-    end
     local dummyPos=(nest and nest.DummyPosition) or world.GetLocalDummyPosition()
     local dummyDist=dummyPos and dist(dummyPos) or math.huge
     if homeGuide and homeDist<=14 then homeGuide=false end
     if dummyGuide and (dummyDist<=15 or p.Training) then dummyGuide=false end
-    guide.Visible=homeGuide or dummyGuide or carrying or (holding and not inPen)
-    if guide.Visible then
-        local cam=workspace.CurrentCamera
-        local targetPos=(dummyGuide and dummyPos) or nest.Position
-        local targetDist=(dummyGuide and dummyDist) or homeDist
-        local targetName=dummyGuide and "Your Dummy" or p.PenId:gsub("_"," ")
-        local point=cam.CFrame:PointToObjectSpace(targetPos)
-        local angle=math.atan2(point.X,-point.Z)
-        local dir=math.abs(angle)<.35 and "Ahead" or math.abs(angle)>2.7 and "Behind" or angle<0 and "Left" or "Right"
-        guide.Text=targetName.."  •  "..dir.."  •  "..distance(targetDist)
-    end
     if modal then
         if lastKey~=modalKey() then render() end
         if modal=="Inventory" then panels.tick(body,p) end
         local balance=body:FindFirstChild("Balance")
         if balance then balance.Text=theme.FormatNumber(p.Coins).." coins" end
         local counter=body:FindFirstChild("Timer")
-        if counter then counter.Text=timer or distance(homeDist) end
+        if counter then
+            local timer=nest.HatchAt and theme.FormatTime(nest.HatchAt-workspace:GetServerTimeNow())
+            counter.Text=timer or distance(homeDist)
+        end
     end
 end
 local syncAdmin=adminPanel.start(root,active,notify)
+local tutorialPanel=TutorialPanel.new(root,function(species)
+    net.ChooseStarterPet(species)
+end)
 refresh=function(nextSnap)
     if nextSnap.Revision<snap.Revision then return end
     local deposited=snap.Player.CarriedEggId and not nextSnap.Player.CarriedEggId and #(nextSnap.Player.Nest.Eggs or {})>#(snap.Player.Nest.Eggs or {})
@@ -835,7 +1051,7 @@ refresh=function(nextSnap)
         local cleared=nextSnap.Player.StagesCleared
         notify(cleared<#nextSnap.Bosses and string.format("STAGE %02d CLEARED!  The gate is opening",cleared) or string.format("STAGE %02d CLEARED!",cleared))
     end
-    luckText.Text="Luck +"..(nextSnap.Player.Luck or 0).."%"
+    luckText.Text='<font color="#FFFFFF">LUCK </font><font color="#7DFF6B">+'..(nextSnap.Player.Luck or 0)..'%</font>'
     local charm=nextSnap.Player.LastCharm
     if charm and before.Charms and charm.Id~=(before.LastCharm and before.LastCharm.Id or 0) then
         task.delay(4.2,function() notify(charm.Rarity.." charm!  Wear it in Inventory for +"..charm.Luck.."% luck") end)
@@ -846,24 +1062,10 @@ refresh=function(nextSnap)
         end
     end
     local p=snap.Player
-    local sum=income()
-    cash.Text=theme.FormatNumber(p.Coins)
-    rate.Text="+"..theme.FormatNumber(sum).."/s"
-    food.Text=theme.FormatNumber(p.Food).." Food"
+    cash.Text="$"..theme.FormatNumber(p.Coins)
+    food.Text=theme.FormatNumber(p.Food)
     local pet=active()
     displayHit(p.Training,pet)
-    companion.Visible=pet~=nil
-    if pet then
-        if portrait~=fullName(pet) then
-            thumb:ClearAllChildren()
-            icon(thumb,"Pet:"..pet.Species,2,0,68,true,pet.Mutation)
-            portrait=fullName(pet)
-        end
-        petName.Text=fullName(pet).."  Lv."..pet.Level
-        speed.Text=pet.Speed.." SPD"
-        hp(pet.HP,pet.MaxHP,pet.HP.." / "..pet.MaxHP.." HP")
-        xp(pet.XP,pet.NextXP,pet.XP.." / "..pet.NextXP.." XP")
-    end
     local newlyPickedId: string? = nil
     for _,v in p.Pets do
         if prevInPenMap[v.Id]==true and not v.InPen then
@@ -877,6 +1079,7 @@ refresh=function(nextSnap)
     renderHotbar(newlyPickedId)
     world.Sync(snap)
     syncAdmin(snap)
+    tutorialPanel.sync(snap.Player.Tutorial)
 end
 
 layout=function()
@@ -887,26 +1090,21 @@ layout=function()
     for _,scale in groups do scale.Scale=s end
     local narrow=w<535 and h>=400
     local top=narrow and 74 or 6
-    if w<535 and not narrow then groups[status].Scale=math.min(s,(w-160)/356) end
-    status.Position=UDim2.new(.5,w<535 and not narrow and 66 or 0,0,top)
-    local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/226))
+    if w<535 then groups[bossBar.group].Scale=math.min(s,(w-24)/470) end
+    bossBar.group.Position=UDim2.new(.5,0,0,top)
+    local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/104))
     groups[menu].Scale=menuScale
-    menu.Position=UDim2.new(0,12,0,math.max(110*s+113*menuScale+7, h*(touch and .43 or .5)))
-    local floating=touch or narrow
-    if touch then groups[acts].Scale=math.max(.74,s) end
-    acts.Position=UDim2.new(1,-12,floating and .5 or 1,floating and math.floor(57*s)-((touch and h<380) and 30 or 0) or -15)
-    companion.AnchorPoint=A(0,1); companion.Position=UDim2.new(0,12,1,-10); hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
+    menu.Position=UDim2.new(0,14,.4,0)
+    hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
+    tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
-        groups[readyGroup].Scale=math.min(.62,s)
         groups[stopGroup].Scale=math.min(.58,s)
+        groups[mount].Scale=math.min(.78,s)
     end
-    if narrow and touch then groups[companion].Scale=math.clamp((w-160)/276,.5,s) end
     settingsPanel.scale.Scale=math.min((w-22)/590,(h-20)/536,1.2)
     winScale.Scale=math.min((w-24)/600,(h-36)/392,1.16)
-    guide.Position=UDim2.new(.5,0,1,-math.floor(115*s)-10)
-    guide.Size=U(math.min(300*s,w-24),26*s)
     toast.Size=U(math.min(w-28,490*s),30*s)
-    local toastY=top+math.ceil(87*s)
+    local toastY=top+math.ceil(16*s)
     if modal then
         toastY=math.max(0,math.floor((h-390*winScale.Scale)*.5-32*s-5))
         win.Position=UDim2.new(.5,0,.5,toastY==0 and 6 or 0)
@@ -918,6 +1116,7 @@ UIS:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
 UIS.InputBegan:Connect(function(input,processed)
     if processed or revealing or UIS:GetFocusedTextBox() then return end
     local code=input.KeyCode
+    if tutorialPanel.isOpen() then return end
     if modal then
         if code==Enum.KeyCode.P or code==Enum.KeyCode.ButtonB or code==Enum.KeyCode.X then close() end
         return
@@ -930,27 +1129,23 @@ UIS.InputBegan:Connect(function(input,processed)
         if not world.IsPointingAtOwnDummy(Vector2.new(input.Position.X,input.Position.Y)) then doAttack() end
     elseif code==Enum.KeyCode.P then open("Pets")
     elseif code==Enum.KeyCode.R and mount.Visible then toggleMount()
-    elseif code==Enum.KeyCode.F and attack.Visible then doAttack()
-    elseif code==Enum.KeyCode.E and egg.Visible then doEgg()
-    elseif code==Enum.KeyCode.G and hold.Visible then doHold()
     elseif code.Value>=Enum.KeyCode.One.Value and code.Value<=Enum.KeyCode.Nine.Value then
         local idx=(code.Value-Enum.KeyCode.One.Value)+1
         local targetPet=carriedPetsCache[idx]
         if targetPet then
-            selected=targetPet.Id
-            if snap.Player.MountedPetId==targetPet.Id then net.DismountPet() else net.MountPet(targetPet.Id) end
+            toggleHoldPet(targetPet)
             refresh(snap)
         end
     end
 end)
 UIS.TouchTap:Connect(function(positions,processed)
-    if processed or revealing or modal or not snap.Player.HeldPetId then return end
+    if processed or revealing or tutorialPanel.isOpen() or modal or not snap.Player.HeldPetId then return end
     placePetAt(positions[1],true)
 end)
 net.On("StateChanged",refresh)
 net.On("Notification",function(kind,msg) notify(msg,kind=="Warning") end)
 net.On("PetHatched",function(pet)
-    if pet.DevSample or revealing then return end
+    if pet.DevSample or pet.OriginStage==0 or revealing then return end
     revealing=true
     pendingHatch=nil
     task.defer(function()
@@ -990,6 +1185,10 @@ local RESULT_MESSAGES: { [string]: string } = {
 	NOT_HOLDING = "You are not holding a pet",
 	NO_CHARM = "You do not own that charm yet",
 	RATE_LIMIT = "Slow down — sending actions too fast",
+	INVALID_STARTER = "Invalid starter animal",
+	ALREADY_SELECTED = "You already chose your starter animal",
+	TUTORIAL_INACTIVE = "Tutorial is not active",
+	INVALID_STEP = "Cannot do that in this tutorial step",
 }
 
 
@@ -1002,6 +1201,7 @@ local success={
     AdminCommand="Admin: done",
     EquipCharm="Charm changed",
     AttackCarrier="Egg dropped!",
+    ChooseStarterPet="Welcome! Your starter companion is ready!",
 }
 net.On("ActionResult",function(res)
     if res.Action=="ClaimIndex" then
@@ -1013,6 +1213,7 @@ net.On("ActionResult",function(res)
     if not res.Ok then
         if res.Action=="StrikeDummy" and res.Code=="COOLDOWN" then return end
         if res.Action=="HatchEgg" then pendingHatch=nil end
+        if res.Action=="ChooseStarterPet" then tutorialPanel.unlock() end
         if res.Action=="TrainManual" or res.Action=="TrainPet" then world.CancelPendingFirstStrike() end
         if res.Code~="UNCHANGED" then notify(RESULT_MESSAGES[res.Code] or res.Code,true) end
         return
