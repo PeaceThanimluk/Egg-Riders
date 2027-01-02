@@ -30,6 +30,7 @@ local BossHealthBar=require(uiHUD:WaitForChild("BossHealthBar"))
 local Toast=require(uiHUD:WaitForChild("Toast"))
 local Resources=require(uiHUD:WaitForChild("Resources"))
 local Hotbar=require(uiHUD:WaitForChild("Hotbar"))
+local SideMenus=require(uiHUD:WaitForChild("SideMenus"))
 local messages=require(ui:WaitForChild("Messages"))
 local net=require(netDir:WaitForChild("NetworkAdapter"))
 local world=require(worldRenderers:WaitForChild("WorldVisuals"))
@@ -199,160 +200,9 @@ local function notify(msg,fail)
 end
 local resources=Resources.new(hud)
 groups[resources.group]=resources.scale
-local menu=group("Menu",176,112,0,.5,14,0)
-menu.Position=UDim2.new(0,14,.4,0)
-local menuLayout=Instance.new("UIListLayout",menu)
-menuLayout.FillDirection=Enum.FillDirection.Vertical
-menuLayout.HorizontalAlignment=Enum.HorizontalAlignment.Left
-menuLayout.VerticalAlignment=Enum.VerticalAlignment.Center
-menuLayout.SortOrder=Enum.SortOrder.LayoutOrder
-menuLayout.Padding=UDim.new(0,10)
-
-local function buildStudMenuBtn(name: string, order: number, labelText: string, gradSeq: ColorSequence, rimColor: Color3, onActivated: (() -> ())?)
-    local btn=Instance.new("TextButton")
-    btn.Name=name
-    btn.LayoutOrder=order
-    btn.Size=U(174,50)
-    btn.BackgroundColor3=Color3.new(1,1,1)
-    btn.BorderSizePixel=0
-    btn.Text=""
-    btn.AutoButtonColor=false
-    btn.ZIndex=3
-    btn.Parent=menu
-    Instance.new("UICorner",btn).CornerRadius=UDim.new(0,8)
-
-    local outerStroke=Instance.new("UIStroke",btn)
-    outerStroke.Color=rimColor
-    outerStroke.Thickness=3.5
-    outerStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
-
-    -- Inner clipped face holding gradient, subtle stud grid, and inner highlight rim
-    local face=Instance.new("Frame",btn)
-    face.Name="Face"
-    face.Size=UDim2.fromScale(1,1)
-    face.BackgroundColor3=Color3.new(1,1,1)
-    face.BorderSizePixel=0
-    face.ClipsDescendants=true
-    face.ZIndex=3
-    Instance.new("UICorner",face).CornerRadius=UDim.new(0,8)
-    local grad=Instance.new("UIGradient",face)
-    grad.Rotation=90
-    grad.Color=gradSeq
-
-    -- Crisp bright inner border rim matching the reference buttons
-    local innerRim=Instance.new("Frame",face)
-    innerRim.Name="InnerRim"
-    innerRim.Size=UDim2.new(1,-4,1,-4)
-    innerRim.Position=U(2,2)
-    innerRim.BackgroundTransparency=1
-    innerRim.BorderSizePixel=0
-    innerRim.ZIndex=5
-    Instance.new("UICorner",innerRim).CornerRadius=UDim.new(0,6)
-    local innerStroke=Instance.new("UIStroke",innerRim)
-    innerStroke.Color=Color3.new(1,1,1)
-    innerStroke.Transparency=0.45
-    innerStroke.Thickness=2
-    innerStroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
-
-    local lbl=Instance.new("TextLabel",btn)
-    lbl.Name="Label"
-    lbl.Position=U(50,5)
-    lbl.Size=U(114,38)
-    lbl.BackgroundTransparency=1
-    lbl.Font=Enum.Font.FredokaOne
-    lbl.Text=labelText
-    lbl.TextColor3=Color3.new(1,1,1)
-    lbl.TextXAlignment=Enum.TextXAlignment.Left
-    lbl.TextScaled=true
-    lbl.ZIndex=7
-    local lblStroke=Instance.new("UIStroke",lbl)
-    lblStroke.Color=rimColor
-    lblStroke.Thickness=3.5
-    lblStroke.LineJoinMode=Enum.LineJoinMode.Round
-
-    local btnScale=Instance.new("UIScale",btn)
-    btn.MouseEnter:Connect(function() btnScale.Scale=1.035 end)
-    btn.MouseLeave:Connect(function() btnScale.Scale=1 end)
-    btn.MouseButton1Down:Connect(function() btnScale.Scale=0.96 end)
-    btn.MouseButton1Up:Connect(function() btnScale.Scale=1 end)
-    if onActivated then
-        btn.Activated:Connect(function() btnScale.Scale=1 onActivated() end)
-    end
-    return btn
-end
-
--- Shop button (top, bright green; UI frame & button only)
-local SHOP_RIM=Color3.fromRGB(10,56,12)
-local shopBtn=buildStudMenuBtn("Shop",1,"Shop",ColorSequence.new({
-    ColorSequenceKeypoint.new(0,Color3.fromRGB(112,255,82)),
-    ColorSequenceKeypoint.new(0.45,Color3.fromRGB(42,222,36)),
-    ColorSequenceKeypoint.new(1,Color3.fromRGB(16,174,20)),
-}),SHOP_RIM,nil)
-local shopIcon=icon(shopBtn,"shop",5,4,42)
-if shopIcon then shopIcon.ZIndex=7 end
-
--- Index button (below Shop, sky-blue stud plate matching reference image)
-local INDEX_RIM=Color3.fromRGB(10,38,72)
-local indexBtn=buildStudMenuBtn("Index",2,"Index",ColorSequence.new({
-    ColorSequenceKeypoint.new(0,Color3.fromRGB(115,228,255)),
-    ColorSequenceKeypoint.new(0.45,Color3.fromRGB(34,176,255)),
-    ColorSequenceKeypoint.new(1,Color3.fromRGB(14,124,240)),
-}),INDEX_RIM,function() windows.open("Index") end)
-local bookHolder=box(indexBtn,"BookIcon",11,9,32,32,7)
-do
-    local cover=Instance.new("Frame",bookHolder)
-    cover.Name="Cover"
-    cover.Size=U(24,28)
-    cover.Position=U(4,2)
-    cover.BackgroundColor3=Color3.new(1,1,1)
-    cover.BorderSizePixel=0
-    cover.ZIndex=7
-    Instance.new("UICorner",cover).CornerRadius=UDim.new(0,4)
-    local cg=Instance.new("UIGradient",cover) cg.Rotation=90 cg.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(205,222,238))
-    local cs=Instance.new("UIStroke",cover)
-    cs.Color=INDEX_RIM
-    cs.Thickness=2.4
-    local spine=Instance.new("Frame",cover)
-    spine.Name="Spine"
-    spine.Size=U(5,28)
-    spine.Position=U(0,0)
-    spine.BackgroundColor3=Color3.fromRGB(190,214,236)
-    spine.BorderSizePixel=0
-    spine.ZIndex=8
-    Instance.new("UICorner",spine).CornerRadius=UDim.new(0,3)
-    local line1=Instance.new("Frame",cover)
-    line1.Size=U(12,3) line1.Position=U(8,7)
-    line1.BackgroundColor3=Color3.fromRGB(58,86,118)
-    line1.BorderSizePixel=0 line1.ZIndex=8
-    Instance.new("UICorner",line1).CornerRadius=UDim.new(1,0)
-    local line2=Instance.new("Frame",cover)
-    line2.Size=U(12,3) line2.Position=U(8,13)
-    line2.BackgroundColor3=Color3.fromRGB(58,86,118)
-    line2.BorderSizePixel=0 line2.ZIndex=8
-    Instance.new("UICorner",line2).CornerRadius=UDim.new(1,0)
-    local line3=Instance.new("Frame",cover)
-    line3.Size=U(9,3) line3.Position=U(8,19)
-    line3.BackgroundColor3=Color3.fromRGB(58,86,118)
-    line3.BorderSizePixel=0 line3.ZIndex=8
-    Instance.new("UICorner",line3).CornerRadius=UDim.new(1,0)
-end
-
-local sideBar=group("SideBar",82,174,1,.5,-14,0)
-sideBar.Position=UDim2.new(1,-14,.4,0)
-local sideBarLayout=Instance.new("UIListLayout",sideBar)
-sideBarLayout.FillDirection=Enum.FillDirection.Vertical
-sideBarLayout.HorizontalAlignment=Enum.HorizontalAlignment.Center
-sideBarLayout.VerticalAlignment=Enum.VerticalAlignment.Center
-sideBarLayout.SortOrder=Enum.SortOrder.LayoutOrder
-sideBarLayout.Padding=UDim.new(0,12)
-local sideBarList={{"Eggs","eggIcon","gold"},{"Pets","paw","blue"}}
-for i,m in sideBarList do
-    local name=m[1]
-    local f=tile(sideBar,name,0,0,80,80,m[3],3,function() windows.open(name) end)
-    f.LayoutOrder=i
-    icon(f,m[2],11,0,58,true)
-    txt(f,"Caption",name,2,50,76,23)
-end
+local sideMenus=SideMenus.new(hud,function(name) windows.open(name) end)
+groups[sideMenus.menu]=sideMenus.menuScale
+groups[sideMenus.sideBar]=sideMenus.sideBarScale
 local function ride(pet)
     if not pet then return end
     if snap.Player.MountedPetId==pet.Id then net.DismountPet()
@@ -431,7 +281,7 @@ end
 windows=WindowManager.new({
     shade=shade,
     hud=hud,
-    sideBar=sideBar,
+    sideBar=sideMenus.sideBar,
     canOpen=function() return not revealing end,
     onChanged=function(name,previous)
         if name and not previous and name~="Hatch" then local pet=active() selected=pet and pet.Id end
@@ -671,8 +521,7 @@ layout=function()
     if w<535 then groups[bossBar.group].Scale=math.min(s,(w-24)/470) end
     bossBar.group.Position=UDim2.new(.5,0,0,top)
     local menuScale=math.min(s,math.max(.49,(h-12-106*s-(touch and 98 or 12))/104))
-    groups[menu].Scale=menuScale
-    menu.Position=UDim2.new(0,14,.4,0)
+    groups[sideMenus.menu].Scale=menuScale
     hotbar.scale.Scale=math.clamp(s,0.72,1.08)
     local drawerScale=math.clamp(math.min((w-28)/680,(h-90)/520),.44,.80)
     petsDrawer.scale.Scale=drawerScale
