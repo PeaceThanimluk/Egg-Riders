@@ -60,7 +60,6 @@ DummySign.setup(container, NetworkAdapter.UpgradeDummy)
 WorldVisuals.SetTrainZoneCallback = Training.SetTrainZoneCallback
 WorldVisuals.SetTrainingStateCallback = Training.SetTrainingStateCallback
 WorldVisuals.IsInTrainingMode = Training.IsInTrainingMode
-WorldVisuals.GetLocalDummyPosition = Training.GetLocalDummyPosition
 WorldVisuals.IsPointingAtOwnDummy = Training.IsPointingAtOwnDummy
 WorldVisuals.CancelPendingFirstStrike = Training.CancelPendingFirstStrike
 WorldVisuals.Swing = Mounts.Swing

@@ -30,6 +30,7 @@ local BossHealthBar=require(uiHUD:WaitForChild("BossHealthBar"))
 local Toast=require(uiHUD:WaitForChild("Toast"))
 local Resources=require(uiHUD:WaitForChild("Resources"))
 local Hotbar=require(uiHUD:WaitForChild("Hotbar"))
+local messages=require(ui:WaitForChild("Messages"))
 local net=require(netDir:WaitForChild("NetworkAdapter"))
 local world=require(worldRenderers:WaitForChild("WorldVisuals"))
 local theme=require(uiKit:WaitForChild("UITheme"))
@@ -43,7 +44,7 @@ local diceShow=require(uiCutscenes:WaitForChild("DiceShow"))
 local charmShop=require(worldInteractables:WaitForChild("CharmShop"))
 local neckCharms=require(worldRenderers:WaitForChild("Charms"):WaitForChild("NeckCharmVisuals"))
 local U,A=UDim2.fromOffset,Vector2.new
-local box,tile,txt,icon,button,bar=D.box,D.tile,D.text,D.icon,D.button,D.bar
+local box,tile,txt,icon,button=D.box,D.tile,D.text,D.icon,D.button
 gui.ResetOnSpawn=false gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
 gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
 local root=box(gui,"StudHUD",0,0,0,0,1)
@@ -70,8 +71,8 @@ local function group(name,w,h,ax,ay,x,y)
     return g
 end
 local snap=net.GetSnapshot()
-local selected,dummyGuide=nil,false
-local showHints,alerts,compact=true,true,false
+local selected=nil
+local alerts=true
 local windows,render,layout,refresh
 local revealing,pendingHatch=false,nil
 local function petById(id)
@@ -468,17 +469,6 @@ local function holdFromHotbar(pet)
     refresh(snap)
 end
 hotbar=Hotbar.new(hud,holdFromHotbar)
-local function guideToDummy()
-    if windows.current() then windows.close() end
-    if snap.Player.Training and snap.Player.MountedPetId then
-        net.TrainManual(snap.Player.MountedPetId)
-        return
-    end
-    local dummyPos=(snap.Player.Nest and snap.Player.Nest.DummyPosition) or world.GetLocalDummyPosition()
-    local far=not dummyPos or dist(dummyPos)>15
-    dummyGuide=far
-    notify(far and "Follow the guide, then step into the circle by your dummy" or "Step into the circle by your dummy")
-end
 local autoMountedForTraining=false
 local function stopTraining()
     if snap.Player.Training and snap.Player.MountedPetId then
@@ -488,13 +478,6 @@ local function stopTraining()
             net.DismountPet()
         end
     end
-end
-local function petTrain(pet)
-    if snap.Player.Training and snap.Player.MountedPetId then
-        stopTraining()
-        return
-    end
-    guideToDummy()
 end
 local stopGroup=group("Training",224,56,.5,1,0,-12)
 local leave=button(stopGroup,"Leave","LEAVE",0,0,224,56,"red",stopTraining)
@@ -511,7 +494,6 @@ world.SetTrainZoneCallback(function()
     selected=pet.Id
     autoMountedForTraining=(p.MountedPetId==nil)
     if p.MountedPetId~=pet.Id then net.MountPet(pet.Id) end
-    dummyGuide=false
     net.TrainManual(pet.Id)
     notify("Auto training!  Press LEAVE to stop")
 end)
@@ -519,7 +501,6 @@ world.SetTrainingStateCallback(function(inMode)
     stopGroup.Visible = inMode or (snap.Player.Training ~= nil)
 end)
 local petColors={Starter="blue",Common="teal",Uncommon="green",Rare="purple",Epic="gold",Legendary="red"}
-local function setChoice(id) selected=id render() end
 local lastKey=""
 local function modalKey()
     local modal=windows.current()
@@ -609,20 +590,12 @@ render=function()
                 button(body,"Visit","My Animals",239,236,321,46,"blue",function() windows.open("Pets") end)
             end
         end
-        if modal~="Hatch" then button(body,"OpenPets","My pets",21,241,196,49,"blue",function() windows.open("Pets") end) end
     end
-end
-local function hintKey(k)
-    return showHints and UIS.PreferredInput==Enum.PreferredInput.KeyboardAndMouse and (" ["..k.."]") or ""
 end
 local function live()
     local p=snap.Player
     local b=focus()
     if not b then return end
-    local holding=p.HeldPetId~=nil
-    local inPen=world.InsideOwnPen()
-    local nest=p.Nest
-    local homeDist=dist(nest.Position)
     local carrying=p.CarriedEggId~=nil
     local rider=p.MountedPetId~=nil
     local picked=active()
@@ -634,22 +607,11 @@ local function live()
     rideUI.update(rideMode,picked,UIS.PreferredInput==Enum.PreferredInput.Touch)
     local hotbarLift=hotbar.group.Visible and (math.floor(hotbar.group.Size.Y.Offset*hotbar.scale.Scale)+18) or 14
     mount.Position=UDim2.new(.5,0,1,-hotbarLift)
-    local function distance(d) return d==math.huge and "..." or math.floor(d+.5).." studs" end
     stopGroup.Visible=(training~=nil or world.IsInTrainingMode())
-    local dummyPos=(nest and nest.DummyPosition) or world.GetLocalDummyPosition()
-    local dummyDist=dummyPos and dist(dummyPos) or math.huge
-    if dummyGuide and (dummyDist<=15 or p.Training) then dummyGuide=false end
     local modal=windows.current()
     if modal then
         if lastKey~=modalKey() then render() end
         if modal=="Eggs" then growingEggsPanel.tick(p) end
-        local balance=body:FindFirstChild("Balance")
-        if balance then balance.Text=theme.FormatNumber(p.Coins).." coins" end
-        local counter=body:FindFirstChild("Timer")
-        if counter then
-            local timer=nest.HatchAt and theme.FormatTime(nest.HatchAt-workspace:GetServerTimeNow())
-            counter.Text=timer or distance(homeDist)
-        end
     end
 end
 -- With the drawers, so an open window still covers the admin button.
@@ -702,7 +664,7 @@ layout=function()
     local w,h=root.AbsoluteSize.X,root.AbsoluteSize.Y
     if math.min(w,h)<1 then return end
     local touch=UIS.PreferredInput==Enum.PreferredInput.Touch
-    local s=math.clamp(math.min(w/980,h/620),.64,1.16)*(compact and .82 or 1)
+    local s=math.clamp(math.min(w/980,h/620),.64,1.16)
     for _,scale in groups do scale.Scale=s end
     local narrow=w<535 and h>=400
     local top=narrow and 74 or 6
@@ -778,59 +740,6 @@ net.On("PetHatched",function(pet)
         windows.open("Hatch")
     end)
 end)
-local RESULT_MESSAGES: { [string]: string } = {
-	NOT_READY = "Server is still loading — please wait",
-	NO_CHARACTER = "Character not ready yet",
-	TOO_FAR = "Too far! Move closer to target or your Nest",
-	COOLDOWN = "On cooldown — wait a moment",
-	NO_PET = "Pet not found",
-	PET_BUSY = "Remove pet from Pen or dismount first",
-	NOT_MOUNTED = "Mount your pet first! (Press R)",
-	BOSS_INACTIVE = "Boss is defeated — wait for respawn",
-	EGG_UNAVAILABLE = "Egg is not available yet",
-	CARRYING = "Cannot do that while carrying an egg",
-	BAD_TARGET = "Target is not carrying the egg",
-	NOT_CARRIER = "You are not carrying that egg",
-	NEST_BUSY = "Nest full! Hatch an egg or upgrade your house",
-    INCUBATING = "This egg is still incubating",
-    NO_GROWING_EGGS = "No eggs are growing right now",
-    NO_COINS = "Not enough coins. Place pets in your pen!",
-    MAX_LEVEL = "Already fully upgraded",
-    NOT_TRAINING = "Start training first",
-	NO_FOOD = "No Boss Food! Deal 10%+ boss damage to earn food",
-	TRAINING_ACTIVE = "Leave training before attacking",
-	PEN_FULL = "Pen is full (max 4 pets)",
-	STAGE_LOCKED = "Beat the boss before this gate first",
-	NOT_ADMIN = "Only the developers can use this",
-	PET_LIMIT = "Too many pets. Remove some first",
-	NOT_IN_PEN = "Walk into your own pen to place this pet",
-	NOT_HOLDING = "You are not holding a pet",
-	NO_CHARM = "You do not own that charm yet",
-	ALREADY_OWNED = "You already own that charm",
-	RATE_LIMIT = "Slow down — sending actions too fast",
-	INVALID_STARTER = "Invalid starter animal",
-	ALREADY_SELECTED = "You already chose your starter animal",
-	TUTORIAL_INACTIVE = "Tutorial is not active",
-	INVALID_STEP = "Cannot do that in this tutorial step",
-	STARTER_PROTECTED = "Starter pet cannot be sold",
-	CANNOT_SELL = "Cannot sell this pet right now",
-	LAST_PET = "Cannot sell your last pet",
-}
-
-
-local success={
-    PickUpEgg="Egg secured! Follow the trail and press E at the nest",
-    UpgradeHouse="House upgraded! New look and an extra egg slot",
-    UpgradeDummy="Dummy upgraded! More XP per hit",
-    SetPetInPen="Pen updated",
-    FeedPet="Fed pet! +25 XP, +35 HP",
-    AdminCommand="Admin: done",
-    BuyNeckCharm="New charm! Its dice roll every time you hatch an egg",
-    EquipNeckCharm="Charm changed",
-    AttackCarrier="Egg dropped!",
-    ChooseStarterPet="Welcome! Your starter companion is ready!",
-    GrowAllEggs="All eggs are ready to hatch!",
-}
 net.On("ActionResult",function(res)
     if res.Action=="ClaimIndex" then
         pendingClaim=nil
@@ -848,10 +757,11 @@ net.On("ActionResult",function(res)
         if res.Action=="ChooseStarterPet" then tutorialPanel.unlock() end
         if res.Action=="BuyNeckCharm" or res.Action=="EquipNeckCharm" then shopPanel.unlock() end
         if res.Action=="TrainManual" or res.Action=="TrainPet" then world.CancelPendingFirstStrike() end
-        if res.Code~="UNCHANGED" then notify(RESULT_MESSAGES[res.Code] or res.Code,true) end
+        if res.Code~="UNCHANGED" then notify(messages.failed[res.Code] or res.Code,true) end
         return
     end
-    if success[res.Action] then notify(success[res.Action]) end
+    local done=messages.done[res.Action]
+    if done then notify(done) end
 end)
 -- Walking up to the plaza stall opens its window, walking away closes it.
 charmShop.start(function()
