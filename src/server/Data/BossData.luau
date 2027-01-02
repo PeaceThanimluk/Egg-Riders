@@ -1,7 +1,7 @@
 -- Static boss configuration and balancing data. No gameplay logic.
 -- Server-only: lives under ServerScriptService so clients cannot read it.
 -- Boss visuals (species model, colours, name tag) are client-side in
--- ReplicatedStorage/Modules/World/Renderers/WorldVisuals (BOSS_LOOK) and are not duplicated here.
+-- ReplicatedStorage/Modules/World/Renderers/Bosses/BossVisuals (BOSS_LOOK) and are not duplicated here.
 --
 -- Boss entry fields:
 --   Id          : unique boss identifier (matches Features/Boss/Skills/<Id>/)

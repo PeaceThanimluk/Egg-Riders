@@ -5,8 +5,8 @@
 --   update(t, dt, target)   one frame; target is the position to look at, or nil
 -- CharmShop decides when each of those happens. Purely visual, built on each client.
 local TweenService = game:GetService("TweenService")
-local modulesRoot = script.Parent.Parent.Parent
-local Models = require(modulesRoot:WaitForChild("Models"):WaitForChild("CharmModels"))
+local modulesRoot = script.Parent.Parent.Parent.Parent
+local Models = require(modulesRoot:WaitForChild("Models"):WaitForChild("Props"):WaitForChild("CharmModels"))
 local Sfx = require(modulesRoot:WaitForChild("UI"):WaitForChild("Kit"):WaitForChild("Sfx"))
 local Keeper = {}
 local V, cf, rot = Vector3.new, CFrame.new, CFrame.Angles

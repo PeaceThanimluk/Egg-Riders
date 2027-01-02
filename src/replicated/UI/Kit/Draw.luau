@@ -1,6 +1,7 @@
 -- Egg Riders | Stud UI drawing helpers, client only
 local K = require(script.Parent:WaitForChild("KitUI"))
 local Models = require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("ModelFactory"))
+local EggModel = require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("Eggs"):WaitForChild("EggModel"))
 local Symbols=require(script.Parent:WaitForChild("Symbols"))
 local D={Motion=true}
 local U,A=UDim2.fromOffset,Vector2.new
@@ -111,7 +112,7 @@ function D.icon(parent,key,x,y,size,burst,mutation)
         
     end
     local eggType=key:match("^Egg:(.+)$")
-    local eggMeta=eggType and Models.EGG_META and Models.EGG_META[eggType]
+    local eggMeta=eggType and EggModel.EGG_META[eggType]
     local eggStage=key=="Egg" and 1 or key=="Egg2" and 2 or (eggMeta and eggMeta.stage) or (eggType and 1)
     if not eggStage and not key:match("^Pet:") then return D.image(parent,key,x,y,size,4) end
     local view=D.box(parent,"Portrait",x,y,size,size,4,"ViewportFrame")
@@ -120,7 +121,7 @@ function D.icon(parent,key,x,y,size,burst,mutation)
     view.LightDirection=Vector3.new(-1,-2,1)
     local model
     if eggStage then
-        model=Models.BuildVoxelEgg("Shell",1,eggStage,eggType)
+        model=EggModel.Build("Shell",1,eggStage,eggType)
     else
         local rig=Models.BuildAnimalRig("Pet",key:sub(5))
         Models.Mutate(rig,mutation)

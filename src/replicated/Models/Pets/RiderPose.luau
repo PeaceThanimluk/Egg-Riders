@@ -1,6 +1,6 @@
 -- Pose the visual skeleton after the Animator, leaving the Humanoid free to run.
 local Pose = {}
-local ModelFactory = require(script.Parent:WaitForChild("ModelFactory"))
+local PetAnimation = require(script.Parent:WaitForChild("PetAnimation"))
 local cf, rot = CFrame.new, CFrame.Angles
 local function groundHeight(hum, root, char)
     local leg = char:FindFirstChild("Left Leg")
@@ -134,7 +134,7 @@ function Pose.sample(state,char,root,session,t,now)
     local rig = state.rig
     state.speed, state.strike, state.wind = speed, strike, wind
     state.offset = cf(0,rig.baseHipHeight-height+wind*.13+strike*.07,-state.seatZ-advance)*rot(lean,0,0)
-    local bob = ModelFactory.SampleFlightLift(rig, t, speed)
+    local bob = PetAnimation.SampleFlightLift(rig, t, speed)
     local seat = (state.offset * cf(0,state.seatY+bob,state.seatZ)).Position
     local wideRatio = math.clamp((state.width - 2.2) / 3.5, 0, 1)
     local extraLift = wideRatio * .28

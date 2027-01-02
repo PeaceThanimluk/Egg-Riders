@@ -2,7 +2,7 @@
 -- Beats: egg drops -> rattles and cracks -> odds slam in one digit at a time -> shell bursts -> pet.
 -- Only the SKIP button skips: players click all the time, because a click is also their attack.
 local D=require(script.Parent.Parent:WaitForChild("Kit"):WaitForChild("Draw"))
-local Models=require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("ModelFactory"))
+local EggModel=require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("Eggs"):WaitForChild("EggModel"))
 local Sfx=require(script.Parent.Parent:WaitForChild("Kit"):WaitForChild("Sfx"))
 local Run=game:GetService("RunService")
 local TweenService=game:GetService("TweenService")
@@ -50,7 +50,7 @@ local function run(layer,pet,name,odds)
     glowFade.Transparency=NumberSequence.new(.35,.85) glowFade.Rotation=90
 
     -- Egg, split into top and bottom shells along the crack line (matches the 4 Forest Egg types!).
-    local eggType=pet.EggType or Models.InferEggType(pet.Species,pet.OriginStage)
+    local eggType=pet.EggType or EggModel.InferEggType(pet.Species,pet.OriginStage)
     local eggKey=eggType and ("Egg:"..eggType) or (pet.OriginStage==2 and "Egg2" or "Egg")
     local egg=D.icon(stage,eggKey,165,26,330,false)
     local model=egg:FindFirstChildOfClass("Model")
