@@ -142,7 +142,9 @@ groups[mount]=rideUI.scale
 local bossBar=BossHealthBar.new(hud)
 groups[bossBar.group]=bossBar.scale
 local shade=box(windowLayer,"Shade",0,0,0,0,10,"TextButton")
-shade.Size=UDim2.fromScale(1,1) shade.BackgroundColor3=Color3.new() shade.BackgroundTransparency=.45 shade.Visible=false
+-- Reach past CoreUISafeInsets on all edges so the Topbar strip and mobile notches are dimmed too.
+shade.AnchorPoint=A(.5,.5) shade.Position=UDim2.fromScale(.5,.5)
+shade.Size=UDim2.new(1,400,1,400) shade.BackgroundColor3=Color3.new() shade.BackgroundTransparency=.45 shade.Visible=false
 local win=tile(windowLayer,"PageWindow",0,0,586,377,"navy",11)
 win.AnchorPoint=A(.5,.5) win.Position=UDim2.fromScale(.5,.5) win.Visible=false win.Active=true
 local winScale=Instance.new("UIScale",win)
