@@ -13,7 +13,7 @@ local modulesRoot = worldRoot.Parent
 local modelsDir = modulesRoot:WaitForChild("Models")
 local sharedMathDir = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Math")
 
-local ModelFactory = require(modelsDir:WaitForChild("ModelFactory"))
+local TrainingDummyModel = require(modelsDir:WaitForChild("Props"):WaitForChild("TrainingDummyModel"))
 local DummyStyles = require(modelsDir:WaitForChild("DummyStyles"))
 local NetworkAdapter = require(modulesRoot:WaitForChild("Net"):WaitForChild("NetworkAdapter"))
 local FX = require(modulesRoot:WaitForChild("FX"):WaitForChild("AttackFX"))
@@ -26,7 +26,7 @@ local Training = {}
 
 export type DummyEntry = {
 	penId: string,
-	rig: ModelFactory.TrainingDummyRig,
+	rig: TrainingDummyModel.Rig,
 	baseCF: CFrame,
 	pos: Vector3,
 	outward: Vector3,
@@ -75,9 +75,9 @@ local function ensureAllFrontYardDummies(localPenId: string?, localDummyLevel: n
 			local dummyPos, outward, riderSpot = computeFrontYardPlacement(penId)
 			if dummyPos and outward and riderSpot then
 				local baseCF = CFrame.lookAt(dummyPos, dummyPos + outward)
-				local rig = ModelFactory.BuildTrainingDummy("TrainingDummy_" .. penId)
+				local rig = TrainingDummyModel.Build("TrainingDummy_" .. penId)
 				rig.model.Parent = trainingDummyGroup
-				ModelFactory.AnimateTrainingDummy(rig, baseCF, 0, 0)
+				TrainingDummyModel.Animate(rig, baseCF, 0, 0)
 
 				entry = {
 					penId = penId,
@@ -266,7 +266,7 @@ function Training.HitTrainingDummy(penId: string, style: any?)
 	end
 	local camera = Workspace.CurrentCamera
 	if camera and (camera.CFrame.Position - hitOrigin).Magnitude < 160 then
-		ModelFactory.SpawnStrawBurst(container, hitOrigin, -entry.outward)
+		TrainingDummyModel.SpawnStrawBurst(container, hitOrigin, -entry.outward)
 	end
 end
 
@@ -461,7 +461,7 @@ function Training.step(myRoot: BasePart?, dt: number)
 			entry.wobbleAmp = math.max(0, entry.wobbleAmp - dt * 2.2)
 			local wx = math.sin(entry.wobblePhase) * math.rad(20) * entry.wobbleAmp
 			local wz = math.cos(entry.wobblePhase * 0.7) * math.rad(11) * entry.wobbleAmp
-			ModelFactory.AnimateTrainingDummy(entry.rig, entry.baseCF, wx, wz)
+			TrainingDummyModel.Animate(entry.rig, entry.baseCF, wx, wz)
 		end
 	end
 end
