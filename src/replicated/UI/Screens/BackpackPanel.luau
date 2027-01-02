@@ -143,7 +143,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 	countLabel.Size = U(280, 20)
 	countLabel.BackgroundTransparency = 1
 	countLabel.Font = Enum.Font.GothamBold
-	countLabel.Text = "Pets: 0/" .. tostring(InventoryState.MAX_PET_BAG)
+	countLabel.Text = "Pets: 0"
 	countLabel.TextColor3 = Color3.fromRGB(242, 245, 250)
 	countLabel.TextSize = 15
 	countLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -405,12 +405,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 
 	local function updateHeader(player: any)
 		local activeCat = InventoryState.activeCategory
-		local info = InventoryState.categoryCount(player, activeCat)
-		if info.max then
-			countLabel.Text = string.format("%s: %d/%d", activeCat, info.count, info.max)
-		else
-			countLabel.Text = string.format("%s: %d", activeCat, info.count)
-		end
+		countLabel.Text = string.format("%s: %d", activeCat, InventoryState.categoryCount(player, activeCat))
 	end
 
 	local function renderItems(player: any)

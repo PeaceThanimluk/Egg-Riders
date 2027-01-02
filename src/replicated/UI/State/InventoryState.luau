@@ -15,13 +15,7 @@ export type CategoryDef = {
 	iconKey: string,
 }
 
-export type CategoryCount = {
-	count: number,
-	max: number?,
-}
-
 local MAX_HOTBAR_SLOTS = 9
-local MAX_PET_BAG = 80 -- mirrors server MAX_PETS cap in Admin.luau
 
 local CATEGORIES: { CategoryDef } = table.freeze({
 	table.freeze({ id = "Pets", label = "Pets", iconKey = "paw" }),
@@ -34,7 +28,6 @@ local stateVersion = 0
 
 local InventoryState = {
 	MAX_HOTBAR_SLOTS = MAX_HOTBAR_SLOTS,
-	MAX_PET_BAG = MAX_PET_BAG,
 	Categories = CATEGORIES,
 	activeCategory = "Pets" :: CategoryId,
 	searchQuery = "" :: string,
@@ -281,18 +274,13 @@ function InventoryState.filteredItems(player: any, category: CategoryId?, query:
 	return result
 end
 
-function InventoryState.categoryCount(player: any, category: CategoryId?): CategoryCount
+-- How many items the player has in a category. There is no bag limit in the game, so only the number is shown.
+function InventoryState.categoryCount(player: any, category: CategoryId?): number
 	local cat = category or InventoryState.activeCategory
 	if cat == "Pets" then
-		return {
-			count = #InventoryState.bagPets(player),
-			max = MAX_PET_BAG,
-		}
+		return #InventoryState.bagPets(player)
 	end
-	return {
-		count = 0,
-		max = nil,
-	}
+	return 0
 end
 
 function InventoryState.setCategory(category: CategoryId): boolean
