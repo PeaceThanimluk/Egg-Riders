@@ -6,15 +6,24 @@ local player=Players.LocalPlayer
 local playerGui=player:WaitForChild("PlayerGui")
 local gui=playerGui:WaitForChild("EggRidersHUD",30) or playerGui:WaitForChild("EggRidersHUD")
 local ui=RS:WaitForChild("Modules"):WaitForChild("UI")
-local D=require(ui:WaitForChild("Stud"):WaitForChild("Draw"))
-local panels=require(ui.Stud:WaitForChild("CollectionPanels"))
-local hatchShow=require(ui.Stud:WaitForChild("HatchShow"))
-local net=require(ui:WaitForChild("NetworkAdapter"))
-local world=require(ui:WaitForChild("WorldVisuals"))
-local theme=require(ui:WaitForChild("UITheme"))
-local zoneBanner=require(ui:WaitForChild("ZoneBanner"))
+local uiCore=ui:WaitForChild("Core")
+local uiStud=ui:WaitForChild("Stud")
+local uiPanels=ui:WaitForChild("Panels")
+local uiWorld=ui:WaitForChild("World")
+local uiFX=ui:WaitForChild("FX")
+local uiTutorial=ui:WaitForChild("Tutorial")
+local D=require(uiStud:WaitForChild("Draw"))
+local panels=require(uiPanels:WaitForChild("CollectionPanels"))
+local hatchShow=require(uiPanels:WaitForChild("HatchShow"))
+local TutorialPanel=require(uiTutorial:WaitForChild("TutorialPanel"))
+local RideButton=require(uiPanels:WaitForChild("RideButton"))
+local net=require(uiCore:WaitForChild("NetworkAdapter"))
+local world=require(uiWorld:WaitForChild("WorldVisuals"))
+local theme=require(uiCore:WaitForChild("UITheme"))
+local zoneBanner=require(uiPanels:WaitForChild("ZoneBanner"))
 local bossPath=require(RS:WaitForChild("Shared"):WaitForChild("BossPath"))
-local adminPanel=require(ui:WaitForChild("AdminPanel"))
+local adminPanel=require(uiPanels:WaitForChild("AdminPanel"))
+local attackFX=require(uiFX:WaitForChild("AttackFX"))
 local U,A=UDim2.fromOffset,Vector2.new
 local box,tile,txt,icon,button,bar=D.box,D.tile,D.text,D.icon,D.button,D.bar
 gui.ResetOnSpawn=false gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
@@ -43,6 +52,8 @@ end
 local function active()
     local mount=petById(snap.Player.MountedPetId)
     if mount then return mount end
+    local held=petById(snap.Player.HeldPetId)
+    if held then return held end
     local choice=petById(selected)
     if choice and not choice.InPen and choice.HP>0 then return choice end
     for _,v in snap.Player.Pets do
@@ -189,18 +200,17 @@ local function ride(pet)
 end
 local function toggleMount()
     local pet=active()
-    if snap.Player.HeldPetId then net.StowPet() return end
     if pet and pet.InPen then open("Pets") else ride(pet) end
 end
--- Lift the active pet. It is put down with a click on the ground of the own pen.
-local function doHold()
-    local p=snap.Player
-    if p.CarriedEggId or p.Training or p.HeldPetId then return end
-    local pet=active()
+local function toggleHoldPet(pet)
     if not pet then return end
-    if pet.InPen then open("Pets") return end
-    selected=pet.Id
-    net.HoldPet(pet.Id)
+    if snap.Player.HeldPetId==pet.Id then
+        net.StowPet()
+    else
+        if snap.Player.CarriedEggId then notify("Place your egg before holding a pet",true) return end
+        selected=pet.Id
+        net.HoldPet(pet.Id)
+    end
 end
 local biteReady=0
 local function doAttack()
@@ -208,16 +218,15 @@ local function doAttack()
     local b=focus()
     if not p.MountedPetId or p.Training or os.clock()<biteReady then return end
     biteReady=os.clock()+.65
+    local ch=player.Character
+    local hrp=ch and ch:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        attackFX.hitbox(hrp,16,Color3.fromRGB(115,244,255),0.45)
+    end
     local e=rivalInReach()
     if e then net.AttackCarrier(e.CarrierUserId,e.Id)
     elseif b.Status=="Alive" and bossDistance(b)<=16 then net.AttackBoss(b.Stage,b.Round)
     else world.Swing() end
-end
-local function doEgg()
-    if snap.Player.CarriedEggId then return end
-    for _,e in snap.Eggs do
-        if (e.Status=="Available" or e.Status=="Dropped") and dist(e.Position)<=9 then net.PickUpEgg(e.Id) return end
-    end
 end
 local function placePetAt(position,isTouch)
     if not world.InsideOwnPen() then notify("Carry your pet into your pen first",true) return end
@@ -239,10 +248,10 @@ local function hatch(item)
     net.HatchEgg(readyEgg.Id)
     task.delay(5,function() if pendingHatch==readyEgg.Id then pendingHatch=nil end end)
 end
-local mount,mountText=button(acts,"Ride","Ride",0,126,162,54,"green",toggleMount)
-local attack,attackText=button(acts,"Attack","Attack",0,63,162,54,"red",doAttack)
-local egg,eggText=button(acts,"Egg","Pick up",0,0,162,54,"gold",doEgg)
-local hold,holdText=button(acts,"Hold","Hold",0,63,162,54,"blue",doHold)
+local rideUI=RideButton.new(hud,toggleMount)
+local mount=rideUI.group
+groups[mount]=rideUI.scale
+local attack,attackText=button(acts,"Attack","Attack",0,126,162,54,"red",doAttack)
 local shade=box(root,"Shade",0,0,0,0,10,"TextButton")
 shade.Size=UDim2.fromScale(1,1) shade.BackgroundColor3=Color3.new() shade.BackgroundTransparency=.45 shade.Visible=false
 local win=tile(root,"Window",0,0,586,377,"navy",11)
@@ -260,7 +269,7 @@ local function close()
 end
 button(header,"Close","X",529,4,53,50,"red",close)
 shade.Activated:Connect(close)
-settingsPanel=require(ui.Stud:WaitForChild("SettingsPanel")).new(root,close,require(ui:WaitForChild("Sfx")),world)
+settingsPanel=require(uiPanels:WaitForChild("SettingsPanel")).new(root,close,require(uiCore:WaitForChild("Sfx")),world)
 
 ----------------------------------------------------------------------
 -- MY ANIMALS PANEL (Image 1) & BOTTOM CARRY HOTBAR (Image 2)
@@ -383,7 +392,7 @@ renderHotbar=function(forceBounceId: string?)
     local p=snap.Player
     local carried={}
     for _,v in p.Pets do
-        if not v.InPen then table.insert(carried,v) end
+        if not v.InPen and v.Id~=p.MountedPetId then table.insert(carried,v) end
     end
     carriedPetsCache=carried
 
@@ -438,12 +447,7 @@ renderHotbar=function(forceBounceId: string?)
 
         local scObj=Instance.new("UIScale",slot)
         slot.Activated:Connect(function()
-            selected=v.Id
-            if snap.Player.MountedPetId==v.Id then
-                net.DismountPet()
-            else
-                net.MountPet(v.Id)
-            end
+            toggleHoldPet(v)
             refresh(snap)
         end)
 
@@ -626,7 +630,10 @@ render=function()
             local bgCol=petColors[v.Rarity] or "blue"
             local portBox=tile(rowCard,"PortraitBg",8,8,72,72,bgCol,15,function()
                 selected=v.Id
-                if not v.InPen then ride(v) end
+                if not v.InPen then
+                    toggleHoldPet(v)
+                    close()
+                end
             end)
             icon(portBox,"Pet:"..v.Species,3,2,66,false,v.Mutation)
 
@@ -754,31 +761,25 @@ local function live()
     local rival=e and e.CarrierUserId and e.CarrierUserId~=player.UserId and Players:GetPlayerByUserId(e.CarrierUserId)
     local target=rival and rival.Character and rival.Character:FindFirstChild("HumanoidRootPart")
     local pvp=rivalInReach()~=nil
-    mount.Visible=not carrying
     local picked=active()
-    mountText.Text=(holding and "Put away" or rider and "Dismount" or picked and picked.InPen and "My pets" or "Ride")..hintKey("R")
+    local training=p.Training
+    mount.Visible=not carrying and not training and not world.IsInTrainingMode() and (picked~=nil)
+    local rideMode=rider and "unmount" or (picked and picked.InPen) and "pets" or "ride"
+    rideUI.update(rideMode,picked,UIS.PreferredInput==Enum.PreferredInput.Touch)
+    local hotbarLift=hotbarGroup.Visible and (math.floor(74*hotbarScale.Scale)+18) or 14
+    mount.Position=UDim2.new(.5,0,1,-hotbarLift)
     attack.Visible=rider and (pvp or b.Status=="Alive" and bossDist<=16) or false
     attackText.Text=(pvp and "Strike" or "Attack")..hintKey("F")
-    local loose=false
-    for _,item in snap.Eggs do
-        if (item.Status=="Available" or item.Status=="Dropped") and dist(item.Position)<=9 then loose=true end
-    end
-    egg.Visible=not carrying and rider and loose
-    hold.Visible=not holding and not carrying and not attack.Visible and not egg.Visible and picked~=nil and not picked.InPen and (not rider or inPen)
-    holdText.Text="Hold"..hintKey("G")
-    eggText.Text="Pick up"..hintKey("E")
-    egg.Position=U(0,attack.Visible and 0 or 63)
     local function distance(d) return d==math.huge and "..." or math.floor(d+.5).." studs" end
     local timer=nest.HatchAt and theme.FormatTime(nest.HatchAt-now)
     local eggs=nest.Eggs or {}
     local ready=0
     for _,item in eggs do if item.Ready then ready+=1 end end
     readyGroup.Visible=ready>0 and not revealing and not carrying and not homeGuide
-    local above=p.Training and 70*groups[stopGroup].Scale or 103*groups[companion].Scale
+    local above=training and 70*groups[stopGroup].Scale or (hotbarLift+(mount.Visible and math.floor(72*groups[mount].Scale)+8 or 0))
     readyGroup.Position=UDim2.new(.5,0,1,-math.floor(above)-9)
     readyText.Text="HATCH!  ("..ready..")"
     if ready>0 then timer="READY" end
-    local training=p.Training
     local farBoss=b.Status=="Alive" and bossDist>=60
     status.BossHP.Visible=not training and not farBoss
     status.TrainingXP.Visible=training~=nil
@@ -786,7 +787,7 @@ local function live()
     companion.Visible=picked~=nil and not training
     hint.Position=U(0,farBoss and 31 or 57)
     if training and picked then
-        attack.Visible=false egg.Visible=false hold.Visible=false
+        attack.Visible=false
         title.Text=fullName(picked).."   •   LV. "..picked.Level
         progress(picked.XP,picked.NextXP,picked.XP.." / "..picked.NextXP.." XP")
         hint.Text="AUTO ATTACK     •     NEXT  LV. "..(picked.Level+1).."     •     +"..training.Gain.." XP / HIT   •   DUMMY "..(nest.DummyLevel or 1)
@@ -825,6 +826,9 @@ local function live()
     end
 end
 local syncAdmin=adminPanel.start(root,active,notify)
+local tutorialPanel=TutorialPanel.new(root,function(species)
+    net.ChooseStarterPet(species)
+end)
 refresh=function(nextSnap)
     if nextSnap.Revision<snap.Revision then return end
     local deposited=snap.Player.CarriedEggId and not nextSnap.Player.CarriedEggId and #(nextSnap.Player.Nest.Eggs or {})>#(snap.Player.Nest.Eggs or {})
@@ -877,6 +881,7 @@ refresh=function(nextSnap)
     renderHotbar(newlyPickedId)
     world.Sync(snap)
     syncAdmin(snap)
+    tutorialPanel.sync(snap.Player.Tutorial)
 end
 
 layout=function()
@@ -896,9 +901,11 @@ layout=function()
     if touch then groups[acts].Scale=math.max(.74,s) end
     acts.Position=UDim2.new(1,-12,floating and .5 or 1,floating and math.floor(57*s)-((touch and h<380) and 30 or 0) or -15)
     companion.AnchorPoint=A(0,1); companion.Position=UDim2.new(0,12,1,-10); hotbarScale.Scale=math.clamp(s,0.72,1.08); animalsScale.Scale=math.min((w-24)/410,(h-110)/480,1.08)
+    tutorialPanel.scale.Scale=math.min((w-24)/700,(h-24)/490,1.08)
     if w<535 then
         groups[readyGroup].Scale=math.min(.62,s)
         groups[stopGroup].Scale=math.min(.58,s)
+        groups[mount].Scale=math.min(.78,s)
     end
     if narrow and touch then groups[companion].Scale=math.clamp((w-160)/276,.5,s) end
     settingsPanel.scale.Scale=math.min((w-22)/590,(h-20)/536,1.2)
@@ -918,6 +925,7 @@ UIS:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
 UIS.InputBegan:Connect(function(input,processed)
     if processed or revealing or UIS:GetFocusedTextBox() then return end
     local code=input.KeyCode
+    if tutorialPanel.isOpen() then return end
     if modal then
         if code==Enum.KeyCode.P or code==Enum.KeyCode.ButtonB or code==Enum.KeyCode.X then close() end
         return
@@ -931,26 +939,23 @@ UIS.InputBegan:Connect(function(input,processed)
     elseif code==Enum.KeyCode.P then open("Pets")
     elseif code==Enum.KeyCode.R and mount.Visible then toggleMount()
     elseif code==Enum.KeyCode.F and attack.Visible then doAttack()
-    elseif code==Enum.KeyCode.E and egg.Visible then doEgg()
-    elseif code==Enum.KeyCode.G and hold.Visible then doHold()
     elseif code.Value>=Enum.KeyCode.One.Value and code.Value<=Enum.KeyCode.Nine.Value then
         local idx=(code.Value-Enum.KeyCode.One.Value)+1
         local targetPet=carriedPetsCache[idx]
         if targetPet then
-            selected=targetPet.Id
-            if snap.Player.MountedPetId==targetPet.Id then net.DismountPet() else net.MountPet(targetPet.Id) end
+            toggleHoldPet(targetPet)
             refresh(snap)
         end
     end
 end)
 UIS.TouchTap:Connect(function(positions,processed)
-    if processed or revealing or modal or not snap.Player.HeldPetId then return end
+    if processed or revealing or tutorialPanel.isOpen() or modal or not snap.Player.HeldPetId then return end
     placePetAt(positions[1],true)
 end)
 net.On("StateChanged",refresh)
 net.On("Notification",function(kind,msg) notify(msg,kind=="Warning") end)
 net.On("PetHatched",function(pet)
-    if pet.DevSample or revealing then return end
+    if pet.DevSample or pet.OriginStage==0 or revealing then return end
     revealing=true
     pendingHatch=nil
     task.defer(function()
@@ -990,6 +995,10 @@ local RESULT_MESSAGES: { [string]: string } = {
 	NOT_HOLDING = "You are not holding a pet",
 	NO_CHARM = "You do not own that charm yet",
 	RATE_LIMIT = "Slow down — sending actions too fast",
+	INVALID_STARTER = "Invalid starter animal",
+	ALREADY_SELECTED = "You already chose your starter animal",
+	TUTORIAL_INACTIVE = "Tutorial is not active",
+	INVALID_STEP = "Cannot do that in this tutorial step",
 }
 
 
@@ -1002,6 +1011,7 @@ local success={
     AdminCommand="Admin: done",
     EquipCharm="Charm changed",
     AttackCarrier="Egg dropped!",
+    ChooseStarterPet="Welcome! Your starter companion is ready!",
 }
 net.On("ActionResult",function(res)
     if res.Action=="ClaimIndex" then
@@ -1013,6 +1023,7 @@ net.On("ActionResult",function(res)
     if not res.Ok then
         if res.Action=="StrikeDummy" and res.Code=="COOLDOWN" then return end
         if res.Action=="HatchEgg" then pendingHatch=nil end
+        if res.Action=="ChooseStarterPet" then tutorialPanel.unlock() end
         if res.Action=="TrainManual" or res.Action=="TrainPet" then world.CancelPendingFirstStrike() end
         if res.Code~="UNCHANGED" then notify(RESULT_MESSAGES[res.Code] or res.Code,true) end
         return

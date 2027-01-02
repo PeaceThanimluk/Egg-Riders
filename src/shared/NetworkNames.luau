@@ -31,8 +31,17 @@ export type IndexEntry = {
     Species: string, Rarity: string, Stage: number, Income: number,
     Coins: number, Food: number, Unlocked: boolean, Claimed: boolean,
 }
+export type TutorialOption = {
+    Species: string, DisplayName: string, Rarity: string, Speed: number,
+    HP: number, ATK: number, Money: number,
+}
+export type TutorialState = {
+    Active: boolean, Completed: boolean, CurrentStepId: string?,
+    Title: string?, Description: string?, StarterOptions: {TutorialOption}?,
+}
 export type PlayerData = {
     PetIndex: {IndexEntry}, -- per species, remains unlocked after sale, current session
+    Tutorial: TutorialState?, -- active tutorial state, omitted/completed once done
     UserId: number, PenId: string, Coins: number, Food: number,
     HouseCost: number?, DummyCost: number?, DummyGain: number?, NextGain: number?,
     SamplesGranted: boolean?, IsAdmin: boolean?,
@@ -88,6 +97,7 @@ local C2S = table.freeze({
     ClaimIndex = "ClaimIndex", -- (requestId: string, species: string or "All") pays once, Result.CoinsEarned + FoodEarned
     SellPet = "SellPet", -- (requestId: string, petId: string) one owned bag pet; OK returns Result.CoinsEarned
     SetPetInPen = "SetPetInPen", -- (requestId: string, petId: string, placed: boolean)
+    ChooseStarterPet = "ChooseStarterPet", -- (requestId: string, species: string) tutorial starter selection
 })
 local S2C = table.freeze({
     StateChanged = "StateChanged", -- (snapshot: Snapshot) per-recipient replacement

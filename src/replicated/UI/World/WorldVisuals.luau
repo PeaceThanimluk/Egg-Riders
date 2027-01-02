@@ -1,0 +1,1511 @@
+--!strict
+-- Egg Riders Client-Side 3D Visuals Renderer (Articulated Stud-Voxel Edition)
+-- Driven by Snapshot (Boss, Field Nest, Egg, Riders, Nest) + Front-Yard Per-Player Training Dummies
+-- with Over-the-Right-Shoulder Training Camera, Left-Click Pet Strike & 3D Straw Burst VFX.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local uiRoot = script.Parent.Parent
+local coreDir = uiRoot:WaitForChild("Core")
+local modelsDir = uiRoot:WaitForChild("Models")
+local fxDir = uiRoot:WaitForChild("FX")
+
+local UITheme = require(coreDir:WaitForChild("UITheme"))
+local ModelFactory = require(modelsDir:WaitForChild("ModelFactory"))
+local NetworkAdapter = require(coreDir:WaitForChild("NetworkAdapter"))
+
+local EggWeight = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("EggWeight"))
+local FieldNest = require(modelsDir:WaitForChild("FieldNest"))
+local Pose = require(modelsDir:WaitForChild("RiderPose"))
+local Bite = require(fxDir:WaitForChild("BiteFX"))
+local FX = require(fxDir:WaitForChild("AttackFX"))
+local Sfx = require(coreDir:WaitForChild("Sfx"))
+local House = require(script.Parent:WaitForChild("HouseVisuals"))
+local Gates = require(script.Parent:WaitForChild("StageGates"))
+local DummyStyles = require(modelsDir:WaitForChild("DummyStyles"))
+local TrainRing = require(script.Parent:WaitForChild("TrainRing"))
+local PlaceGuide = require(script.Parent:WaitForChild("PlaceGuide"))
+local CharmDrop = require(fxDir:WaitForChild("CharmDrop"))
+local BossPath = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("BossPath"))
+local WorldVisuals = {}
+
+local existingRoot = Workspace:FindFirstChild("EggRidersClientVisuals")
+if existingRoot then
+	existingRoot:Destroy()
+end
+local container = Instance.new("Folder")
+container.Name = "EggRidersClientVisuals"
+container.Parent = Workspace
+local layers = require(script.Parent:WaitForChild("VisibilityLayers")).new(container, Players.LocalPlayer.UserId)
+function WorldVisuals.SetLayerVisible(key: string, visible: boolean)
+	layers.set(key, visible)
+end
+House.setup(container)
+Gates.setup(container)
+TrainRing.setup(container)
+
+local function makeBillboard(adornee: BasePart, offset: Vector3, text: string, color: Color3): (BillboardGui, TextLabel)
+	local bb = Instance.new("BillboardGui")
+	bb.Adornee = adornee
+	bb.StudsOffset = offset
+	bb.Size = UDim2.fromOffset(180, 40)
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 450
+	bb.Parent = adornee
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = UITheme.Colors.PanelBg
+	bg.BackgroundTransparency = 0.18
+	bg.Parent = bb
+	UITheme.AddCorner(bg, 8)
+	UITheme.AddStroke(bg, color, 2)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.Font = UITheme.Fonts.Heading
+	lbl.Text = text
+	lbl.TextColor3 = color
+	lbl.TextScaled = true
+	lbl.Parent = bg
+	UITheme.AddTextConstraint(lbl, 11, 16)
+
+	return bb, lbl
+end
+
+local function setModelVisible(model: Model, visible: boolean)
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name ~= "Root" and d.Name ~= "EggCore" then
+			local baseTr = (d:GetAttribute("BaseTransparency") :: number?) or 0
+			d.Transparency = visible and baseTr or 1
+		elseif d:IsA("ParticleEmitter") or d:IsA("PointLight") then
+			d.Enabled = visible
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- 1-3. ONE BOSS, NEST AND FIELD EGG PER STAGE
+----------------------------------------------------------------------
+local BOSS_LOOK: { [number]: any } = {
+	{ species = "ForestGolem", tag = Vector3.new(0, 9.4, 0), color = Color3.fromRGB(78, 255, 148), fx = Color3.fromRGB(78, 255, 148) },
+	{ species = "FrostWolf", tag = Vector3.new(0, 10.5, 0), color = Color3.fromRGB(110, 228, 255), fx = Color3.fromRGB(96, 226, 255) },
+}
+type StageVisual = {
+	rig: ModelFactory.ArticulatedRig, billboard: BillboardGui, label: TextLabel, look: any,
+	hp: number?, recoil: number, alive: boolean, shown: boolean?, pos: Vector3,
+	body: Vector3, yaw: number, dying: any?, strikeSeen: number?,
+	stepIdx: number?,
+	nest: Model,
+}
+type FieldEggVisual = {
+	id: string, stage: number, eggType: string?,
+	model: Model, billboard: BillboardGui, label: TextLabel, prompt: ProximityPrompt,
+	seat: number, bounds: Vector3, weight: number, factor: number, shown: boolean?,
+}
+local stageVisuals: { [number]: StageVisual } = {}
+local fieldEggs: { [string]: FieldEggVisual } = {}
+
+local function ensureStage(stage: number): StageVisual
+	local found = stageVisuals[stage]
+	if found then
+		return found
+	end
+	local look = BOSS_LOOK[stage] or BOSS_LOOK[1]
+	local rig = ModelFactory.BuildAnimalRig(string.format("Stage%02dBossVisual", stage), look.species)
+	rig.model.Parent = container
+	local billboard, label = makeBillboard(rig.root, look.tag, "Boss", look.color)
+	local nest = FieldNest.build(stage)
+	local entry: StageVisual = {
+		rig = rig, billboard = billboard, label = label, look = look,
+		hp = nil, recoil = 0, alive = true, shown = nil, pos = Vector3.zero,
+		body = Vector3.zero, yaw = math.pi, dying = nil, strikeSeen = nil,
+		stepIdx = nil,
+		nest = nest,
+	}
+	stageVisuals[stage] = entry
+	return entry
+end
+
+local function buildFieldEggVisual(id: string, stage: number, eggType: string?): FieldEggVisual
+	local model, core = ModelFactory.BuildVoxelEgg("FieldEgg_" .. id, 1.15, stage, eggType)
+	local shellCF, shellSize = model:GetBoundingBox()
+	local eggSeat = .41 + model:GetPivot().Position.Y - shellCF.Position.Y + shellSize.Y * .5
+	local look = BOSS_LOOK[stage] or BOSS_LOOK[1]
+	local meta = eggType and ModelFactory.EGG_META[eggType]
+	local tagColor = stage == 2 and look.color or (meta and meta.color or UITheme.Colors.Gold)
+	local bb, lbl = makeBillboard(core, Vector3.new(0, 3.6, 0), meta and string.upper(meta.label) or "EGG!", tagColor)
+	bb.Enabled = false
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "PickUpPrompt"
+	prompt.ActionText = "Pick up"
+	prompt.ObjectText = meta and meta.label or "Egg"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0.8
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Enabled = false
+	prompt.Parent = core
+	prompt.Triggered:Connect(function()
+		NetworkAdapter.PickUpEgg(id)
+	end)
+	setModelVisible(model, false)
+	return {
+		id = id, stage = stage, eggType = eggType,
+		model = model, billboard = bb, label = lbl, prompt = prompt,
+		seat = eggSeat, bounds = shellSize, weight = 0, factor = 1, shown = false,
+	}
+end
+
+-- Beaten bosses crumble into light from the feet up.
+local DISSOLVE = 2.8
+local function startDissolve(entry: StageVisual)
+	local parts = {}
+	local low, high = math.huge, -math.huge
+	for _, p in ipairs(entry.rig.model:GetDescendants()) do
+		if p:IsA("BasePart") and p ~= entry.rig.root then
+			low, high = math.min(low, p.Position.Y), math.max(high, p.Position.Y)
+			table.insert(parts, { part = p, color = p.Color, y = p.Position.Y, gate = 0, drift = Vector3.new(math.random() - 0.5, 1, math.random() - 0.5) })
+		end
+	end
+	local emitters = {}
+	for i, item in ipairs(parts) do
+		item.gate = 0.62 * (item.y - low) / math.max(0.1, high - low) + 0.2 * math.random()
+		if i % 4 == 1 then
+			local e = Instance.new("ParticleEmitter")
+			e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			e.Color = ColorSequence.new(Color3.new(1, 1, 1), entry.look.fx)
+			e.Size = NumberSequence.new(0.9, 0)
+			e.Lifetime, e.Speed, e.Rate = NumberRange.new(0.8, 1.6), NumberRange.new(2, 5), 14
+			e.Acceleration, e.SpreadAngle, e.LightEmission = Vector3.new(0, 7, 0), Vector2.new(180, 180), 1
+			e.Parent = item.part
+			table.insert(emitters, e)
+		end
+	end
+	entry.dying = { at = os.clock(), parts = parts, emitters = emitters }
+end
+local function endDissolve(entry: StageVisual)
+	local d = entry.dying
+	if not d then return end
+	entry.dying = nil
+	for _, item in ipairs(d.parts) do item.part.Color = item.color end
+	for _, e in ipairs(d.emitters) do e:Destroy() end
+end
+local function stepDissolve(entry: StageVisual, t: number)
+	local d = entry.dying
+	local k = (t - d.at) / DISSOLVE
+	if k >= 1 then
+		setModelVisible(entry.rig.model, false)
+		endDissolve(entry)
+		return
+	end
+	for _, item in ipairs(d.parts) do
+		local a = math.clamp((k * 1.02 - item.gate) / 0.2, 0, 1)
+		item.part.Transparency = a
+		if a > 0 then
+			item.part.Color = item.color:Lerp(entry.look.fx, a)
+			item.part.CFrame += item.drift * (a * a * 3.4)
+		end
+	end
+	if k > 0.72 then
+		for _, e in ipairs(d.emitters) do e.Enabled = false end
+	end
+end
+
+local function showFieldEgg(entry: FieldEggVisual, visible: boolean)
+	if entry.shown ~= visible then
+		entry.shown = visible
+		setModelVisible(entry.model, visible)
+	end
+end
+
+----------------------------------------------------------------------
+-- 4. FRONT-YARD PER-PLAYER TRAINING DUMMIES (Pen_01 .. Pen_07)
+----------------------------------------------------------------------
+local latestSnapshot: any = nil
+local mountRigs: { [number]: any } = {}
+local heldRigs: { [number]: any } = {}
+local lastHeldCF: { [number]: CFrame } = {}
+local synced = false
+local fainted: { any } = {}
+local faintSeen: { [number]: number } = {}
+local charmSeen: number? = nil
+local lastMount: { id: string, hp: number }? = nil
+local function rootOf(userId: number?): BasePart?
+	local plr = userId and Players:GetPlayerByUserId(userId)
+	local root = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+type PenPetAgent = {
+	key: string,
+	petId: string,
+	mine: boolean,
+	rate: number,
+	label: TextLabel,
+	prompt: ProximityPrompt?,
+	nextPay: number,
+	hopFrom: Vector3?,
+	hopAt: number,
+	penId: string,
+	rig: ModelFactory.ArticulatedRig,
+	center: Vector3,
+	nestPos: Vector3,
+	groundY: number,
+	pos: Vector3,
+	yaw: number,
+	target: Vector3,
+	state: string, -- "Walk" | "Idle"
+	waitTimer: number,
+	walkSpeed: number,
+	curSpeed: number,
+	phase: number,
+}
+local penPetRigs: { PenPetAgent } = {}
+local nestEggs: { [string]: { model: Model, core: BasePart, label: TextLabel, pos: Vector3, deadline: number, weight: number, height: number, eggId: string } } = {}
+local lastPenSignature = ""
+
+type DummyEntry = {
+	penId: string,
+	rig: ModelFactory.TrainingDummyRig,
+	baseCF: CFrame,
+	pos: Vector3,
+	outward: Vector3,
+	riderSpot: Vector3,
+	wobbleAmp: number,
+	wobblePhase: number,
+	isOwner: boolean,
+}
+
+local trainingDummies: { [string]: DummyEntry } = {}
+local trainDummyCallback: (() -> ())? = nil
+local trainingStateChangedCallback: ((boolean) -> ())? = nil
+local localTrainingActive = false
+local localTrainingPenId: string? = nil
+local lastStrikeAt = 0
+local lastCameraTween: Tween? = nil
+local priorCamera: Enum.CameraType? = nil
+local savedCF: CFrame? = nil
+
+local sharedFrontYardPlacement = require(game:GetService("ReplicatedStorage").Shared.TrainingPlacement)
+local FALLBACK_PENS: { [string]: { entrance: Vector3, pasture: Vector3 } } = {
+	Pen_01 = { entrance = Vector3.new(-80.9, 0, -80.9), pasture = Vector3.new(-107.2, 0, -107.2) },
+	Pen_02 = { entrance = Vector3.new(-114.3, 0, 0), pasture = Vector3.new(-151.5, 0, 0) },
+	Pen_03 = { entrance = Vector3.new(-80.9, 0, 80.8), pasture = Vector3.new(-107.2, 0, 107.1) },
+	Pen_04 = { entrance = Vector3.new(0, 0, 114.2), pasture = Vector3.new(0, 0, 151.5) },
+	Pen_05 = { entrance = Vector3.new(80.8, 0, 80.8), pasture = Vector3.new(107.1, 0, 107.1) },
+	Pen_06 = { entrance = Vector3.new(114.2, 0, -0.1), pasture = Vector3.new(151.5, 0, -0.1) },
+	Pen_07 = { entrance = Vector3.new(80.8, 0, -80.9), pasture = Vector3.new(107.1, 0, -107.2) },
+}
+local function computeFrontYardPlacement(penId: string): (Vector3?, Vector3?, Vector3?)
+	local d, o, r = sharedFrontYardPlacement(penId)
+	local fb = FALLBACK_PENS[penId]
+	if not fb then
+		return d, o, r
+	end
+	local outward = Vector3.new(fb.entrance.X - fb.pasture.X, 0, fb.entrance.Z - fb.pasture.Z).Unit
+	local screenRight = (-outward):Cross(Vector3.yAxis).Unit
+	local dummyPos = Vector3.new(fb.entrance.X, 0.28, fb.entrance.Z) + screenRight * 18 + outward * 10
+	-- A gate that has only partly streamed in measures wrong, so trust it only when it agrees with the map.
+	if d and o and r and (d - dummyPos).Magnitude < 1.5 then
+		return d, o, r
+	end
+	return dummyPos, outward, dummyPos + outward * 8.6
+end
+local Net = NetworkAdapter
+
+-- Centre of a pen on the ground, the way out of it, and the axis across it.
+local function penFrame(penId: string): (Vector3?, Vector3?, Vector3?)
+	local fb = FALLBACK_PENS[penId]
+	if not fb then
+		return nil, nil, nil
+	end
+	local outward = Vector3.new(fb.entrance.X - fb.pasture.X, 0, fb.entrance.Z - fb.pasture.Z).Unit
+	return Vector3.new(fb.pasture.X, 0.15, fb.pasture.Z), outward, outward:Cross(Vector3.yAxis)
+end
+
+-- Same rectangle the server checks before it accepts a placed pet.
+function WorldVisuals.InsideOwnPen(): boolean
+	local owner = latestSnapshot and latestSnapshot.Player
+	local char = Players.LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not owner or not root or not root:IsA("BasePart") then
+		return false
+	end
+	local center, outward, across = penFrame(owner.PenId)
+	if not center or not outward or not across then
+		return false
+	end
+	local offset = root.Position - center
+	return math.abs(offset:Dot(across)) <= 41 and math.abs(offset:Dot(outward)) <= 35
+end
+
+PlaceGuide.setup(container, function()
+	local owner = latestSnapshot and latestSnapshot.Player
+	if owner and owner.CarriedEggId then Net.PlaceEgg(owner.CarriedEggId) end
+end)
+
+local function nestSlot(nest: any, slot: number): Vector3
+	local capacity = nest.Capacity or 1
+	if capacity <= 1 then return nest.Position end
+	local angle = (slot - 1) * 2 * math.pi / capacity + math.pi * 0.25
+	return nest.Position + Vector3.new(math.cos(angle) * 3.65, 0, math.sin(angle) * 3.65)
+end
+
+-- The slot the server will use for the next egg.
+local function nextEggSpot(nest: any): Vector3
+	local used = {}
+	for _, item in nest.Eggs or {} do used[item.Slot] = true end
+	for slot = 1, nest.Capacity or 1 do
+		if not used[slot] then return nestSlot(nest, slot) end
+	end
+	return nest.Position
+end
+
+-- Ground point of the own pen under a screen position, and whether a pet fits there.
+function WorldVisuals.PenPointAt(position: Vector2, isTouch: boolean?): (Vector3?, boolean)
+	local camera = Workspace.CurrentCamera
+	local owner = latestSnapshot and latestSnapshot.Player
+	local center, outward, across = nil, nil, nil
+	if owner then center, outward, across = penFrame(owner.PenId) end
+	if not camera or not center or not outward or not across then return nil, false end
+	-- Touch positions leave out the top bar, GetMouseLocation includes it.
+	local ray = if isTouch then camera:ScreenPointToRay(position.X, position.Y) else camera:ViewportPointToRay(position.X, position.Y)
+	if ray.Direction.Y > -0.02 then return nil, false end
+	local distance = (center.Y - ray.Origin.Y) / ray.Direction.Y
+	if distance > 220 then return nil, false end
+	local point = ray.Origin + ray.Direction * distance
+	local side, front = (point - center):Dot(across), (point - center):Dot(outward)
+	local fits = math.abs(side) <= 39 and math.abs(front) <= 33
+		and ((point - owner.Nest.Position) * Vector3.new(1, 0, 1)).Magnitude > 8.5
+		and not (math.abs(side - 27) < 10 and math.abs(front + 20) < 9)
+	return point, fits
+end
+
+local function ensureAllFrontYardDummies(localPenId: string?, localDummyLevel: number?)
+	for i = 1, 7 do
+		local penId = string.format("Pen_%02d", i)
+		local isOwner = (localPenId ~= nil and penId == localPenId)
+		local entry = trainingDummies[penId]
+		if not entry then
+			local dummyPos, outward, riderSpot = computeFrontYardPlacement(penId)
+			if dummyPos and outward and riderSpot then
+				local baseCF = CFrame.lookAt(dummyPos, dummyPos + outward)
+				local rig = ModelFactory.BuildTrainingDummy("TrainingDummy_" .. penId)
+				rig.model.Parent = container
+				ModelFactory.AnimateTrainingDummy(rig, baseCF, 0, 0)
+
+				local bb, _ = makeBillboard(
+					rig.promptPart,
+					Vector3.new(0, 4.4, 0),
+					isOwner and ("Your Dummy • Lv. " .. tostring(localDummyLevel or 1)) or (string.gsub(penId, "_", " ") .. " Dummy"),
+					isOwner and UITheme.Colors.Gold or UITheme.Colors.TextSecondary
+				)
+				bb.MaxDistance = 68
+
+				entry = {
+					penId = penId,
+					rig = rig,
+					baseCF = baseCF,
+					pos = dummyPos,
+					outward = outward,
+					riderSpot = riderSpot,
+					wobbleAmp = 0,
+					wobblePhase = 0,
+					isOwner = false,
+				}
+				trainingDummies[penId] = entry
+			end
+		end
+
+		if entry then
+			local anchor = entry.rig.promptPart
+			local prompt = anchor:FindFirstChildOfClass("ProximityPrompt")
+			local sign = anchor:FindFirstChildOfClass("BillboardGui")
+
+			-- No prompt: the owner just steps into the training circle (TrainRing).
+			if prompt then
+				prompt:Destroy()
+			end
+			if isOwner then
+				if sign then
+					sign.Enabled = not (latestSnapshot and latestSnapshot.Player.Training)
+					local lbl = sign:FindFirstChildWhichIsA("TextLabel", true)
+					if lbl then
+						lbl.Text = "Your Dummy • Lv. " .. tostring(localDummyLevel or 1)
+						lbl.TextColor3 = UITheme.Colors.Gold
+					end
+				end
+			else
+				if sign then
+					sign.Enabled = true
+					local lbl = sign:FindFirstChildWhichIsA("TextLabel", true)
+					if lbl then
+						local text = string.gsub(penId, "_", " ") .. " Dummy"
+						for _, r in ipairs(latestSnapshot and latestSnapshot.Riders or {}) do
+							local plr = r.PenId == penId and Players:GetPlayerByUserId(r.UserId)
+							if plr then text = plr.DisplayName .. "'s Dummy • Lv. " .. (r.Nest.DummyLevel or 1) end
+						end
+						lbl.Text = text
+						lbl.TextColor3 = UITheme.Colors.TextSecondary
+					end
+				end
+			end
+			entry.isOwner = isOwner
+		end
+	end
+end
+
+-- Over-the-right-shoulder cinematic camera (matches Reference Image 2!)
+local function setOverShoulderCamera(riderPos: Vector3, dummyPos: Vector3, animate: boolean)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	if not priorCamera then
+		priorCamera, savedCF = camera.CameraType, camera.CFrame.Rotation
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+
+	local flatDir = Vector3.new(dummyPos.X - riderPos.X, 0, dummyPos.Z - riderPos.Z)
+	local toDummy = (flatDir.Magnitude > 0.01) and flatDir.Unit or -Vector3.zAxis
+	local rightVec = toDummy:Cross(Vector3.yAxis).Unit
+
+	-- Camera sits behind & to the right of rider's shoulder, framing rider on bottom-right & dummy on left-center!
+	local lookTarget = riderPos:Lerp(dummyPos,.55) + Vector3.new(0,3.45,0)
+	local zoom = math.clamp(camera.ViewportSize.Y/math.max(1,camera.ViewportSize.X)*.88,1,2)
+	local camPos = riderPos - toDummy * 6.6 + rightVec * 8 + Vector3.new(0,5.6,0)
+	camPos = lookTarget+(camPos-lookTarget)*zoom
+	local targetCF = CFrame.lookAt(camPos, lookTarget)
+
+	if lastCameraTween then
+		lastCameraTween:Cancel()
+		lastCameraTween = nil
+	end
+	camera.Focus = CFrame.new(lookTarget)
+	if animate then
+		lastCameraTween = TweenService:Create(camera, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = targetCF,
+		})
+		lastCameraTween:Play()
+	else
+		camera.CFrame = targetCF
+	end
+end
+
+local function restoreCamera()
+	local camera = Workspace.CurrentCamera
+	if lastCameraTween then
+		lastCameraTween:Cancel()
+		lastCameraTween = nil
+	end
+	if camera and priorCamera then
+		local char = Players.LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if savedCF and root and root:IsA("BasePart") then
+			camera.CFrame = CFrame.new(root.Position + Vector3.new(0, 1.5, 0)) * savedCF * CFrame.new(0, 0, 12)
+		end
+		camera.CameraType = priorCamera
+		priorCamera, savedCF = nil, nil
+	end
+end
+
+function WorldVisuals.SetTrainDummyCallback(cb: () -> ())
+	trainDummyCallback = cb
+end
+
+local trainZoneCallback: (() -> boolean?)? = nil
+function WorldVisuals.SetTrainZoneCallback(cb: () -> boolean?)
+	trainZoneCallback = cb
+end
+
+function WorldVisuals.SetTrainingStateCallback(cb: (boolean) -> ())
+	trainingStateChangedCallback = cb
+end
+
+function WorldVisuals.IsInTrainingMode(): boolean
+	return localTrainingActive
+end
+
+function WorldVisuals.GetLocalDummyPosition(): Vector3?
+	if not latestSnapshot or not latestSnapshot.Player then
+		return nil
+	end
+	local entry = trainingDummies[latestSnapshot.Player.PenId]
+	return entry and entry.pos or nil
+end
+
+function WorldVisuals.Swing()
+	local entry = mountRigs[Players.LocalPlayer.UserId]
+	if entry then
+		entry.pose.biteAt = Workspace:GetServerTimeNow()
+		entry.pose.target = nil
+	end
+end
+
+-- Everything a hit needs to look like it came from this rider's pet.
+local function strikeStyle(entry: any, userId: number, big: boolean?): any
+	local own = userId == Players.LocalPlayer.UserId
+	local text: string? = nil
+	if own and latestSnapshot then
+		for _, pet in latestSnapshot.Player.Pets do
+			if pet.Id == latestSnapshot.Player.MountedPetId then
+				text = tostring(pet.Damage) .. (big and "!" or "")
+			end
+		end
+	end
+	return { color = FX.colorOf(entry.species, entry.mutation), own = own, big = big, text = text }
+end
+
+function WorldVisuals.HitTrainingDummy(penId: string, style: any?)
+	local entry = trainingDummies[penId]
+	if not entry then
+		return
+	end
+	entry.wobbleAmp = (style and style.big) and 1.5 or 1.0
+	entry.wobblePhase = 0
+
+	local outline = entry.rig.model:FindFirstChildOfClass("Highlight")
+	if outline then
+		outline.FillColor = style and style.color or Color3.fromRGB(255, 206, 72)
+		outline.FillTransparency = 0.2
+		TweenService:Create(outline, TweenInfo.new(0.22), { FillTransparency = 1 }):Play()
+	end
+
+	local hitOrigin = entry.pos + Vector3.new(0, 3.6, 0)
+	if style then
+		FX.impact(hitOrigin + entry.outward * 1.1, style)
+	end
+	local camera = Workspace.CurrentCamera
+	if camera and (camera.CFrame.Position - hitOrigin).Magnitude < 160 then
+		ModelFactory.SpawnStrawBurst(container, hitOrigin, -entry.outward)
+	end
+end
+
+local pendingFirstStrike = false
+local animatedBites: { [number]: number } = {}
+local dummyNotifyCallback: ((string, boolean?) -> ())? = nil
+
+function WorldVisuals.SetNotifyCallback(cb: (string, boolean?) -> ())
+	dummyNotifyCallback = cb
+end
+
+function WorldVisuals.CancelPendingFirstStrike()
+	pendingFirstStrike = false
+end
+
+function WorldVisuals.IsPointingAtOwnDummy(screenPos: Vector2): boolean
+	local owner = latestSnapshot and latestSnapshot.Player
+	if not owner then return false end
+	local entry = trainingDummies[owner.PenId]
+	local cam = Workspace.CurrentCamera
+	if not (entry and entry.rig and entry.rig.model and cam) then return false end
+	local ray = cam:ViewportPointToRay(screenPos.X, screenPos.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { entry.rig.model }
+	local hit = Workspace:Raycast(ray.Origin, ray.Direction * 180, params)
+	return hit ~= nil
+end
+
+function WorldVisuals.TryClickOwnDummy(screenPos: Vector2): boolean
+	if not WorldVisuals.IsPointingAtOwnDummy(screenPos) then
+		return false
+	end
+	local owner = latestSnapshot and latestSnapshot.Player
+	if not owner then return false end
+	if owner.Training and owner.Training.Manual then
+		WorldVisuals.StrikeTrainingDummy()
+		return true
+	end
+	if owner.CarriedEggId then
+		if dummyNotifyCallback then dummyNotifyCallback("Place your egg before training", true) end
+		return true
+	end
+	if not owner.MountedPetId then
+		if dummyNotifyCallback then dummyNotifyCallback("Mount your pet first! (Press R)", true) end
+		return true
+	end
+	local dummyPos = (owner.Nest and owner.Nest.DummyPosition) or WorldVisuals.GetLocalDummyPosition()
+	local char = Players.LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if dummyPos and hrp and hrp:IsA("BasePart") then
+		if (hrp.Position - dummyPos).Magnitude > 15 then
+			if dummyNotifyCallback then dummyNotifyCallback("Move within 15 studs of your Training Dummy", true) end
+			return true
+		end
+	end
+	pendingFirstStrike = true
+	Net.TrainManual(owner.MountedPetId)
+	return true
+end
+
+-- Both camera modes follow server-approved positions. Manual click-to-strike only (v0.6.0).
+function WorldVisuals.EnterTrainingMode()
+	if not localTrainingActive and trainDummyCallback then trainDummyCallback() end
+end
+
+function WorldVisuals.ExitTrainingMode()
+	pendingFirstStrike = false
+	local p = latestSnapshot and latestSnapshot.Player
+	if p and p.Training and p.MountedPetId then
+		Net.TrainManual(p.MountedPetId)
+	end
+end
+
+function WorldVisuals.StrikeTrainingDummy(): boolean
+	local p = latestSnapshot and latestSnapshot.Player
+	local session = p and p.Training
+	if not (session and session.Manual) then return false end
+	local minInterval = math.max(0.45, session.Interval or 0.45)
+	if os.clock() - lastStrikeAt < minInterval then return false end
+	lastStrikeAt = os.clock()
+	Net.StrikeDummy()
+	return true
+end
+
+-- Left-click / Touch-tap: while in Training Mode -> StrikeDummy; outside -> Raycast own Dummy to start & strike!
+UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+	if gameProcessed then
+		return
+	end
+	if localTrainingActive then
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			WorldVisuals.StrikeTrainingDummy()
+		end
+	else
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			WorldVisuals.TryClickOwnDummy(Vector2.new(input.Position.X, input.Position.Y))
+		end
+	end
+end)
+
+local function syncPenPets(riders: { any })
+	local wanted: { [string]: boolean } = {}
+	local index: { [string]: PenPetAgent } = {}
+	for _, entry in ipairs(penPetRigs) do
+		index[entry.key] = entry
+	end
+	local owner = latestSnapshot and latestSnapshot.Player
+	for _, r in ipairs(riders) do
+		local nestPos = r.Nest and r.Nest.Position
+		if nestPos and r.PenSpecies then
+			for idx, species in ipairs(r.PenSpecies) do
+				local petId = r.PenPetIds and r.PenPetIds[idx] or tostring(idx)
+				local key = r.PenId .. "|" .. r.UserId .. "|" .. petId
+				wanted[key] = true
+				local existingPet = index[key]
+				if existingPet then
+					local rate = r.PenIncome and r.PenIncome[idx] or existingPet.rate
+					if existingPet.rate ~= rate then
+						existingPet.rate = rate
+						existingPet.label.Text = "+$" .. rate .. " / sec"
+					end
+				else
+					local mine = r.UserId == Players.LocalPlayer.UserId
+					local rig = ModelFactory.BuildAnimalRig(r.PenId .. "_" .. petId, species)
+					local mutation = r.PenMutations and r.PenMutations[idx]
+					ModelFactory.Mutate(rig, mutation)
+					rig.model.Parent = layers.pets(r.UserId)
+					local rate = r.PenIncome and r.PenIncome[idx] or 0
+					local tag, label = makeBillboard(rig.root, Vector3.new(0, 3.7, 0), "+$" .. rate .. " / sec", UITheme.Colors.Gold)
+					tag.Size = UDim2.fromOffset(92, 24)
+					tag.MaxDistance = 38
+					local fb = FALLBACK_PENS[r.PenId]
+					local pastureCenter = fb and fb.pasture or nestPos
+					local groundY = rig.baseHipHeight + 0.12
+					local angle = (idx / math.max(1, #r.PenSpecies)) * math.pi * 2 + 0.4
+					local drop = r.PenDrops and r.PenDrops[idx]
+					local startPos = Vector3.new(pastureCenter.X + math.cos(angle) * 12, groundY, pastureCenter.Z + math.sin(angle) * 12)
+					if typeof(drop) == "Vector3" then
+						startPos = Vector3.new(drop.X, groundY, drop.Z)
+					else
+						-- Ensure initial spawn isn't inside the straw nest
+						local fromNest = Vector3.new(startPos.X - nestPos.X, 0, startPos.Z - nestPos.Z)
+						if fromNest.Magnitude < 10.5 then
+							local push = (fromNest.Magnitude > 0.1 and fromNest.Unit or Vector3.xAxis) * 12
+							startPos = Vector3.new(nestPos.X + push.X, groundY, nestPos.Z + push.Z)
+						end
+					end
+					local prompt: ProximityPrompt? = nil
+					if mine then
+						local pp = Instance.new("ProximityPrompt")
+						pp.ActionText = "Pick up"
+						pp.ObjectText = (mutation and mutation ~= "" and mutation .. " " or "") .. species
+						pp.KeyboardKeyCode = Enum.KeyCode.E
+						pp.HoldDuration = 0
+						pp.MaxActivationDistance = 8
+						pp.RequiresLineOfSight = false
+						pp.Parent = rig.root
+						pp.Triggered:Connect(function()
+							Net.HoldPet(petId)
+						end)
+						prompt = pp
+					end
+					-- A pet that was just put down hops out of the player's hands.
+					local hands = synced and drop and lastHeldCF[r.UserId]
+					table.insert(penPetRigs, {
+						key = key,
+						petId = petId,
+						mine = mine,
+						rate = rate,
+						label = label,
+						prompt = prompt,
+						nextPay = os.clock() + 1 + idx * 0.23,
+						hopFrom = hands and hands.Position or nil,
+						hopAt = os.clock(),
+						penId = r.PenId,
+						rig = rig,
+						center = Vector3.new(pastureCenter.X, groundY, pastureCenter.Z),
+						nestPos = Vector3.new(nestPos.X, groundY, nestPos.Z),
+						groundY = groundY,
+						pos = startPos,
+						yaw = angle + math.pi,
+						target = startPos,
+						state = "Idle",
+						waitTimer = 0.9 + math.random() * 1.4,
+						walkSpeed = 6.8 + math.random() * 4.2,
+						curSpeed = 0,
+						phase = idx * 1.7 + math.random() * 2,
+					})
+				end
+			end
+		end
+	end
+	for i = #penPetRigs, 1, -1 do
+		local entry = penPetRigs[i]
+		if not wanted[entry.key] then
+			entry.rig.model:Destroy()
+			table.remove(penPetRigs, i)
+		elseif entry.prompt then
+			entry.prompt.Enabled = owner ~= nil and not owner.CarriedEggId and not owner.Training and not owner.HeldPetId
+		end
+	end
+end
+
+local function syncHeldPets(riders: { any })
+	local wanted: { [number]: boolean } = {}
+	for _, r in ipairs(riders) do
+		if r.HeldSpecies then
+			wanted[r.UserId] = true
+			local entry = heldRigs[r.UserId]
+			if entry and (entry.species ~= r.HeldSpecies or entry.mutation ~= r.HeldMutation) then
+				entry.rig.model:Destroy()
+				entry = nil
+			end
+			if not entry then
+				local rig = ModelFactory.BuildAnimalRig("Held_" .. r.UserId, r.HeldSpecies)
+				ModelFactory.Mutate(rig, r.HeldMutation)
+				rig.model.Parent = layers.pets(r.UserId)
+				heldRigs[r.UserId] = {
+					species = r.HeldSpecies, mutation = r.HeldMutation, rig = rig, since = os.clock(),
+					pose = { joints = {} },
+				}
+				local plr = Players:GetPlayerByUserId(r.UserId)
+				local root = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+				if synced and layers.pets(r.UserId).Parent and root and root:IsA("BasePart") then
+					FX.poof(root.Position + Vector3.new(0, 3.5, 0), FX.colorOf(r.HeldSpecies, r.HeldMutation))
+					Sfx.at(root.Position, "pop", 1.2, 0.45)
+				end
+			end
+		end
+	end
+	for userId, entry in pairs(heldRigs) do
+		if not wanted[userId] then
+			Pose.release(entry.pose)
+			entry.rig.model:Destroy()
+			heldRigs[userId] = nil
+		end
+	end
+end
+
+local lastSession: number? = nil
+
+function WorldVisuals.Sync(snapshot: any)
+	latestSnapshot = snapshot
+	if not snapshot then
+		return
+	end
+
+	local owner = snapshot.Player
+	local session = owner and owner.Training
+
+	-- Keep all 7 front-yard dummies synced with per-player ownership
+	ensureAllFrontYardDummies(owner and owner.PenId, owner and owner.Nest and owner.Nest.DummyLevel)
+
+	local training = (session ~= nil and session.Manual == true)
+	if localTrainingActive ~= training then
+		localTrainingActive = training
+		localTrainingPenId = if training then owner.PenId else nil
+		if trainingStateChangedCallback then trainingStateChangedCallback(training) end
+	end
+	if training and pendingFirstStrike then
+		pendingFirstStrike = false
+		lastStrikeAt = os.clock()
+		Net.StrikeDummy()
+	elseif not training and not owner.MountedPetId then
+		pendingFirstStrike = false
+	end
+	if lastSession ~= (session and session.Started) then
+		if session then setOverShoulderCamera(session.Spot,session.Target,true)
+		else restoreCamera() end
+	end
+	lastSession = session and session.Started
+
+	-- Boss & field nest for every stage
+	for stage, boss in ipairs(snapshot.Bosses) do
+		local entry = ensureStage(stage)
+		entry.pos = boss.Position
+		local alive = boss.Status == "Alive"
+		local before = entry.hp
+		if synced and before and boss.HP < before then
+			entry.recoil = 1.0
+			local spot = entry.body + Vector3.new(0, stage == 2 and 9.5 or 7.5, 0)
+			local loss = before - boss.HP
+			task.delay(0.2, function()
+				FX.number(spot, "-" .. loss, Color3.fromRGB(255, 92, 84), 1.25, 1)
+			end)
+			if not alive then
+				Sfx.chime(entry.body, 0.32, 0.75)
+			end
+		end
+		entry.hp, entry.alive = boss.HP, alive
+		if entry.shown ~= alive then
+			entry.shown = alive
+			entry.stepIdx = nil
+			entry.strikeSeen = nil
+			if alive then
+				endDissolve(entry)
+				entry.yaw = math.pi
+				setModelVisible(entry.rig.model, true)
+				if synced then FX.poof(boss.Position + Vector3.new(0, 4, 6), entry.look.fx) end
+			elseif synced then
+				startDissolve(entry)
+			else
+				setModelVisible(entry.rig.model, false)
+			end
+		end
+		entry.label.Text = stage == 1
+			and string.format("Forest Golem  %d/%d", boss.HP, boss.MaxHP)
+			or string.format("Stage %02d Boss  %d/%d", boss.Stage, boss.HP, boss.MaxHP)
+
+		-- Stage 01 uses the 6 permanent woven nests in Workspace.Map.ForestDecor.EggSpawnSites;
+		-- only show legacy single FieldNest for Stage 02+ (or Stage 01 fallback if server still spawns at boss.Position - 9Z)
+		local useLegacyNest = (stage ~= 1)
+		local site = boss.Position + Vector3.new(0, 0, -9)
+		if stage == 1 then
+			for _, e in ipairs(snapshot.Eggs or {}) do
+				if e.Stage == 1 and e.Position and ((e.Position - site) * Vector3.new(1, 0, 1)).Magnitude < 3.5 then
+					useLegacyNest = true
+					break
+				end
+			end
+		end
+		if useLegacyNest then
+			if not entry.nest.Parent or entry.nest:GetPivot().Position ~= site then
+				entry.nest:PivotTo(CFrame.new(site))
+				entry.nest.Parent = container
+			end
+		elseif entry.nest.Parent then
+			entry.nest.Parent = nil
+		end
+	end
+	Gates.sync(owner and owner.StagesCleared or 0, #snapshot.Bosses, synced)
+
+	-- Own pet took a blow: number, red pulse, shake.
+	local mounted = nil
+	for _, pet in ipairs(owner.Pets) do
+		if pet.Id == owner.MountedPetId then mounted = pet end
+	end
+	local prior = lastMount
+	if prior and synced then
+		for _, pet in ipairs(owner.Pets) do
+			local root = rootOf(owner.UserId)
+			if pet.Id == prior.id and pet.HP < prior.hp and root then
+				FX.number(root.Position + Vector3.new(0, 3.4, 0), "-" .. (prior.hp - pet.HP), Color3.fromRGB(255, 70, 70), 1.3, 1)
+				FX.hurt(1)
+				FX.shake(0.9, 0.3)
+			end
+		end
+	end
+	lastMount = mounted and { id = mounted.Id, hp = mounted.HP } or nil
+
+	-- A new lucky charm drops where the boss fell.
+	local charm = owner.LastCharm
+	if charm and synced and charm.Id ~= charmSeen then
+		local from = stageVisuals[charm.Stage]
+		if from then
+			task.delay(1.1, CharmDrop.play, from.body + Vector3.new(0, 5, 0), charm, container)
+		end
+	end
+	charmSeen = charm and charm.Id or 0
+
+	-- Riders: Mounts, Pen Pets, Incubating Nest Eggs
+	local activePens: { [string]: boolean } = {}
+	if snapshot.Riders then
+		syncPenPets(snapshot.Riders)
+		syncHeldPets(snapshot.Riders)
+		local occupied: { [string]: boolean } = {}
+		for _, rider in ipairs(snapshot.Riders) do
+			occupied[rider.PenId] = true
+			local center, outward, across = penFrame(rider.PenId)
+			if center and outward and across and rider.Nest then
+				local spot = center - outward * 20 + across * 27
+				local plr = Players:GetPlayerByUserId(rider.UserId)
+				House.sync(rider.PenId, rider.Nest.Capacity, CFrame.lookAt(spot, spot + outward), synced, rider.UserId, plr and plr.DisplayName or nil)
+			end
+		end
+		House.keep(occupied)
+		for penId, dummy in pairs(trainingDummies) do
+			local level = 1
+			for _, rider in ipairs(snapshot.Riders) do
+				if rider.PenId == penId then level = rider.Nest.DummyLevel or 1 end
+			end
+			if DummyStyles.apply(dummy.rig, level) and synced then
+				FX.explode(dummy.pos + Vector3.new(0, 3, 0), Color3.fromHex("FFE27A"), 1.4)
+				Sfx.chime(dummy.pos, 0.3, 1)
+			end
+		end
+		-- Riders whose pet just ran out of HP: keep the rig for its farewell.
+		for _, rider in ipairs(snapshot.Riders) do
+			local stamp = rider.FaintAt
+			if stamp and faintSeen[rider.UserId] ~= stamp then
+				faintSeen[rider.UserId] = stamp
+				local mount = mountRigs[rider.UserId]
+				if synced and mount and not rider.MountSpecies then
+					Pose.release(mount.pose)
+					mountRigs[rider.UserId] = nil
+					local halo = Instance.new("Part")
+					halo.Name, halo.Shape, halo.Size = "Halo", Enum.PartType.Cylinder, Vector3.new(0.16, 1.9, 1.9)
+					halo.Color, halo.Material, halo.Transparency = Color3.fromRGB(255, 236, 140), Enum.Material.Neon, 1
+					halo.Anchored, halo.CanCollide, halo.CanQuery, halo.CanTouch = true, false, false, false
+					halo.Parent = mount.rig.model
+					local parts = {}
+					for _, p in ipairs(mount.rig.model:GetDescendants()) do
+						if p:IsA("BasePart") and p ~= halo and p ~= mount.rig.root and p.Transparency < 1 then
+							table.insert(parts, { part = p, color = p.Color })
+						end
+					end
+					mount.rig.rainbow = nil
+					table.insert(fainted, { rig = mount.rig, base = mount.rig.root.CFrame, at = os.clock(), parts = parts, halo = halo })
+					local spot = mount.rig.root.Position
+					FX.impact(spot, { color = Color3.fromRGB(255, 90, 90), power = 1.2 })
+					Sfx.at(spot, "thud", 0.7, 0.55)
+					if rider.UserId == Players.LocalPlayer.UserId then
+						FX.hurt(1.6)
+						FX.shake(1.3, 0.5)
+						if dummyNotifyCallback then dummyNotifyCallback("Your " .. mount.species .. " fainted! It wakes up in a few seconds", true) end
+					end
+				end
+			end
+		end
+		for _, rider in ipairs(snapshot.Riders) do
+			local nest = rider.Nest
+			if nest and nest.Eggs then
+				for _, item in nest.Eggs do
+					local key = nest.PenId .. "_" .. item.Slot
+					activePens[key] = true
+					local offset = Vector3.zero
+					if nest.Capacity and nest.Capacity > 1 then
+						local angle = (item.Slot - 1) * 2 * math.pi / nest.Capacity + math.pi * 0.25
+						offset = Vector3.new(math.cos(angle) * 3.65, 0, math.sin(angle) * 3.65)
+					end
+					local entry = nestEggs[key]
+					if entry and entry.eggId ~= item.Id then
+						entry.model:Destroy()
+						entry = nil :: any
+					end
+					if not entry then
+						local eggType = item.EggType or (item.Stage == 1 and "MeadowEgg" or nil)
+						local m, core = ModelFactory.BuildVoxelEgg("NestEgg_" .. key, 0.86, item.Stage, eggType)
+						local weight = item.WeightKg or 1
+						local _, bounds = m:GetBoundingBox()
+						local size = EggWeight.scale(weight, bounds) * .75
+						m:ScaleTo(size)
+						m.Parent = layers.eggs(rider.UserId)
+						local meta = eggType and ModelFactory.EGG_META[eggType]
+						local tag, lbl = makeBillboard(core, Vector3.new(0, 3.15*size, 0), "", meta and meta.color or UITheme.Colors.Emerald)
+						tag.Size = UDim2.fromOffset(186, 26)
+						tag.MaxDistance = 55
+						entry = { model = m, core = core, label = lbl, pos = nest.Position, deadline = item.HatchAt, weight = weight, height = 0.44 + 1.47*size, eggId = item.Id, eggLabel = meta and meta.label or nil }
+						nestEggs[key] = entry
+					end
+					entry.pos = nest.Position + offset
+					entry.deadline = item.HatchAt
+				end
+			end
+		end
+
+		local activeRiders: { [number]: boolean } = {}
+		for _, rider in ipairs(snapshot.Riders) do
+			if rider.MountSpecies then
+				activeRiders[rider.UserId] = true
+				local existing = mountRigs[rider.UserId]
+				if not existing or existing.species ~= rider.MountSpecies or existing.mutation ~= rider.MountMutation then
+					if existing then
+						Pose.release(existing.pose)
+						existing.rig.model:Destroy()
+					end
+					local rig = ModelFactory.BuildAnimalRig("Mount_" .. tostring(rider.UserId), rider.MountSpecies)
+					ModelFactory.Mutate(rig, rider.MountMutation)
+					rig.model.Parent = layers.pets(rider.UserId)
+					mountRigs[rider.UserId] = { species = rider.MountSpecies, rig = rig, pose = Pose.attach(rig), mutation = rider.MountMutation }
+				end
+				local current = mountRigs[rider.UserId]
+				current.session, current.pen = rider.Training, rider.PenId
+				if rider.BiteAt and animatedBites[rider.UserId] ~= rider.BiteAt then
+					animatedBites[rider.UserId] = rider.BiteAt
+					current.stamp = rider.BiteAt
+					local nowServer = Workspace:GetServerTimeNow()
+					local age = nowServer - rider.BiteAt
+					local isFresh = (age >= -0.25 and age <= 0.45)
+					current.pose.biteAt = isFresh and math.max(rider.BiteAt, nowServer - 0.08) or nil
+					current.pose.target = rider.BiteTarget
+
+					if current.pose.biteAt and rider.Training and rider.Training.Manual then
+						local validStart = rider.BiteAt >= (rider.Training.Started - 0.05)
+						local targetMatch = (rider.BiteTarget ~= nil and rider.Training.Target ~= nil)
+							and ((rider.BiteTarget - rider.Training.Target).Magnitude <= 3.0)
+						if validStart and targetMatch then
+							local pen = rider.PenId
+							local gainXP = (rider.UserId == Players.LocalPlayer.UserId and owner and owner.Training and owner.Training.LastGain) or nil
+							local impactDelay = math.clamp(0.18 - math.max(0, age), 0.04, 0.18)
+							task.delay(impactDelay, function()
+								if current.session and current.session.Manual then
+									local style = strikeStyle(current, rider.UserId)
+									style.text = gainXP and ("+" .. tostring(gainXP) .. " XP") or nil
+									WorldVisuals.HitTrainingDummy(pen, style)
+								end
+							end)
+						end
+					elseif current.pose.biteAt and rider.BiteTarget and not rider.Training then
+						-- Boss or rival hit: land the effect on the near side of the target.
+						local plr = Players:GetPlayerByUserId(rider.UserId)
+						local target = rider.BiteTarget :: Vector3
+						current.combo = (current.combo or 0) + 1
+						local big = current.combo % 5 == 0
+						task.delay(.2, function()
+							local root = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+							local toward = root and (root.Position - target) * Vector3.new(1, 0, 1) or Vector3.zAxis
+							local reach = 1
+							local height = 0.5
+							for _, stage in stageVisuals do
+								if (stage.body - target).Magnitude < 6 then
+									reach, height = 5.5, 5
+								end
+							end
+							local spot = target + Vector3.new(0, height, 0) + (toward.Magnitude > 0.1 and toward.Unit * math.min(reach, toward.Magnitude) or Vector3.zero)
+							local style = strikeStyle(current, rider.UserId, big)
+							style.text, style.power = nil, 1.35
+							FX.impact(spot, style)
+						end)
+					end
+				end
+				if not rider.Training then
+					current.hit = 0
+				end
+			end
+		end
+		for userId, entry in pairs(mountRigs) do
+			if not activeRiders[userId] then
+				Pose.release(entry.pose)
+				entry.rig.model:Destroy()
+				mountRigs[userId] = nil
+			end
+		end
+	end
+
+	for penId, entry in pairs(nestEggs) do
+		if not activePens[penId] then
+			entry.model:Destroy()
+			nestEggs[penId] = nil
+		end
+	end
+	synced = true
+end
+
+RunService.PreSimulation:Connect(function()
+	local now, t = Workspace:GetServerTimeNow(), os.clock()
+	for userId, entry in pairs(mountRigs) do
+		local plr = Players:GetPlayerByUserId(userId)
+		local char = plr and plr.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if char and root and root:IsA("BasePart") then
+			local useSession = entry.session
+			if useSession and useSession.Manual then useSession=nil end
+			local hit = Pose.sample(entry.pose, char, root, useSession, t, now)
+			if hit and hit > (entry.hit or 0) then
+				WorldVisuals.HitTrainingDummy(entry.pen, strikeStyle(entry, userId, hit % 5 == 0))
+			end
+			entry.hit = hit
+		end
+	end
+	for userId, entry in pairs(heldRigs) do
+		local plr = Players:GetPlayerByUserId(userId)
+		local char = plr and plr.Character
+		if char then
+			Pose.carry(entry.pose, char, t)
+		end
+	end
+end)
+
+RunService.RenderStepped:Connect(function(dt: number)
+	if not latestSnapshot then
+		return
+	end
+	local t, now = os.clock(), Workspace:GetServerTimeNow()
+
+	-- 1. Bosses: stroll, chase player in Forest zone, wind up & slam attack, crumble when beaten
+	local myRoot = rootOf(Players.LocalPlayer.UserId)
+	for stage, entry in stageVisuals do
+		local boss = latestSnapshot.Bosses[stage]
+		if boss and (entry.alive or entry.dying) then
+			local at, walking = BossPath.at(boss, now)
+			entry.recoil = math.max(0, entry.recoil - dt * 5.0)
+			local face: Vector3? = walking and (boss.Path.To - boss.Path.From) or nil
+			local wind, strike = 0, 0
+			if entry.alive and boss.StrikeAt then
+				local e = now - boss.StrikeAt
+				local victim = rootOf(boss.StrikeUserId)
+				if e >= 0 and e < 2.2 and victim and (stage ~= 1 or not walking) then
+					face = victim.Position - at
+				end
+				if e >= 0 and e < 1 then
+					wind = math.clamp(e / 0.34, 0, 1) * (1 - math.clamp((e - 0.42) / 0.1, 0, 1))
+					strike = math.clamp((e - 0.42) / 0.12, 0, 1) * (1 - math.clamp((e - 0.62) / 0.3, 0, 1))
+				end
+				if entry.strikeSeen ~= boss.StrikeAt and e >= 0.52 then
+					entry.strikeSeen = boss.StrikeAt
+					if e < 1 then
+						local front = CFrame.new(at) * CFrame.Angles(0, entry.yaw, 0)
+						local hit = victim and (victim.Position - at).Magnitude <= 17
+						local spot = hit and (victim :: BasePart).Position or (front * CFrame.new(0, 1.5, -8)).Position
+						FX.impact(spot, { color = entry.look.fx, power = stage == 2 and 1.9 or 1.65, big = true })
+						FX.poof(Vector3.new(spot.X, 0.6, spot.Z), entry.look.fx)
+						if stage == 1 then
+							Sfx.at(spot, "thud", 0.58, 0.72)
+							if myRoot and (myRoot.Position - spot).Magnitude <= 24 then FX.shake(0.65, 0.25) end
+						end
+					end
+				end
+			end
+
+			-- Patrol, pursuit and slams use one server path for every viewer.
+			if stage == 1 and entry.alive and walking and myRoot and (myRoot.Position - at).Magnitude <= 56 then
+				local stepIdx = math.floor(t * 5.6 / math.pi)
+				if entry.stepIdx ~= stepIdx then
+					entry.stepIdx = stepIdx
+					Sfx.at(at, "thud", 0.46, 0.26)
+				end
+			end
+			entry.body = at
+			if face then
+				local flat = (face :: Vector3) * Vector3.new(1, 0, 1)
+				if flat.Magnitude > 0.1 then
+					local want = math.atan2(-flat.X, -flat.Z)
+					local delta = math.atan2(math.sin(want - entry.yaw), math.cos(want - entry.yaw))
+					entry.yaw += delta * math.min(1, dt * 7)
+				end
+			end
+			local slump = entry.dying and math.clamp((t - entry.dying.at) / 0.9, 0, 1) or 0
+			local bossCF = CFrame.new(at + Vector3.new(0, entry.rig.baseHipHeight * (1 - slump * 0.25), 0))
+				* CFrame.Angles(0, entry.yaw, 0) * CFrame.Angles(-slump * 0.2, 0, slump * 0.12)
+			ModelFactory.AnimateRig(entry.rig, bossCF, t, walking and entry.alive and 9.5 or 0, entry.recoil, strike, wind)
+			if entry.dying then stepDissolve(entry, t) end
+		end
+		-- The HP tag is for people who are actually at the arena.
+		entry.billboard.Enabled = entry.alive and myRoot ~= nil and (myRoot.Position - entry.body).Magnitude < 48
+	end
+
+	-- 1b. Fainted pets keel over, then float away as a little ghost
+	for i = #fainted, 1, -1 do
+		local item = fainted[i]
+		local e = t - item.at
+		if e > 2.5 then
+			item.rig.model:Destroy()
+			table.remove(fainted, i)
+		else
+			local fall = math.clamp(e / 0.42, 0, 1) ^ 2
+			local ghost = math.clamp((e - 0.95) / 1.4, 0, 1)
+			local cf = item.base * CFrame.new(0, -item.rig.baseHipHeight * 0.55 * fall * (1 - ghost) + ghost * 6, 0) * CFrame.Angles(0, ghost * 1.5, fall * (1 - ghost) * math.rad(92))
+			ModelFactory.AnimateRig(item.rig, cf, t, 0, 0)
+			for _, p in ipairs(item.parts) do
+				p.part.Color = p.color:Lerp(Color3.fromRGB(226, 240, 255), math.max(fall * 0.35, math.clamp(ghost * 2, 0, 1)))
+				p.part.Transparency = ghost > 0 and 0.35 + ghost * 0.65 or 0
+			end
+			item.halo.Transparency = ghost > 0 and ghost or 1
+			item.halo.CFrame = CFrame.new(cf.Position + Vector3.new(0, item.rig.baseHipHeight * 1.55, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+	end
+
+	-- 2. Field / Carried Voxel Eggs (keyed by egg.Id so Stage 01 supports all 6 simultaneous EggSpawnSites!)
+	local seenFieldEggs: { [string]: boolean } = {}
+	for _, egg in latestSnapshot.Eggs do
+		local id = tostring(egg.Id or ("stage_" .. tostring(egg.Stage)))
+		seenFieldEggs[id] = true
+		local stage = egg.Stage or 1
+		local wantEggType = egg.EggType or (stage == 1 and "MeadowEgg" or nil)
+		local ownerId = if egg.Status == "Carried" then egg.CarrierUserId else nil
+		local destination = layers.eggs(ownerId)
+
+		local fe = fieldEggs[id]
+		if not fe or fe.eggType ~= wantEggType or fe.stage ~= stage then
+			if fe then fe.model:Destroy() end
+			fe = buildFieldEggVisual(id, stage, wantEggType)
+			fe.model.Parent = destination
+			fieldEggs[id] = fe
+		end
+		if fe.model.Parent ~= destination then
+			fe.model.Parent = destination
+		end
+		if fe.weight ~= (egg.WeightKg or 1) then
+			fe.weight = egg.WeightKg or 1
+			fe.factor = EggWeight.scale(fe.weight, fe.bounds)
+			fe.model:ScaleTo(fe.factor)
+			fe.billboard.StudsOffset = Vector3.new(0, 3.7 * fe.factor, 0)
+			fe.billboard.MaxDistance = 68
+		end
+
+		local eggMeta = fe.eggType and ModelFactory.EGG_META[fe.eggType]
+		local eggTitle = eggMeta and string.upper(eggMeta.label) or "EGG"
+		local at: CFrame? = nil
+		if egg.Status == "Carried" and egg.CarrierUserId then
+			local carrier = Players:GetPlayerByUserId(egg.CarrierUserId)
+			local char = carrier and carrier.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if carrier and hrp and hrp:IsA("BasePart") then
+				fe.billboard.Enabled = true
+				fe.label.Text = carrier.Name .. "  •  " .. fe.weight .. " kg"
+				local base = (fe.seat - .41) * fe.factor
+				local lift = base - .75 + math.sin(t * 4) * .09
+				at = hrp.CFrame * CFrame.new(0, lift, 1.1 + 1.78 * fe.factor) * CFrame.Angles(0, t * 1.6, 0)
+			end
+		elseif egg.Position then
+			fe.billboard.Enabled = true
+			local title = if egg.Status == "Dropped" then ("DROPPED " .. eggTitle) else eggTitle
+			fe.label.Text = title .. "  •  " .. fe.weight .. " kg"
+			if egg.Status == "Dropped" then
+				at = CFrame.new(egg.Position + Vector3.new(0, 2.3 * fe.factor + math.sin(t * 3) * 0.28, 0)) * CFrame.Angles(0, t * 1.1, 0)
+			else
+				local raised = if egg.Status == "Available" then .45 + .14 * math.sin(t * 3) else 0
+				local groundPos = Vector3.new(egg.Position.X, 0, egg.Position.Z)
+				at = CFrame.new(groundPos + Vector3.new(0, .45 + (fe.seat - .41) * fe.factor + raised, 0)) * CFrame.Angles(0, t * .62, 0)
+			end
+		end
+		showFieldEgg(fe, at ~= nil)
+		local lp = latestSnapshot.Player
+		local canPickUp = at ~= nil
+			and (egg.Status == "Available" or egg.Status == "Dropped")
+			and lp ~= nil
+			and lp.MountedPetId ~= nil
+			and lp.CarriedEggId == nil
+			and (egg.PickupAt == nil or now >= egg.PickupAt)
+		fe.prompt.Enabled = canPickUp
+		if at then
+			fe.model:PivotTo(at)
+		else
+			fe.billboard.Enabled = false
+		end
+	end
+	for id, fe in pairs(fieldEggs) do
+		if not seenFieldEggs[id] then
+			fe.model:Destroy()
+			fieldEggs[id] = nil
+		end
+	end
+
+	-- 3. Incubating Nest Eggs
+	for _, entry in pairs(nestEggs) do
+		local seconds = math.max(0, math.ceil(entry.deadline - now))
+		local prefix = (entry :: any).eggLabel and ((entry :: any).eggLabel .. " • ") or ""
+		local caption = prefix .. entry.weight .. " kg • " .. (seconds > 0 and (seconds .. "s") or "READY!")
+		if entry.label.Text ~= caption then
+			entry.label.Text = caption
+		end
+		local wobble = math.sin(t * 5) * math.rad(7)
+		entry.model:PivotTo(CFrame.new(entry.pos + Vector3.new(0, entry.height, 0)) * CFrame.Angles(0, t * 0.6, wobble))
+	end
+
+	-- 4. Mounted Companions (gallop + Left-Click attack lunge + BiteFX!)
+	for userId, entry in pairs(mountRigs) do
+		local plr = Players:GetPlayerByUserId(userId)
+		local char = plr and plr.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			local pose = entry.pose
+			if pose.offset then
+				local forward = hrp.CFrame.LookVector
+				if userId == Players.LocalPlayer.UserId and localTrainingActive and localTrainingPenId then
+					local d = trainingDummies[localTrainingPenId]
+					if d then
+						forward = d.pos - d.riderSpot
+					end
+				elseif entry.session then
+					forward = entry.session.Target - entry.session.Spot
+				end
+				local flat = Vector3.new(forward.X, 0, forward.Z)
+				local facing = CFrame.lookAt(hrp.Position, hrp.Position + (if flat.Magnitude > 0.01 then flat.Unit else -Vector3.zAxis))
+				if pose.aim then
+					facing = CFrame.new(hrp.Position) * pose.aim
+				end
+				ModelFactory.AnimateRig(entry.rig, facing * pose.offset, t, pose.speed, 0, pose.strike, pose.wind)
+				Bite.update(pose, now)
+			end
+		end
+	end
+
+	-- 4b. Pets held overhead, legs paddling in the air
+	for userId, entry in pairs(heldRigs) do
+		local plr = Players:GetPlayerByUserId(userId)
+		local char = plr and plr.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			local rise = math.clamp((t - entry.since) / 0.22, 0, 1)
+			local holdHeight = (entry.rig :: any).groundHipHeight or entry.rig.baseHipHeight
+			local lift = 1.4 + holdHeight * 0.98
+			local cf = hrp.CFrame * CFrame.new(0, lift * (0.35 + 0.65 * rise), -0.1) * CFrame.Angles(0, math.rad(90), math.sin(t * 6) * 0.05)
+			lastHeldCF[userId] = cf
+			ModelFactory.AnimateRig(entry.rig, cf, t, 13, 0)
+		end
+	end
+
+	-- 4c. Step into the circle beside your own dummy to train
+	local me = latestSnapshot.Player
+	local ownDummy = me and trainingDummies[me.PenId]
+	if ownDummy then
+		TrainRing.step(myRoot and myRoot.Position, ownDummy.pos, ownDummy.outward, me.Training ~= nil, dt, function()
+			if trainZoneCallback then return trainZoneCallback() end
+			return false
+		end)
+	end
+
+	-- 4d. Placement guides: nest arrow for a carried egg, mouse circle for a held pet
+	if me then
+		PlaceGuide.egg(me.CarriedEggId ~= nil, nextEggSpot(me.Nest), myRoot)
+		local point, fits = nil, false
+		if me.HeldPetId and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse and WorldVisuals.InsideOwnPen() then
+			point, fits = WorldVisuals.PenPointAt(UserInputService:GetMouseLocation())
+		end
+		PlaceGuide.pet(point, fits)
+	end
+
+	-- 5. Training Dummies springy wobble
+	for _, entry in pairs(trainingDummies) do
+		if entry.wobbleAmp > 0.005 then
+			entry.wobblePhase += dt * 22
+			entry.wobbleAmp = math.max(0, entry.wobbleAmp - dt * 2.2)
+			local wx = math.sin(entry.wobblePhase) * math.rad(20) * entry.wobbleAmp
+			local wz = math.cos(entry.wobblePhase * 0.7) * math.rad(11) * entry.wobbleAmp
+			ModelFactory.AnimateTrainingDummy(entry.rig, entry.baseCF, wx, wz)
+		end
+	end
+
+	-- 6. Pen Pets playful wandering inside the fenced farm (walks, turns, rests & wags tail!)
+	local wanderRadius = 22
+	local eye = Workspace.CurrentCamera and Workspace.CurrentCamera.CFrame.Position or Vector3.zero
+	local nestKeepOut = 10.5
+	for i, entry in ipairs(penPetRigs) do
+		local stepDt = math.min(dt, 0.1)
+		if entry.state == "Idle" then
+			entry.curSpeed = math.max(0, entry.curSpeed - stepDt * 18)
+			entry.waitTimer -= stepDt
+			if entry.waitTimer <= 0 then
+				-- Pick a fresh random waypoint inside the fence and clear of the straw nest
+				local picked = entry.pos
+				for _ = 1, 10 do
+					local a = math.random() * math.pi * 2
+					local rad = 5 + math.sqrt(math.random()) * (wanderRadius - 5)
+					local cand = Vector3.new(
+						entry.center.X + math.cos(a) * rad,
+						entry.groundY,
+						entry.center.Z + math.sin(a) * rad
+					)
+					local dNest = Vector3.new(cand.X - entry.nestPos.X, 0, cand.Z - entry.nestPos.Z).Magnitude
+					local dSelf = Vector3.new(cand.X - entry.pos.X, 0, cand.Z - entry.pos.Z).Magnitude
+					if dNest >= nestKeepOut and dSelf >= 6 then
+						picked = cand
+						break
+					end
+				end
+				entry.target = picked
+				entry.walkSpeed = 6.8 + math.random() * 4.4
+				entry.state = "Walk"
+			end
+		else
+			-- Steer smoothly toward waypoint while avoiding straw nest & sibling pets
+			local toTarget = Vector3.new(entry.target.X - entry.pos.X, 0, entry.target.Z - entry.pos.Z)
+			local distToTarget = toTarget.Magnitude
+			if distToTarget < 1.25 then
+				entry.state = "Idle"
+				entry.waitTimer = 1.4 + math.random() * 2.8
+			else
+				local dir = toTarget.Unit
+
+				-- Softly steer around the straw nest
+				local awayNest = Vector3.new(entry.pos.X - entry.nestPos.X, 0, entry.pos.Z - entry.nestPos.Z)
+				if awayNest.Magnitude < nestKeepOut and awayNest.Magnitude > 0.05 then
+					dir = (dir + awayNest.Unit * 1.4).Unit
+				end
+
+				-- Soft separation from other pets in the same pen
+				for j, other in ipairs(penPetRigs) do
+					if i ~= j and other.penId == entry.penId then
+						local away = Vector3.new(entry.pos.X - other.pos.X, 0, entry.pos.Z - other.pos.Z)
+						if away.Magnitude < 4.8 and away.Magnitude > 0.05 then
+							dir = (dir + away.Unit * 0.9).Unit
+						end
+					end
+				end
+
+				-- Smooth yaw rotation (Roblox forward is -Z, so yaw = atan2(-dir.X, -dir.Z))
+				local desiredYaw = math.atan2(-dir.X, -dir.Z)
+				local deltaYaw = math.atan2(math.sin(desiredYaw - entry.yaw), math.cos(desiredYaw - entry.yaw))
+				entry.yaw += deltaYaw * math.min(1, stepDt * 5.5)
+
+				entry.curSpeed = math.min(entry.walkSpeed, entry.curSpeed + stepDt * 16)
+				local moveFwd = Vector3.new(-math.sin(entry.yaw), 0, -math.cos(entry.yaw))
+				local nextPos = entry.pos + moveFwd * (entry.curSpeed * stepDt)
+
+				-- Clamp strictly inside the fenced pasture radius
+				-- (a pet put down near the fence may start further out and walks in)
+				local fromCenter = Vector3.new(nextPos.X - entry.center.X, 0, nextPos.Z - entry.center.Z)
+				local limit = math.max(wanderRadius, Vector3.new(entry.pos.X - entry.center.X, 0, entry.pos.Z - entry.center.Z).Magnitude)
+				if fromCenter.Magnitude > limit then
+					fromCenter = fromCenter.Unit * limit
+					nextPos = Vector3.new(entry.center.X + fromCenter.X, entry.groundY, entry.center.Z + fromCenter.Z)
+					entry.state = "Idle"
+					entry.waitTimer = 1.2 + math.random() * 1.8
+				end
+				entry.pos = nextPos
+			end
+		end
+
+		local where = entry.pos
+		if entry.hopFrom then
+			local k = math.clamp((t - entry.hopAt) / 0.42, 0, 1)
+			where = entry.hopFrom:Lerp(entry.pos, k) + Vector3.new(0, math.sin(k * math.pi) * 2.2, 0)
+			if k >= 1 then
+				entry.hopFrom = nil
+				FX.poof(entry.pos - Vector3.new(0, entry.groundY * 0.7, 0), Color3.fromRGB(150, 255, 140))
+				Sfx.at(entry.pos, "thud", 1.2, 0.5)
+			end
+		end
+		if entry.mine and layers.visible("OwnPets") and t >= entry.nextPay then
+			entry.nextPay = t + 1
+			if (eye - entry.pos).Magnitude < 85 then
+				FX.number(entry.pos + Vector3.new(0, 2.6, 0), "+$" .. entry.rate, Color3.fromRGB(255, 222, 74), 0.72, 0.9)
+			end
+		end
+		local cf = CFrame.new(where) * CFrame.Angles(0, entry.yaw, 0)
+		-- Boost visual stride speed slightly so little legs trot adorably
+		local animSpeed = (entry.curSpeed > 0.5) and math.max(12, entry.curSpeed * 1.6) or 0
+		ModelFactory.AnimateRig(entry.rig, cf, t + entry.phase, animSpeed, 0)
+	end
+end)
+
+return WorldVisuals
+

@@ -1,5 +1,6 @@
 -- Pure operations on the owner's pet records. Only the server chooses rolls.
 local EggWeight = require(game:GetService("ReplicatedStorage").Shared.EggWeight)
+local PetData = require(script.Parent.Parent.Data.PetData)
 local Pets = {}
 local Sale = require(script.Parent.Parent.Data.Phase1Config).Sale
 -- Keep IDs monotonic across removals, without sending a counter to clients.
@@ -9,57 +10,45 @@ function Pets.price(pet)
     return pet.IncomePerSecond * Sale.IncomeSeconds
         + (pet.Level - 1) * Sale.PerLevel + pet.Training * Sale.PerBonus
 end
-local species = {
-    { "Fennec", "Starter", 30, 20, 100, 1 },
-    -- Stage 2 retains its original records and odds.
-    { "SunFox", "Rare", 35, 26, 125, 3 },
-    { "DawnStag", "Epic", 38, 30, 145, 5 },
-    { "FrostFang", "Legendary", 41, 40, 175, 12 },
-    { "Puppy", "Common", 32, 22, 110, 2 },
-    { "Cat", "Common", 32, 22, 110, 2 },
-    { "Bunny", "Uncommon", 33, 24, 115, 3 },
-    { "Fox", "Uncommon", 33, 24, 115, 3 },
-    { "Wolf", "Rare", 35, 26, 125, 4 },
-    { "Bear", "Rare", 35, 26, 125, 4 },
-    { "GoldenLion", "Epic", 38, 30, 145, 5 },
-    { "FrostWolf", "Epic", 38, 30, 145, 5 },
-    { "BabyDragon", "Legendary", 41, 40, 175, 12 },
-    { "Phoenix", "Legendary", 41, 40, 175, 12 },
-}
--- Integer weights for free boss eggs. Mutation rolls stay independent.
-local pools = {
-    { {5,55},{6,55},{7,28},{8,28},{9,12},{10,12},{11,4},{12,4},{13,1},{14,1} },
-    { {2,70}, {3,25}, {4,5} },
-}
+local species = PetData.Species
+local speciesOrder = PetData.SpeciesOrder
+local speciesIndex = {}
+for i, name in speciesOrder do
+    speciesIndex[name] = i
+end
+local pools = PetData.Pools
+local poolOrder = PetData.PoolOrder
 local totals = {}
 for stage, pool in pools do
     local sum = 0
-    for _, entry in pool do sum += entry[2] end
+    for _, entryWeight in pool do sum += entryWeight end
     totals[stage] = sum
 end
 -- Luck (percent) makes every species rarer than the pool's most common tier weigh more.
 -- Without luck the tickets are exactly the published weights.
-local function weight(pool, row, luck)
-    if luck <= 0 then return row[2] end
-    return row[2] * (row[2] < pool[1][2] and 100 + luck or 100)
+local function weight(stage, entryWeight, luck)
+    if luck <= 0 then return entryWeight end
+    local pool = pools[stage]
+    local commonWeight = pool[poolOrder[stage][1]]
+    return entryWeight * (entryWeight < commonWeight and 100 + luck or 100)
 end
 function Pets.ticketCount(stage, luck)
     local pool = assert(pools[stage], "Unknown stage")
     luck = luck or 0
     if luck <= 0 then return totals[stage] end
     local sum = 0
-    for _, row in pool do sum += weight(pool, row, luck) end
+    for _, speciesName in poolOrder[stage] do sum += weight(stage, pool[speciesName], luck) end
     return sum
 end
-local incomeMultiplier = {Silver=2, Gold=4, Diamond=8, Rainbow=16}
-local variants = {
-    { "Rainbow", 1000000 }, { "Diamond", 10000 }, { "Gold", 250 }, { "Silver", 25 },
-}
+local incomeMultiplier = PetData.IncomeMultiplier
+local variants = PetData.Variants
+local variantOrder = PetData.VariantOrder
 local function variant(ticket, luck)
     if not ticket then return nil end
-    for _, row in variants do
-        ticket -= 1000000 / row[2] * (1 + (luck or 0) / 100)
-        if ticket <= 0 then return row[1], row[2] end
+    for _, name in variantOrder do
+        local rate = variants[name]
+        ticket -= 1000000 / rate * (1 + (luck or 0) / 100)
+        if ticket <= 0 then return name, rate end
     end
     return nil
 end
@@ -67,29 +56,37 @@ end
 local function pick(stage, ticket, luck)
     luck = luck or 0
     local pool = pools[stage]
+    local order = poolOrder[stage]
     local tickets, total = Pets.ticketCount(stage, luck), totals[stage]
     assert(ticket >= 1 and ticket <= tickets and ticket % 1 == 0, "Invalid egg ticket")
-    for _, row in pool do
-        ticket -= weight(pool, row, luck)
+    for _, speciesName in order do
+        local entryWeight = pool[speciesName]
+        ticket -= weight(stage, entryWeight, luck)
         -- Shown odds stay the published base odds, luck or not.
-        if ticket <= 0 then return row[1], total/row[2] end
+        if ticket <= 0 then return speciesName, total / entryWeight end
     end
-    local last = pool[#pool]
-    return last[1], total/last[2]
+    local last = order[#order]
+    return last, total / pool[last]
 end
 
 -- The collection outlives individual pets, including sales and duplicates.
-local rewards = {Starter={25,1}, Common={50,1}, Uncommon={80,2}, Rare={150,3}, Epic={300,5}, Legendary={600,10}}
+local rewards = PetData.Rewards
 local function catalog()
     local entries = {}
-    for i, s in species do
-        local reward = rewards[s[2]]
+    for i, speciesName in speciesOrder do
+        local s = species[speciesName]
+        local reward = rewards[s.Rarity]
         entries[i] = {
-            Species=s[1], Rarity=s[2], Stage=if i==1 then 0 elseif i<=4 then 2 else 1,
-            Income=s[6], Coins=reward[1], Food=reward[2], Unlocked=false, Claimed=false,
+            Species = speciesName, Rarity = s.Rarity, Stage = if i == 1 then 0 elseif i <= 4 then 2 else 1,
+            Income = s.IncomePerSecond, Coins = reward.Coins, Food = reward.Food, Unlocked = false, Claimed = false,
         }
     end
     return entries
+end
+
+function Pets.initIndex(player)
+    player.PetIndex = player.PetIndex or catalog()
+    return player.PetIndex
 end
 
 function Pets.claim(player, key)
@@ -114,18 +111,18 @@ function Pets.claim(player, key)
 end
 
 function Pets.add(player, roll, mutationRoll, stage, luck, weightKg)
-    local index, speciesOdds = 1, nil
-    if roll then index, speciesOdds = pick(stage or 1, roll, luck) end
+    local speciesName, speciesOdds = speciesOrder[1], nil
+    if roll then speciesName, speciesOdds = pick(stage or 1, roll, luck) end
     local mutation, odds = variant(roll and mutationRoll, luck)
-    local s = species[index]
+    local s = species[speciesName]
     serials[player] = (serials[player] or 0) + 1
     local pet = {
         Mutation = mutation, MutationOdds = odds, SpeciesOdds = speciesOdds,
         Odds = speciesOdds and speciesOdds * (odds or 1),
-        Id = "pet_" .. serials[player], Species = s[1], Rarity = s[2],
+        Id = "pet_" .. serials[player], Species = speciesName, Rarity = s.Rarity,
         OriginStage = roll and (stage or 1) or 0, Level = 1, XP = 0, NextXP = 50,
-        Damage = s[4], HP = s[5], MaxHP = s[5], Speed = s[3],
-        Training = 0, IncomePerSecond = s[6] * (incomeMultiplier[mutation] or 1), InPen = false,
+        Damage = s.Damage, HP = s.HP, MaxHP = s.HP, Speed = s.Speed,
+        Training = 0, IncomePerSecond = s.IncomePerSecond * (incomeMultiplier[mutation] or 1), InPen = false,
     }
     pet.WeightKg = weightKg or 1
     if pet.WeightKg > 1 then
@@ -137,7 +134,7 @@ function Pets.add(player, roll, mutationRoll, stage, luck, weightKg)
     end
     pet.SellPrice = Pets.price(pet)
     player.PetIndex = player.PetIndex or catalog()
-    player.PetIndex[index].Unlocked = true
+    player.PetIndex[speciesIndex[speciesName]].Unlocked = true
     table.insert(player.Pets, pet)
     return pet
 end
@@ -147,28 +144,60 @@ end
 function Pets.grantSamples(player)
     if player.SamplesGranted then return end
     player.SamplesGranted = true
-    for _, tickets in {{191,1},{195,2},{139,102},{1,4102}} do
-        local pet = Pets.add(player,tickets[1],tickets[2])
+    for _, sample in PetData.SampleTickets do
+        local pet = Pets.add(player, sample.Ticket, PetData.MutationTicket[sample.Mutation])
         pet.DevSample = true
     end
 end
 
 -- Exactly the record a hatch would give for this species and mutation (nil for an unknown species).
-local mutationTicket = { Rainbow = 1, Diamond = 2, Gold = 102, Silver = 4102 }
+local mutationTicket = PetData.MutationTicket
 function Pets.grant(player, name, mutation)
-    for index, s in species do
-        if s[1] == name then
-            for stage, pool in pools do
-                local before = 0
-                for _, row in pool do
-                    if row[1] == index then return Pets.add(player, before + 1, mutationTicket[mutation] or 1000000, stage) end
-                    before += row[2]
-                end
+    if not species[name] then return nil end
+    for stage, order in poolOrder do
+        local pool = pools[stage]
+        local before = 0
+        for _, speciesName in order do
+            if speciesName == name then
+                return Pets.add(player, before + 1, mutationTicket[mutation] or 1000000, stage)
             end
-            return Pets.add(player)
+            before += pool[speciesName]
         end
     end
-    return nil
+    return Pets.add(player)
+end
+
+-- Replaces the auto-granted OriginStage=0 starter (Fennec) with a chosen starter species.
+-- Preserves unrelated pets, sets OriginStage=0 (protected starter, SellPrice=0), and unlocks PetIndex.
+function Pets.replaceStarter(player, name)
+    local s = species[name]
+    if not s then return nil end
+    for i = #player.Pets, 1, -1 do
+        local existing = player.Pets[i]
+        if existing.OriginStage == 0 then
+            if player.MountedPetId == existing.Id then
+                player.MountedPetId = nil
+                player.Training = nil
+            end
+            if player.HeldPetId == existing.Id then
+                player.HeldPetId = nil
+            end
+            table.remove(player.Pets, i)
+        end
+    end
+    serials[player] = (serials[player] or 0) + 1
+    local pet = {
+        Id = "pet_" .. serials[player], Species = name, Rarity = s.Rarity,
+        OriginStage = 0, Level = 1, XP = 0, NextXP = 50,
+        Damage = s.Damage, HP = s.HP, MaxHP = s.HP, Speed = s.Speed,
+        Training = 0, IncomePerSecond = s.IncomePerSecond, InPen = false,
+        WeightKg = 1,
+    }
+    pet.SellPrice = Pets.price(pet)
+    player.PetIndex = player.PetIndex or catalog()
+    player.PetIndex[speciesIndex[name]].Unlocked = true
+    table.insert(player.Pets, 1, pet)
+    return pet
 end
 
 function Pets.find(player, id)
