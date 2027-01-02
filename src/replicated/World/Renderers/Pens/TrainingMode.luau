@@ -13,8 +13,9 @@ local modulesRoot = worldRoot.Parent
 local modelsDir = modulesRoot:WaitForChild("Models")
 local sharedMathDir = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Math")
 
-local TrainingDummyModel = require(modelsDir:WaitForChild("Props"):WaitForChild("TrainingDummyModel"))
-local DummyStyles = require(modelsDir:WaitForChild("DummyStyles"))
+local propsDir = modelsDir:WaitForChild("Props")
+local TrainingDummyModel = require(propsDir:WaitForChild("TrainingDummyModel"))
+local DummyStyles = require(propsDir:WaitForChild("DummyStyles"))
 local NetworkAdapter = require(modulesRoot:WaitForChild("Net"):WaitForChild("NetworkAdapter"))
 local FX = require(modulesRoot:WaitForChild("FX"):WaitForChild("AttackFX"))
 local Sfx = require(modulesRoot:WaitForChild("UI"):WaitForChild("Kit"):WaitForChild("Sfx"))

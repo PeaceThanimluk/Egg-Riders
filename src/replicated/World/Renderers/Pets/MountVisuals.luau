@@ -14,7 +14,7 @@ local fxDir = modulesRoot:WaitForChild("FX")
 local sharedMathDir = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Math")
 
 local ModelFactory = require(modelsDir:WaitForChild("ModelFactory"))
-local Pose = require(modelsDir:WaitForChild("RiderPose"))
+local Pose = require(modelsDir:WaitForChild("Pets"):WaitForChild("RiderPose"))
 local EggWeight = require(sharedMathDir:WaitForChild("EggWeight"))
 local Bite = require(fxDir:WaitForChild("BiteFX"))
 local FX = require(fxDir:WaitForChild("AttackFX"))

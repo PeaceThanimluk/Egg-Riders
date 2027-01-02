@@ -6,7 +6,7 @@ local Workspace = game:GetService("Workspace")
 
 local renderersDir = script.Parent.Parent
 local modulesRoot = renderersDir.Parent.Parent
-local FieldNest = require(modulesRoot:WaitForChild("Models"):WaitForChild("FieldNest"))
+local FieldNest = require(modulesRoot:WaitForChild("Models"):WaitForChild("Eggs"):WaitForChild("FieldNest"))
 local EggWeight = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Math"):WaitForChild("EggWeight"))
 local VisualShared = require(renderersDir:WaitForChild("Common"):WaitForChild("VisualShared"))
 

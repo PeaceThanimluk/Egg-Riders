@@ -1,6 +1,6 @@
 -- Pose the visual skeleton after the Animator, leaving the Humanoid free to run.
 local Pose = {}
-local PetAnimation = require(script.Parent:WaitForChild("Pets"):WaitForChild("PetAnimation"))
+local PetAnimation = require(script.Parent:WaitForChild("PetAnimation"))
 local cf, rot = CFrame.new, CFrame.Angles
 local function groundHeight(hum, root, char)
     local leg = char:FindFirstChild("Left Leg")

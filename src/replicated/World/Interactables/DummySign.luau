@@ -2,7 +2,7 @@
 -- Click its button to buy the next dummy level. The server owns the price and
 -- the purchase; this only shows what the snapshot says and sends the request.
 local Players = game:GetService("Players")
-local UpgradeSign = require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("UpgradeSign"))
+local UpgradeSign = require(script.Parent.Parent.Parent:WaitForChild("Models"):WaitForChild("Props"):WaitForChild("UpgradeSign"))
 local DummySign = {}
 
 local RIGHT = 11 -- studs from the dummy towards the gate, further away from the training dummy/circle

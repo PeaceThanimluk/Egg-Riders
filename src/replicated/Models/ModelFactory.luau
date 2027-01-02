@@ -3,9 +3,10 @@
 -- The work for each kind of model is in Pets and Bosses; this file picks the right one.
 
 local ModelFactory = {}
-local ForestPetBuilders = require(script.Parent:WaitForChild("ForestPetBuilders"))
-local DesertPetBuilders = require(script.Parent:WaitForChild("DesertPetBuilders"))
-local PetAnimation = require(script.Parent:WaitForChild("Pets"):WaitForChild("PetAnimation"))
+local petsDir = script.Parent:WaitForChild("Pets")
+local ForestPetBuilders = require(petsDir:WaitForChild("ForestPetBuilders"))
+local DesertPetBuilders = require(petsDir:WaitForChild("DesertPetBuilders"))
+local PetAnimation = require(petsDir:WaitForChild("PetAnimation"))
 local bossesDir = script.Parent:WaitForChild("Bosses")
 local ForestGolemRig = require(bossesDir:WaitForChild("ForestGolemRig"))
 local DesertAnubisRig = require(bossesDir:WaitForChild("DesertAnubisRig"))
