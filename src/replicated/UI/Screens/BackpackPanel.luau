@@ -12,11 +12,12 @@ local U, A = UDim2.fromOffset, Vector2.new
 
 -- 5 columns and 2 full rows of cards: small enough to sit between the side buttons.
 local PANEL_W = 584
-local PANEL_H = 290
+local PANEL_H = 328
 local TAB_W = 70
 local TAB_H = 74
 local TAB_GAP = 8
-local CARD_SIZE = 100
+local CARD_W = 100
+local CARD_H = 118 -- the pet, two lines for its name and one for its weight
 local CARD_GAP = 10
 
 local BG_COLOR = Color3.fromRGB(22, 24, 28)
@@ -66,7 +67,7 @@ local BackpackPanel = {}
 BackpackPanel.Width = PANEL_W
 BackpackPanel.Height = PANEL_H
 BackpackPanel.TabsWidth = TAB_W + TAB_GAP -- sticks out on the left
-BackpackPanel.ShiftRight = (CARD_SIZE + CARD_GAP) / 2 -- half a column: there is more free room on the right
+BackpackPanel.ShiftRight = (CARD_W + CARD_GAP) / 2 -- half a column: there is more free room on the right
 
 local function resolvePetTextColor(pet: any): Color3
 	if pet.Mutation and MUTATION_COLORS[pet.Mutation] then
@@ -83,12 +84,12 @@ end
 local function cardText(card: TextButton, name: string, y: number, height: number): TextLabel
 	local label = Instance.new("TextLabel")
 	label.Name = name
-	label.Position = U(4, y)
-	label.Size = U(CARD_SIZE - 8, height)
+	label.Position = U(0, y)
+	label.Size = U(CARD_W, height)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBlack
 	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextSize = 11
+	label.TextSize = 14 -- text is rounded down to whole pixels, so on phones 13 looks smaller
 	label.TextWrapped = true
 	label.TextYAlignment = Enum.TextYAlignment.Bottom
 	label.ZIndex = 17
@@ -255,7 +256,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 	gridPadding.Parent = grid
 
 	local gridLayout = Instance.new("UIGridLayout")
-	gridLayout.CellSize = U(CARD_SIZE, CARD_SIZE)
+	gridLayout.CellSize = U(CARD_W, CARD_H)
 	gridLayout.CellPadding = U(CARD_GAP, CARD_GAP)
 	gridLayout.FillDirection = Enum.FillDirection.Horizontal
 	gridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
@@ -320,7 +321,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 	local function createPetCard(pet: any): CardEntry
 		local card = Instance.new("TextButton")
 		card.Name = "Pet_" .. tostring(pet.Id)
-		card.Size = U(CARD_SIZE, CARD_SIZE)
+		card.Size = U(CARD_W, CARD_H)
 		card.BackgroundColor3 = CARD_BG
 		card.BackgroundTransparency = 0.36
 		card.BorderSizePixel = 0
@@ -337,15 +338,15 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		stroke.Parent = card
 
-		local portrait = D.icon(card, "Pet:" .. tostring(pet.Species), 19, 1, 62, false, pet.Mutation)
+		local portrait = D.icon(card, "Pet:" .. tostring(pet.Species), 14, 1, 72, false, pet.Mutation)
 		if portrait then
 			portrait.ZIndex = 16
 		end
 
-		local lbl = cardText(card, "Label", 54, 29) -- room for two lines
+		local lbl = cardText(card, "Label", 65, 34) -- room for two lines
 		lbl.Text = InventoryState.petDisplayName(pet)
 		lbl.TextColor3 = resolvePetTextColor(pet)
-		local weight = cardText(card, "Weight", 82, 15)
+		local weight = cardText(card, "Weight", 98, 17)
 		weight.Text = InventoryState.petWeightLabel(pet)
 
 		local cardScale = Instance.new("UIScale")
