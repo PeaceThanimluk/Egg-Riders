@@ -10,8 +10,8 @@ local InventoryState = require(ui:WaitForChild("State"):WaitForChild("InventoryS
 
 local U, A = UDim2.fromOffset, Vector2.new
 
--- 4 columns and 2 full rows of cards: small enough to sit between the side buttons.
-local PANEL_W = 474
+-- 5 columns and 2 full rows of cards: small enough to sit between the side buttons.
+local PANEL_W = 584
 local PANEL_H = 290
 local TAB_W = 70
 local TAB_H = 74
@@ -44,6 +44,7 @@ type CardEntry = {
 	button: TextButton,
 	stroke: UIStroke,
 	label: TextLabel,
+	weight: TextLabel,
 	visualKey: string,
 	pet: any,
 	hovered: boolean,
@@ -65,6 +66,7 @@ local BackpackPanel = {}
 BackpackPanel.Width = PANEL_W
 BackpackPanel.Height = PANEL_H
 BackpackPanel.TabsWidth = TAB_W + TAB_GAP -- sticks out on the left
+BackpackPanel.ShiftRight = (CARD_SIZE + CARD_GAP) / 2 -- half a column: there is more free room on the right
 
 local function resolvePetTextColor(pet: any): Color3
 	if pet.Mutation and MUTATION_COLORS[pet.Mutation] then
@@ -75,6 +77,29 @@ end
 
 local function petVisualKey(pet: any): string
 	return tostring(pet.Species or "") .. "|" .. tostring(pet.Mutation or "")
+end
+
+-- Small outlined text on a card. The name and the weight have their own, so a long name never hides the weight.
+local function cardText(card: TextButton, name: string, y: number, height: number): TextLabel
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.Position = U(4, y)
+	label.Size = U(CARD_SIZE - 8, height)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextSize = 11
+	label.TextWrapped = true
+	label.TextYAlignment = Enum.TextYAlignment.Bottom
+	label.ZIndex = 17
+	label.Parent = card
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.new(0, 0, 0)
+	stroke.Thickness = 1.8
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
+	stroke.Parent = label
+	return label
 end
 
 function BackpackPanel.key(player: any): string
@@ -205,7 +230,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 	clearBtn.ZIndex = 16
 	clearBtn.Parent = searchHolder
 
-	-- 4-column scrollable grid of cached item cards.
+	-- 5-column scrollable grid of cached item cards.
 	local grid = Instance.new("ScrollingFrame")
 	grid.Name = "Grid"
 	grid.Position = U(14, 62)
@@ -312,35 +337,16 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		stroke.Parent = card
 
-		local portrait = D.icon(card, "Pet:" .. tostring(pet.Species), 14, 2, 72, false, pet.Mutation)
+		local portrait = D.icon(card, "Pet:" .. tostring(pet.Species), 19, 1, 62, false, pet.Mutation)
 		if portrait then
 			portrait.ZIndex = 16
 		end
 
-		local lbl = Instance.new("TextLabel")
-		lbl.Name = "Label"
-		lbl.Position = U(4, 68)
-		lbl.Size = U(CARD_SIZE - 8, 28)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.GothamBlack
-		lbl.Text = InventoryState.petTileLabel(pet)
+		local lbl = cardText(card, "Label", 54, 29) -- room for two lines
+		lbl.Text = InventoryState.petDisplayName(pet)
 		lbl.TextColor3 = resolvePetTextColor(pet)
-		lbl.TextWrapped = true
-		lbl.TextScaled = true
-		lbl.TextYAlignment = Enum.TextYAlignment.Bottom
-		lbl.ZIndex = 17
-		lbl.Parent = card
-
-		local sizeConstraint = Instance.new("UITextSizeConstraint")
-		sizeConstraint.MinTextSize = 9
-		sizeConstraint.MaxTextSize = 13
-		sizeConstraint.Parent = lbl
-
-		local lblStroke = Instance.new("UIStroke")
-		lblStroke.Color = Color3.new(0, 0, 0)
-		lblStroke.Thickness = 1.8
-		lblStroke.LineJoinMode = Enum.LineJoinMode.Round
-		lblStroke.Parent = lbl
+		local weight = cardText(card, "Weight", 82, 15)
+		weight.Text = InventoryState.petWeightLabel(pet)
 
 		local cardScale = Instance.new("UIScale")
 		cardScale.Scale = 1
@@ -350,6 +356,7 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 			button = card,
 			stroke = stroke,
 			label = lbl,
+			weight = weight,
 			visualKey = petVisualKey(pet),
 			pet = pet,
 			hovered = false,
@@ -448,7 +455,8 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 				cardCache[id] = entry
 			else
 				entry.pet = pet
-				entry.label.Text = InventoryState.petTileLabel(pet)
+				entry.label.Text = InventoryState.petDisplayName(pet)
+				entry.weight.Text = InventoryState.petWeightLabel(pet)
 				entry.label.TextColor3 = resolvePetTextColor(pet)
 			end
 

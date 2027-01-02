@@ -423,10 +423,13 @@ layout=function()
     hotbar.scale.Scale=hotbarScale
     -- The Backpack fits beside Shop and Index, or on an upright phone under all the side buttons.
     local aboveHotbar=10+math.round(82*hotbarScale)
-    local beside=(w*.5-22-176*menuScale)/(BackpackPanel.Width*.5+BackpackPanel.TabsWidth)
-    local under=math.min((w-24)/(BackpackPanel.Width+2*BackpackPanel.TabsWidth),(h*.6-87*s-8-aboveHotbar)/BackpackPanel.Height)
-    backpackPanel.scale.Scale=math.clamp(math.max(beside,under),0.45,.94*s)
-    backpackPanel.group.Position=UDim2.new(.5,0,1,-aboveHotbar)
+    local shift=BackpackPanel.ShiftRight
+    local beside=(w*.5-22-176*menuScale)/(BackpackPanel.Width*.5+BackpackPanel.TabsWidth-shift)
+    local under=math.min((w-24)/(BackpackPanel.Width+BackpackPanel.TabsWidth),(h*.6-87*s-8-aboveHotbar)/BackpackPanel.Height)
+    if under>beside then shift=BackpackPanel.TabsWidth*.5 end -- the tabs and the panel together in the middle
+    local backpackScale=math.clamp(math.max(beside,under),0.45,.94*s)
+    backpackPanel.scale.Scale=backpackScale
+    backpackPanel.group.Position=UDim2.new(.5,math.round(shift*backpackScale),1,-aboveHotbar)
     local drawerScale=math.clamp(math.min((w-28)/680,(h-90)/520),.44,.80)
     petsDrawer.scale.Scale=drawerScale
     growingEggsPanel.scale.Scale=drawerScale

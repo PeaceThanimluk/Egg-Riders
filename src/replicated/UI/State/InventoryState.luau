@@ -50,10 +50,10 @@ function InventoryState.petDisplayName(pet: any): string
 	return base
 end
 
--- Label matching the custom inventory tile style: "<Name> (<Weight>Kg)".
-function InventoryState.petTileLabel(pet: any): string
+-- The pet's weight in whole kilograms (e.g., "19 kg").
+function InventoryState.petWeightLabel(pet: any): string
 	local kg = math.max(1, math.floor((tonumber(pet.WeightKg) or 1) + 0.5))
-	return string.format("%s (%dKg)", InventoryState.petDisplayName(pet), kg)
+	return string.format("%d kg", kg)
 end
 
 -- Returns all eligible bag pets (not placed in pen and not currently mounted), preserving server order.
