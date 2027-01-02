@@ -72,13 +72,13 @@ local function group(name,w,h,ax,ay,x,y)
     groups[g]=scale
     return g
 end
-local alerts=true
 local windows,render,layout,refresh
 local revealing,pendingHatch=false,nil
 local toast=Toast.new(overlays)
 local trainingGain=TrainingGain.new(hud)
-local function notify(msg,fail)
-    if alerts or fail then toast.show(msg) end
+-- Callers also pass true when something was refused. The toast shows both kinds the same way.
+local function notify(msg)
+    toast.show(msg)
 end
 local resources=Resources.new(hud)
 groups[resources.group]=resources.scale

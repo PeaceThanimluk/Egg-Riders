@@ -109,9 +109,10 @@ function UITheme.FormatOdds(value: number?): string
 	return (if math.abs(value - whole) > 1e-6 then "≈ 1 in " else "1 in ") .. digits
 end
 
--- "Gold Dragon", or just "Dragon" without a mutation.
+-- "Gold Baby Dragon", or just "Baby Dragon" without a mutation.
 function UITheme.FormatPetName(pet: any): string
-	return (pet.Mutation and pet.Mutation .. " " or "") .. pet.Species
+	local species = pet.Species:gsub("(%l)(%u)", "%1 %2")
+	return (pet.Mutation and pet.Mutation .. " " or "") .. species
 end
 
 function UITheme.CreateIcon(iconKey: string, size: UDim2, parent: Instance): ImageLabel

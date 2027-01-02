@@ -285,7 +285,7 @@ local function syncFainted(riders: { any }, synced: boolean)
 				if rider.UserId == Players.LocalPlayer.UserId then
 					FX.hurt(1.6)
 					FX.shake(1.3, 0.5)
-					if notifyCallback then notifyCallback("Your " .. mount.species .. " fainted! It wakes up in a few seconds", true) end
+					if notifyCallback then notifyCallback("Your " .. PetLabels.speciesName(mount.species) .. " fainted! It wakes up in a few seconds", true) end
 				end
 			end
 		end
