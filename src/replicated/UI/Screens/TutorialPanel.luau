@@ -14,7 +14,10 @@ local RETURN_SPEED = 8 -- exponential return rate when hover ends
 
 function TutorialPanel.new(root, onChoose)
     local backdrop = D.box(root, "TutorialBackdrop", 0, 0, 0, 0, 40)
-    backdrop.Size = UDim2.fromScale(1, 1)
+    -- Reach past CoreUISafeInsets on all edges while keeping TutorialWindow centered at (0.5, 0.5).
+    backdrop.AnchorPoint = A(0.5, 0.5)
+    backdrop.Position = UDim2.fromScale(0.5, 0.5)
+    backdrop.Size = UDim2.new(1, 400, 1, 400)
     backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
     backdrop.BackgroundTransparency = 0.48
     backdrop.Active = true
