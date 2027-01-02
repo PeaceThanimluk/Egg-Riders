@@ -4,7 +4,8 @@
 
 local Workspace = game:GetService("Workspace")
 
-local modulesRoot = script.Parent.Parent.Parent
+local renderersDir = script.Parent.Parent
+local modulesRoot = renderersDir.Parent.Parent
 local modelsDir = modulesRoot:WaitForChild("Models")
 local uiKitDir = modulesRoot:WaitForChild("UI"):WaitForChild("Kit")
 
@@ -14,7 +15,7 @@ local ModelFactory = require(modelsDir:WaitForChild("ModelFactory"))
 local FieldNest = require(modelsDir:WaitForChild("FieldNest"))
 local FX = require(modulesRoot:WaitForChild("FX"):WaitForChild("AttackFX"))
 local BossPath = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Math"):WaitForChild("BossPath"))
-local VisualShared = require(script.Parent:WaitForChild("VisualShared"))
+local VisualShared = require(renderersDir:WaitForChild("Common"):WaitForChild("VisualShared"))
 
 local Bosses = {}
 

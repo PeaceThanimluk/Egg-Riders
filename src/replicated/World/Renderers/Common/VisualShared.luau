@@ -3,7 +3,7 @@
 
 local Players = game:GetService("Players")
 
-local modulesRoot = script.Parent.Parent.Parent
+local modulesRoot = script.Parent.Parent.Parent.Parent
 local ModelFactory = require(modulesRoot:WaitForChild("Models"):WaitForChild("ModelFactory"))
 
 local VisualShared = {}

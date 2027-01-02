@@ -3,7 +3,7 @@
 -- first person and goes away with the character.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local modulesRoot = script.Parent.Parent.Parent
+local modulesRoot = script.Parent.Parent.Parent.Parent
 local Models = require(modulesRoot:WaitForChild("Models"):WaitForChild("CharmModels"))
 local FX = require(modulesRoot:WaitForChild("FX"):WaitForChild("AttackFX"))
 local CharmFX = require(modulesRoot:WaitForChild("FX"):WaitForChild("CharmFX"))

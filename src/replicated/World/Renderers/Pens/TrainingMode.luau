@@ -8,7 +8,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
-local worldRoot = script.Parent.Parent
+local worldRoot = script.Parent.Parent.Parent
 local modulesRoot = worldRoot.Parent
 local modelsDir = modulesRoot:WaitForChild("Models")
 local sharedMathDir = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Math")

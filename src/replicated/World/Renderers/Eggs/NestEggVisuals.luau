@@ -4,14 +4,15 @@
 
 local Players = game:GetService("Players")
 
-local modulesRoot = script.Parent.Parent.Parent
+local renderersDir = script.Parent.Parent
+local modulesRoot = renderersDir.Parent.Parent
 local sharedMathDir = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Math")
 
 local UITheme = require(modulesRoot:WaitForChild("UI"):WaitForChild("Kit"):WaitForChild("UITheme"))
 local ModelFactory = require(modulesRoot:WaitForChild("Models"):WaitForChild("ModelFactory"))
 local NetworkAdapter = require(modulesRoot:WaitForChild("Net"):WaitForChild("NetworkAdapter"))
 local EggWeight = require(sharedMathDir:WaitForChild("EggWeight"))
-local VisualShared = require(script.Parent:WaitForChild("VisualShared"))
+local VisualShared = require(renderersDir:WaitForChild("Common"):WaitForChild("VisualShared"))
 
 local NestEggs = {}
 

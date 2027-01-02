@@ -41,7 +41,7 @@ local topbarController=require(uiHUD:WaitForChild("TopbarController"))
 local attackFX=require(fxDir:WaitForChild("AttackFX"))
 local diceShow=require(uiCutscenes:WaitForChild("DiceShow"))
 local charmShop=require(worldInteractables:WaitForChild("CharmShop"))
-local neckCharms=require(worldRenderers:WaitForChild("NeckCharmVisuals"))
+local neckCharms=require(worldRenderers:WaitForChild("Charms"):WaitForChild("NeckCharmVisuals"))
 local U,A=UDim2.fromOffset,Vector2.new
 local box,tile,txt,icon,button,bar=D.box,D.tile,D.text,D.icon,D.button,D.bar
 gui.ResetOnSpawn=false gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling

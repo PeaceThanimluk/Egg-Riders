@@ -7,7 +7,8 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local modulesRoot = script.Parent.Parent.Parent
+local renderersDir = script.Parent.Parent
+local modulesRoot = renderersDir.Parent.Parent
 local modelsDir = modulesRoot:WaitForChild("Models")
 local fxDir = modulesRoot:WaitForChild("FX")
 local sharedMathDir = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Math")
@@ -19,9 +20,9 @@ local Bite = require(fxDir:WaitForChild("BiteFX"))
 local FX = require(fxDir:WaitForChild("AttackFX"))
 local Sfx = require(modulesRoot:WaitForChild("UI"):WaitForChild("Kit"):WaitForChild("Sfx"))
 local PetLabels = require(script.Parent:WaitForChild("PetLabels"))
-local Bosses = require(script.Parent:WaitForChild("BossVisuals"))
-local Training = require(script.Parent:WaitForChild("TrainingMode"))
-local VisualShared = require(script.Parent:WaitForChild("VisualShared"))
+local Bosses = require(renderersDir:WaitForChild("Bosses"):WaitForChild("BossVisuals"))
+local Training = require(renderersDir:WaitForChild("Pens"):WaitForChild("TrainingMode"))
+local VisualShared = require(renderersDir:WaitForChild("Common"):WaitForChild("VisualShared"))
 
 local Mounts = {}
 

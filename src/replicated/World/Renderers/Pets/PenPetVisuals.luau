@@ -6,7 +6,8 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
-local modulesRoot = script.Parent.Parent.Parent
+local renderersDir = script.Parent.Parent
+local modulesRoot = renderersDir.Parent.Parent
 local modelsDir = modulesRoot:WaitForChild("Models")
 local fxDir = modulesRoot:WaitForChild("FX")
 local uiKitDir = modulesRoot:WaitForChild("UI"):WaitForChild("Kit")
@@ -18,7 +19,7 @@ local ModelFactory = require(modelsDir:WaitForChild("ModelFactory"))
 local FX = require(fxDir:WaitForChild("AttackFX"))
 local NetworkAdapter = require(modulesRoot:WaitForChild("Net"):WaitForChild("NetworkAdapter"))
 local EggWeight = require(sharedMathDir:WaitForChild("EggWeight"))
-local PenLayout = require(script.Parent:WaitForChild("PenLayout"))
+local PenLayout = require(renderersDir:WaitForChild("Pens"):WaitForChild("PenLayout"))
 local PetLabels = require(script.Parent:WaitForChild("PetLabels"))
 
 local PenPets = {}

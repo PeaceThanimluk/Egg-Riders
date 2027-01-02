@@ -1,6 +1,12 @@
 --!strict
--- Egg Riders client-side 3D visuals. Passes each snapshot and every frame on to the modules beside this one,
+-- Egg Riders client-side 3D visuals. Passes each snapshot and every frame on to the modules in these folders,
 -- and works out where a held pet or a carried egg can be put down in the own pen.
+--   Pets    ridden, held and pen pets
+--   Eggs    eggs in the field, on a rider and in the nests
+--   Bosses  the bosses and the gates behind them
+--   Pens    each player's house, yard and training dummy
+--   Charms  neck charms and the Charm Shop's keepers
+--   Common  helpers the others share
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -13,17 +19,17 @@ local interactablesDir = worldRoot:WaitForChild("Interactables")
 local netDir = modulesRoot:WaitForChild("Net")
 
 local NetworkAdapter = require(netDir:WaitForChild("NetworkAdapter"))
-local House = require(script.Parent:WaitForChild("HouseVisuals"))
+local House = require(script.Parent:WaitForChild("Pens"):WaitForChild("HouseVisuals"))
 local HouseSign = require(interactablesDir:WaitForChild("HouseSign"))
-local Gates = require(script.Parent:WaitForChild("StageGates"))
-local PenLayout = require(script.Parent:WaitForChild("PenLayout"))
-local PenPets = require(script.Parent:WaitForChild("PenPetVisuals"))
-local FieldEggs = require(script.Parent:WaitForChild("FieldEggVisuals"))
-local Bosses = require(script.Parent:WaitForChild("BossVisuals"))
-local Training = require(script.Parent:WaitForChild("TrainingMode"))
-local Mounts = require(script.Parent:WaitForChild("MountVisuals"))
-local NestEggs = require(script.Parent:WaitForChild("NestEggVisuals"))
-local VisualShared = require(script.Parent:WaitForChild("VisualShared"))
+local Gates = require(script.Parent:WaitForChild("Bosses"):WaitForChild("StageGates"))
+local PenLayout = require(script.Parent:WaitForChild("Pens"):WaitForChild("PenLayout"))
+local PenPets = require(script.Parent:WaitForChild("Pets"):WaitForChild("PenPetVisuals"))
+local FieldEggs = require(script.Parent:WaitForChild("Eggs"):WaitForChild("FieldEggVisuals"))
+local Bosses = require(script.Parent:WaitForChild("Bosses"):WaitForChild("BossVisuals"))
+local Training = require(script.Parent:WaitForChild("Pens"):WaitForChild("TrainingMode"))
+local Mounts = require(script.Parent:WaitForChild("Pets"):WaitForChild("MountVisuals"))
+local NestEggs = require(script.Parent:WaitForChild("Eggs"):WaitForChild("NestEggVisuals"))
+local VisualShared = require(script.Parent:WaitForChild("Common"):WaitForChild("VisualShared"))
 local PlaceGuide = require(interactablesDir:WaitForChild("PlaceGuide"))
 local DummySign = require(interactablesDir:WaitForChild("DummySign"))
 local WorldVisuals = {}
@@ -35,7 +41,7 @@ end
 local container = Instance.new("Folder")
 container.Name = "EggRidersClientVisuals"
 container.Parent = Workspace
-local layers = require(script.Parent:WaitForChild("VisibilityLayers")).new(container, Players.LocalPlayer.UserId)
+local layers = require(script.Parent:WaitForChild("Common"):WaitForChild("VisibilityLayers")).new(container, Players.LocalPlayer.UserId)
 function WorldVisuals.SetLayerVisible(key: string, visible: boolean)
 	layers.set(key, visible)
 end
