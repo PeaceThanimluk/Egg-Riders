@@ -235,6 +235,8 @@ function EggService.hatchEgg(world, p, now, eggId)
     for index, item in nest.Eggs do
         if item.Id == eggId then
             if now < item.HatchAt then return "INCUBATING" end
+            -- The egg stays in the nest until there is room.
+            if Pets.isFull(p) then return "PET_LIMIT" end
             -- The neck charm's dice are thrown first. Without a charm nothing below changes.
             local throw = NeckCharms.roll(p, world.roll)
             local kg = throw and math.round(item.WeightKg * Catalog.weightBoost(throw.Luck)) or item.WeightKg

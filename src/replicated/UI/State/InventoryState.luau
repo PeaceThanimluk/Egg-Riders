@@ -15,6 +15,10 @@ export type CategoryDef = {
 	iconKey: string,
 }
 
+local PetLimits = require(
+	game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Catalog"):WaitForChild("PetLimits")
+)
+
 local MAX_HOTBAR_SLOTS = 9
 
 local CATEGORIES: { CategoryDef } = table.freeze({
@@ -274,13 +278,14 @@ function InventoryState.filteredItems(player: any, category: CategoryId?, query:
 	return result
 end
 
--- How many items the player has in a category. There is no bag limit in the game, so only the number is shown.
-function InventoryState.categoryCount(player: any, category: CategoryId?): number
+-- How many items the player has in a category, and the most they can have (nil when there is no limit).
+-- Pets counts every pet the player owns, also in the farm or being ridden, because the limit does too.
+function InventoryState.categoryCount(player: any, category: CategoryId?): (number, number?)
 	local cat = category or InventoryState.activeCategory
 	if cat == "Pets" then
-		return #InventoryState.bagPets(player)
+		return if player and player.Pets then #player.Pets else 0, PetLimits.MaxPets
 	end
-	return 0
+	return 0, nil
 end
 
 function InventoryState.setCategory(category: CategoryId): boolean
@@ -322,6 +327,7 @@ function InventoryState.key(player: any, category: CategoryId?, query: string?):
 		q,
 		player and (player.MountedPetId or "") or "",
 		player and (player.HeldPetId or "") or "",
+		tostring((InventoryState.categoryCount(player, "Pets"))),
 	}
 	for slot = 1, MAX_HOTBAR_SLOTS do
 		table.insert(parts, "H" .. slot .. "=" .. (hotbarSlotIds[slot] or ""))

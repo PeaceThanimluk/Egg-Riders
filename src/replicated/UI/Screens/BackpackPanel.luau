@@ -406,7 +406,8 @@ function BackpackPanel.new(parent: Instance, callbacks: Callbacks)
 
 	local function updateHeader(player: any)
 		local activeCat = InventoryState.activeCategory
-		countLabel.Text = string.format("%s: %d", activeCat, InventoryState.categoryCount(player, activeCat))
+		local count, max = InventoryState.categoryCount(player, activeCat)
+		countLabel.Text = `{activeCat}: {count}{if max then `/{max}` else ""}`
 	end
 
 	local function renderItems(player: any)

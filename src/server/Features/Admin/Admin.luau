@@ -5,7 +5,7 @@ local Config = require(script.Parent.Parent.Parent.Data.Phase1Config)
 local Pets = require(script.Parent.Parent.Pets.Pets)
 local NeckCharms = require(script.Parent.Parent.NeckCharms.NeckCharms)
 local Admin = {}
-local MAX_COINS, MAX_FOOD, MAX_PETS = 1e12, 1e6, 80
+local MAX_COINS, MAX_FOOD = 1e12, 1e6
 local MUTATIONS = { "Silver", "Gold", "Diamond", "Rainbow" }
 
 local commands = {}
@@ -17,7 +17,7 @@ function commands.food(ctx, arg, n)
 end
 -- arg = species, n = 0 for plain or an index into MUTATIONS
 function commands.pet(ctx, arg, n)
-    if #ctx.p.Pets >= MAX_PETS then return "PET_LIMIT" end
+    if Pets.isFull(ctx.p) then return "PET_LIMIT" end
     if n ~= 0 and not MUTATIONS[n] then return "BAD_REQUEST" end
     local pet = Pets.grant(ctx.p, arg, MUTATIONS[n])
     if not pet then return "NO_PET" end

@@ -1,5 +1,6 @@
 -- Pure operations on the owner's pet records. Only the server chooses rolls.
 local EggWeight = require(game:GetService("ReplicatedStorage").Shared.Math.EggWeight)
+local PetLimits = require(game:GetService("ReplicatedStorage").Shared.Catalog.PetLimits)
 local PetData = require(script.Parent.Parent.Parent.Data.PetData)
 local Pets = {}
 local Sale = require(script.Parent.Parent.Parent.Data.Phase1Config).Sale
@@ -181,6 +182,11 @@ function Pets.add(player, roll, mutationRoll, stage, luck, weightKg, eggType, mu
     return pet
 end
 
+
+-- True when the player owns as many pets as allowed. Check it before anything that gives a pet.
+function Pets.isFull(player)
+    return #player.Pets >= PetLimits.MaxPets
+end
 
 -- These are the same species/variant records as real hatches. No privileged client remote.
 function Pets.grantSamples(player)

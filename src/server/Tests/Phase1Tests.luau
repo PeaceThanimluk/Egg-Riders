@@ -968,6 +968,28 @@ function cases.neckCharmHatch()
     assert(not w:snapshot(2,3).Riders[1].LastRoll and not w:snapshot(2,3).Player.LastRoll)
 end
 
+function cases.petLimit()
+    local max=require(game.ReplicatedStorage.Shared.Catalog.PetLimits).MaxPets
+    local w,_,cmd=setup()
+    local p=w.players[1]
+    while #p.Pets<max-1 do Pets.add(p) end
+    p.Nest.Eggs={
+        {Id="egg_a",Slot=1,Stage=1,EggType="PhoenixEgg",EggOdds=50,WeightKg=1,HatchAt=0},
+        {Id="egg_b",Slot=2,Stage=1,EggType="PhoenixEgg",EggOdds=50,WeightKg=1,HatchAt=0},
+    }
+    assert(cmd(1,1,"HatchEgg","egg_a")=="OK" and #p.Pets==max)
+    -- Full: the egg stays in the nest, and no dice are thrown for it.
+    p.NeckCharm="CloverLeaf"
+    assert(cmd(1,2,"HatchEgg","egg_b")=="PET_LIMIT" and #p.Pets==max)
+    assert(#p.Nest.Eggs==1 and p.Nest.Eggs[1].Id=="egg_b" and not p.LastRoll)
+    p.NeckCharm=nil
+    -- Another player is not affected, and room for one pet is enough.
+    w.players[2].Nest.Eggs={{Id="egg_c",Slot=1,Stage=1,EggType="PhoenixEgg",EggOdds=50,WeightKg=1,HatchAt=0}}
+    assert(cmd(2,2,"HatchEgg","egg_c")=="OK")
+    table.remove(p.Pets)
+    assert(cmd(1,3,"HatchEgg","egg_b")=="OK" and #p.Pets==max and #p.Nest.Eggs==0)
+end
+
 function cases.adminTools()
     local Admin=require(core.Features.Admin.Admin)
     local dev=2417311913
