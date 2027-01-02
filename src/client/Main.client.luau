@@ -20,6 +20,7 @@ local fxDir=modules:WaitForChild("FX")
 local D=require(uiKit:WaitForChild("Draw"))
 local WindowManager=require(uiManagers:WaitForChild("WindowManager"))
 local InventoryDrag=require(uiManagers:WaitForChild("InventoryDrag"))
+local FingerTap=require(uiManagers:WaitForChild("FingerTap"))
 local panels=require(uiScreens:WaitForChild("CollectionPanels"))
 local GrowingEgg=require(uiScreens:WaitForChild("GrowingEgg"))
 local PetsDrawer=require(uiScreens:WaitForChild("PetsDrawer"))
@@ -485,19 +486,20 @@ UIS.InputBegan:Connect(function(input,processed)
 end)
 local typingEndedAt=0
 UIS.TextBoxFocusReleased:Connect(function() typingEndedAt=os.clock() end)
--- processed is true when the tap was on a button or a panel, so this is only for taps on the game itself.
-UIS.TouchTap:Connect(function(positions,processed)
-    if processed or revealing or tutorialPanel.isOpen() then return end
+-- What a mouse click does on a computer, a tap does on a phone.
+FingerTap.new(function(position)
+    if revealing or tutorialPanel.isOpen() then return end
     if windows.current()=="Backpack" then
-        -- A tap on blank screen closes the Backpack. Two taps are not that, although processed is false for them:
-        -- one on a hotbar slot, and one that hides the keyboard after typing in the search box.
-        local onSlot=hotbar.slotIndexAtPoint(positions[1].X,positions[1].Y)~=nil
+        -- A tap on blank screen closes the Backpack. Two taps are not that:
+        -- one on an empty hotbar slot, and one that hides the keyboard after typing in the search box.
+        local onSlot=hotbar.slotIndexAtPoint(position.X,position.Y)~=nil
         local hidKeyboard=os.clock()-typingEndedAt<0.5
         if not onSlot and not hidKeyboard then windows.close() end
         return
     end
-    if windows.current() or not state.snap.Player.HeldPetId then return end
-    placePetAt(positions[1],true)
+    if windows.current() then return end
+    if state.snap.Player.HeldPetId then placePetAt(position,true) return end
+    if not world.IsPointingAtOwnDummy(position) then doAttack() end
 end)
 net.On("StateChanged",refresh)
 net.On("Notification",function(kind,msg) notify(msg,kind=="Warning") end)

@@ -287,7 +287,8 @@ function Training.IsPointingAtOwnDummy(screenPos: Vector2): boolean
 	local entry = trainingDummies[owner.PenId]
 	local cam = Workspace.CurrentCamera
 	if not (entry and entry.rig and entry.rig.model and cam) then return false end
-	local ray = cam:ViewportPointToRay(screenPos.X, screenPos.Y)
+	-- Click and touch positions leave out the top bar, and so does ScreenPointToRay.
+	local ray = cam:ScreenPointToRay(screenPos.X, screenPos.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { entry.rig.model }
