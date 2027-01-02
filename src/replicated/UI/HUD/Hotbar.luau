@@ -1,14 +1,52 @@
 -- Bottom-center carry hotbar: one slot per bag pet (not in the pen, not mounted), picked with a click or keys 1-9.
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local D = require(script.Parent.Parent:WaitForChild("Kit"):WaitForChild("Draw"))
 local U, A = UDim2.fromOffset, Vector2.new
 
 local MAX_SLOTS = 9
 local BOUNCE_WINDOW = 1.2 -- seconds after a pickup in which a new slot still bounces in
+local BACKPACK_DISABLE_RETRIES = 20
+local BACKPACK_DISABLE_INTERVAL = 0.25
 
 local Hotbar = {}
+local disablingDefaultBackpack = false
+
+local function tryDisableDefaultBackpack(): boolean
+	local setOk = pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+	end)
+	if not setOk then
+		return false
+	end
+	local getOk, isEnabled = pcall(function()
+		return StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.Backpack)
+	end)
+	return getOk and isEnabled == false
+end
+
+-- Disables Roblox's built-in Backpack CoreGui so `~` (Backquote) and the custom inventory never collide with it.
+function Hotbar.disableDefaultBackpack()
+	if not RunService:IsClient() or disablingDefaultBackpack then
+		return
+	end
+	disablingDefaultBackpack = true
+	if tryDisableDefaultBackpack() then
+		return
+	end
+	task.spawn(function()
+		for _ = 1, BACKPACK_DISABLE_RETRIES do
+			task.wait(BACKPACK_DISABLE_INTERVAL)
+			if tryDisableDefaultBackpack() then
+				return
+			end
+		end
+	end)
+end
 
 function Hotbar.new(parent: Instance, onActivated: (any) -> ())
+	Hotbar.disableDefaultBackpack()
 	local container = Instance.new("Frame")
 	container.Name = "Hotbar"
 	container.AnchorPoint = A(0.5, 1)
