@@ -1,5 +1,5 @@
 --!strict
--- WorldAmbience: Client-side 5-Zone Dynamic Atmosphere Engine (Lobby <-> Forest <-> Desert <-> Jungle <-> Snow)!
+-- WorldAmbience: Client-side 6-Zone Dynamic Atmosphere Engine (Lobby <-> Forest <-> Desert <-> Jungle <-> Snow <-> Sakura)!
 -- Features:
 --   * Smooth per-zone Lighting, Atmosphere Haze, SunRays, Bloom & ColorCorrection transitions
 --   * Stage 01 Forest: sunlit golden pollen, gentle green breeze petals, meadow butterflies, emerald shrine crystals
@@ -7,6 +7,7 @@
 --     mini ground-hugging dust devils, golden desert god-rays, soaring desert hawks & animated Sanctuary crystals!
 --   * Stage 03 Jungle: dense shaded rainforest canopy, dim smoky-sage mist, subtle emerald-green cast, drifting fog, fireflies & tropical macaws!
 --   * Stage 04 Snow: Aurora Twilight Nordic atmosphere paired with SnowDecor.SnowAmbienceVFX snowfall & aurora ribbons!
+--   * Stage 05 Sakura: Warm golden-pink spring sunset paired with SakuraDecor.SakuraAmbienceVFX drifting cherry blossom petals!
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -17,7 +18,8 @@ local FOREST_ENTRY_Z = -188.5
 local DESERT_ENTRY_Z = -660.0
 local JUNGLE_ENTRY_Z = -984.0
 local SNOW_ENTRY_Z   = -1308.0
-local SNOW_EXIT_Z    = -1644.5
+local SAKURA_ENTRY_Z = -1644.5
+local SAKURA_EXIT_Z  = -1968.5
 
 -- ============================================================
 -- 1. LIGHTING & POST-PROCESSING REFERENCES + 5 ZONE PRESETS
@@ -115,6 +117,20 @@ local presetSnow: ZonePreset = {
 	DofFar = 0.14, DofFocus = 68, DofRadius = 104,
 }
 
+-- Stage 05 Sakura Shrine & Bamboo Valley (Warm Golden-Pink Spring Sunset — silky warm light, zero lantern hot spots!)
+local presetSakura: ZonePreset = {
+	ClockTime = 17.15, Brightness = 2.45, ExposureCompensation = 0.00,
+	Ambient = Color3.fromRGB(132, 114, 128), OutdoorAmbient = Color3.fromRGB(168, 142, 152),
+	ColorShift_Top = Color3.fromRGB(255, 214, 186), ColorShift_Bottom = Color3.fromRGB(138, 108, 134),
+	ShadowSoftness = 0.62, GeographicLatitude = 35,
+	AtmDensity = 0.28, AtmOffset = 0.18, AtmColor = Color3.fromRGB(255, 206, 198),
+	AtmDecay = Color3.fromRGB(218, 144, 166), AtmGlare = 0.42, AtmHaze = 2.10,
+	SunIntensity = 0.14, SunSpread = 0.80,
+	BloomIntensity = 0.22, BloomSize = 28, BloomThreshold = 1.66,
+	CCBright = 0.01, CCContrast = 0.05, CCSat = 0.14, CCTint = Color3.fromRGB(255, 240, 244),
+	DofFar = 0.13, DofFocus = 68, DofRadius = 108,
+}
+
 local function lerpNum(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
@@ -153,11 +169,12 @@ local function blendPreset(a: ZonePreset, b: ZonePreset, t: number): ZonePreset
 	}
 end
 
-local function applyZoneLighting(forestT: number, desertT: number, jungleT: number, snowT: number)
+local function applyZoneLighting(forestT: number, desertT: number, jungleT: number, snowT: number, sakuraT: number)
 	local base = blendPreset(presetLobby, presetForest, forestT)
 	local withDesert = blendPreset(base, presetDesert, desertT)
 	local withJungle = blendPreset(withDesert, presetJungle, jungleT)
-	local p = blendPreset(withJungle, presetSnow, snowT)
+	local withSnow = blendPreset(withJungle, presetSnow, snowT)
+	local p = blendPreset(withSnow, presetSakura, sakuraT)
 
 	Lighting.ClockTime = p.ClockTime
 	Lighting.Brightness = p.Brightness
@@ -770,7 +787,8 @@ local forestBlend = 0.0
 local desertBlend = 0.0
 local jungleBlend = 0.0
 local snowBlend = 0.0
-applyZoneLighting(0, 0, 0, 0)
+local sakuraBlend = 0.0
+applyZoneLighting(0, 0, 0, 0, 0)
 
 local t0 = os.clock()
 RunService.RenderStepped:Connect(function(dt: number)
@@ -786,15 +804,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 	sandstormAnchor.CFrame = CFrame.new(focusPos.X - 18, math.max(10, focusPos.Y + 6), focusPos.Z)
 	jungleMistAnchor.CFrame = CFrame.new(focusPos.X, math.max(9, focusPos.Y + 5), focusPos.Z)
 
-	-- Smooth 5-Zone transitions: Lobby (> -188.5) <-> Forest (-660..-188.5) <-> Desert (-984..-660) <-> Jungle (-1308..-984) <-> Snow (-1644.5..-1308)
+	-- Smooth 6-Zone transitions: Lobby (> -188.5) <-> Forest <-> Desert <-> Jungle <-> Snow (-1644.5..-1308) <-> Sakura (-1968.5..-1644.5)
 	local inForest = (focusPos.Z < FOREST_ENTRY_Z and focusPos.Z >= DESERT_ENTRY_Z)
 	local inDesert = (focusPos.Z < DESERT_ENTRY_Z and focusPos.Z >= JUNGLE_ENTRY_Z)
 	local inJungle = (focusPos.Z < JUNGLE_ENTRY_Z and focusPos.Z >= SNOW_ENTRY_Z)
-	local inSnow   = (focusPos.Z < SNOW_ENTRY_Z and focusPos.Z > SNOW_EXIT_Z)
+	local inSnow   = (focusPos.Z < SNOW_ENTRY_Z and focusPos.Z >= SAKURA_ENTRY_Z)
+	local inSakura = (focusPos.Z < SAKURA_ENTRY_Z and focusPos.Z > SAKURA_EXIT_Z)
 	local targetForest = if inForest then 1.0 else 0.0
 	local targetDesert = if inDesert then 1.0 else 0.0
 	local targetJungle = if inJungle then 1.0 else 0.0
 	local targetSnow   = if inSnow then 1.0 else 0.0
+	local targetSakura = if inSakura then 1.0 else 0.0
 
 	local lightingDirty = false
 	if math.abs(forestBlend - targetForest) > 0.002 then
@@ -825,13 +845,20 @@ RunService.RenderStepped:Connect(function(dt: number)
 		snowBlend = targetSnow
 		lightingDirty = true
 	end
+	if math.abs(sakuraBlend - targetSakura) > 0.002 then
+		sakuraBlend += (targetSakura - sakuraBlend) * math.min(1, dt * 1.6)
+		lightingDirty = true
+	elseif sakuraBlend ~= targetSakura then
+		sakuraBlend = targetSakura
+		lightingDirty = true
+	end
 	if lightingDirty then
-		applyZoneLighting(forestBlend, desertBlend, jungleBlend, snowBlend)
+		applyZoneLighting(forestBlend, desertBlend, jungleBlend, snowBlend, sakuraBlend)
 	end
 
-	-- Modulate Forest vs Desert vs Jungle vs Snow particle rates smoothly
-	-- (Stage 04 Snow uses permanent SnowDecor.SnowAmbienceVFX snowfall & aurora ribbons directly!)
-	local meadowWeight = math.max(0, 1 - desertBlend - jungleBlend - snowBlend)
+	-- Modulate Forest vs Desert vs Jungle vs Snow vs Sakura particle rates smoothly
+	-- (Stage 04 Snow & Stage 05 Sakura use permanent SnowAmbienceVFX / SakuraAmbienceVFX directly!)
+	local meadowWeight = math.max(0, 1 - desertBlend - jungleBlend - snowBlend - sakuraBlend)
 	moteEmitter.Rate = 26 * meadowWeight
 	breezeEmitter.Rate = 10 * meadowWeight
 

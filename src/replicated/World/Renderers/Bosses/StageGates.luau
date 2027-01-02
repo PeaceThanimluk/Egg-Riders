@@ -20,6 +20,7 @@ local PLACES = {
     { x = .5, z = -660, wood = "8A4F2B", woodDark = "633519", iron = "FFC12E", glow = "FF3B52" },
     { x = .5, z = -984, wood = "5C6352", woodDark = "3F4638", iron = "E8B931", glow = "26F282" },
     { x = .5, z = -1308, wood = "4A3222", woodDark = "382418", iron = "9CB6CC", glow = "5AD4FF" },
+    { x = .5, z = -1644, wood = "A62A24", woodDark = "6E1B18", iron = "EAB948", glow = "FF8EC2" },
 }
 local WIDTH, HEIGHT = 25, 24
 local built, container = {}, nil
